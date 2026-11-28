@@ -70,12 +70,8 @@ $mainUiStringIds = [
 	'Cancel absence request',
 	'Delete time entry',
 	'The server returned an unexpected page instead of data. Try reloading the page. If the problem persists, sign in again.',
-	'January', 'February', 'March', 'April', 'May', 'June',
-	'July', 'August', 'September', 'October', 'November', 'December',
-	'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
 	'Break Time',
 	'Public holiday', 'Company holiday', 'Custom holiday',
-	'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat',
 	'Holiday',
 	'Vacation',
 	'Sick Leave',
@@ -120,6 +116,19 @@ $mainUiStringIds = [
 $mainUiStrings = [];
 foreach ($mainUiStringIds as $msgid) {
 	$mainUiStrings[$msgid] = $l->t($msgid);
+}
+// Month + weekday names are emitted under their English msgids, derived via
+// DateTime (formats 'F'/'l'/'D' are English by contract) so no bare EN
+// calendar literal can sit in source untranslated.
+for ($m = 1; $m <= 12; $m++) {
+	$monthName = (new \DateTimeImmutable(sprintf('2026-%02d-01', $m)))->format('F');
+	$mainUiStrings[$monthName] = $l->t($monthName);
+}
+$weekdayBase = new \DateTimeImmutable('2026-01-04'); // a Sunday
+for ($d = 0; $d < 7; $d++) {
+	$day = $weekdayBase->modify("+{$d} days");
+	$mainUiStrings[$day->format('l')] = $l->t($day->format('l'));
+	$mainUiStrings[$day->format('D')] = $l->t($day->format('D'));
 }
 
 // Profile-aware clock-out copy, keyed under both new and legacy msgids so

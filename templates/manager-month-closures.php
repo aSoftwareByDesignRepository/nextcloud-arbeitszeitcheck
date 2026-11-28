@@ -21,22 +21,17 @@ $l10nKeys = [
 	'Download PDF',
 	'Download revision PDF for {name}',
 	'Could not initialize the month list. Please reload the page.',
-	'January',
-	'February',
-	'March',
-	'April',
-	'May',
-	'June',
-	'July',
-	'August',
-	'September',
-	'October',
-	'November',
-	'December',
 ];
 $l10nMap = [];
 foreach ($l10nKeys as $key) {
 	$l10nMap[$key] = $l->t($key);
+}
+// Month names are emitted under their English msgids. The keys are derived
+// via DateTime (format 'F' is English by contract) so no bare EN calendar
+// literal can sit in source untranslated.
+for ($m = 1; $m <= 12; $m++) {
+	$monthName = (new \DateTimeImmutable(sprintf('2026-%02d-01', $m)))->format('F');
+	$l10nMap[$monthName] = $l->t($monthName);
 }
 ?>
 

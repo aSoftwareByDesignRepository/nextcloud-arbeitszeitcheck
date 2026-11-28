@@ -769,9 +769,12 @@ class ReportController extends Controller
 
 					$l10n = $this->l10n;
 					$weekdayFormatter = static function (string $dateStr) use ($l10n): string {
-						$keys = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+						$weekdays = [
+							$l10n->t('Monday'), $l10n->t('Tuesday'), $l10n->t('Wednesday'), $l10n->t('Thursday'),
+							$l10n->t('Friday'), $l10n->t('Saturday'), $l10n->t('Sunday'),
+						];
 						$n = (int)(new \DateTime($dateStr))->format('N');
-						return $l10n->t($keys[$n - 1]);
+						return $weekdays[$n - 1];
 					};
 
 					if ($layout === 'wide') {

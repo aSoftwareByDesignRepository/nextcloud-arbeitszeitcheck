@@ -194,7 +194,7 @@ final class PremiumPolicy
 			'categories' => [
 				[
 					'id' => 'overtime_base',
-					'label' => 'Overtime above daily target',
+					'label' => WireText::t('Overtime above daily target'),
 					'rate' => 0.50,
 					'enabled' => true,
 					'applies_to' => self::APPLIES_OVERTIME,
@@ -202,7 +202,7 @@ final class PremiumPolicy
 				],
 				[
 					'id' => 'sunday',
-					'label' => 'Sunday',
+					'label' => WireText::t('Sunday'),
 					'rate' => 1.00,
 					'enabled' => true,
 					'applies_to' => self::APPLIES_WEEKDAY,
@@ -210,7 +210,7 @@ final class PremiumPolicy
 				],
 				[
 					'id' => 'saturday',
-					'label' => 'Saturday',
+					'label' => WireText::t('Saturday'),
 					'rate' => 0.50,
 					'enabled' => true,
 					'applies_to' => self::APPLIES_WEEKDAY,
@@ -218,7 +218,7 @@ final class PremiumPolicy
 				],
 				[
 					'id' => 'night',
-					'label' => 'Night',
+					'label' => WireText::t('Night'),
 					'rate' => 0.50,
 					'enabled' => true,
 					'applies_to' => self::APPLIES_TIME_WINDOW,
@@ -241,7 +241,7 @@ final class PremiumPolicy
 			if (($cat['id'] ?? '') === 'night') {
 				$cat['window_start'] = '23:00';
 				$cat['window_end'] = '06:00';
-				$cat['label'] = 'Night (23:00–06:00)';
+				$cat['label'] = WireText::t('Night') . ' (23:00–06:00)';
 			}
 			if (($cat['id'] ?? '') === 'sunday') {
 				$cat['rate'] = 1.00;

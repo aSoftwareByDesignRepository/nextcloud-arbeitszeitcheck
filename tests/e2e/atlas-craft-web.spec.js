@@ -16,6 +16,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { login, credsFromEnv, hasCreds, gotoApp } from './helpers/auth.js';
 import { setUserTheme, resetUserTheme } from './helpers/theming.js';
 import { apiAllowFailure } from './helpers/api.js';
@@ -27,6 +28,15 @@ const OUT = path.resolve(
 	'../../../../../.cursor/atlas-farm-v3/artifacts/arbeitszeitcheck/craft/web',
 );
 const MANIFEST = [];
+
+/** Deterministic DB backstop for teardown — same helper shape as atlas-split-cas-race. */
+function sql(query) {
+	return execFileSync('docker', [
+		'exec', '-i', 'nextcloud-mariadb',
+		'mariadb', '-unextcloud', '-pnextcloud_password', 'nextcloud',
+		'-N', '-B', '-e', query,
+	]).toString().trim();
+}
 
 function note(id, rel, bytes) {
 	MANIFEST.push({ id, path: `craft/web/${rel}`, bytes });
@@ -958,8 +968,14 @@ test.describe('Atlas web craft — ArbeitszeitCheck', () => {
 			if (empCtx) {
 				if (pbEntryId && empPage) {
 					// Reuse the logged-in page — a fresh blank page has no
-					// OC.requestToken for the API helper.
-					await apiAllowFailure(empPage, 'DELETE', `/apps/arbeitszeitcheck/api/time-entries/${pbEntryId}`).catch(() => {});
+					// OC.requestToken for the API helper. API-first, then an
+					// unconditional SQL backstop so a refusal (locked month,
+					// in-use row) can never leak the paid-break fixture entry.
+					const del = await apiAllowFailure(empPage, 'DELETE', `/apps/arbeitszeitcheck/api/time-entries/${pbEntryId}`);
+					if (!del.ok || del.json?.success !== true) {
+						console.warn(`[e2e] paid-break entry delete refused (${del.status}) — SQL backstop removes the row`);
+					}
+					sql(`DELETE FROM oc_at_entries WHERE id=${Number(pbEntryId)}`);
 				}
 				await empCtx.close().catch(() => {});
 			}
@@ -1019,19 +1035,76 @@ test.describe('Atlas web craft — ArbeitszeitCheck', () => {
 			await expect(badges.nth(i)).toHaveClass(/badge--error/);
 		}
 
-		/* --- overtime payouts filter: month+year reload via refresh --- */
-		await gotoApp(page, '/apps/arbeitszeitcheck/admin/overtime-payouts');
-		await page.waitForSelector('#azc-main-content', { timeout: 30_000 });
-		await expect(page.locator('.admin-ot-payouts__filters')).toBeVisible();
-		const monthEl = page.locator('#ot-payout-month');
-		const curMonth = parseInt(await monthEl.inputValue(), 10);
-		const altMonth = curMonth === 1 ? 2 : 1;
-		const otResp = page.waitForResponse(
-			(r) => r.url().includes('/api/admin/overtime-payouts')
-				&& r.url().includes(`month=${altMonth}`), { timeout: 60_000 });
-		await monthEl.selectOption(String(altMonth));
-		await page.locator('#ot-payout-refresh').click();
-		await otResp;
+		/* --- overtime payouts filter: month+year reload via refresh ---
+		   loadList() early-returns when the org overtime-bank flag is off —
+		   the rendered page carries cfg.bankEnabled and refresh stays inert,
+		   so the response wait would starve (observed 20261128: a sibling
+		   mutator had left overtime_bank_enabled=0 and the leg timed out at
+		   60s x2). Pin the flag on before the page renders, then restore the
+		   captured appconfig baseline verbatim. */
+		const otCfg = await apiAllowFailure(page, 'GET', '/apps/arbeitszeitcheck/api/admin/notifications/settings');
+		// A dead GET must fail fast — treating unreadable settings as "bank off"
+		// would pin defaults over real values and restore them afterwards.
+		expect(otCfg.ok && otCfg.json?.success === true,
+			`notifications/settings GET failed (${otCfg.status}) — cannot bank-pin safely`).toBe(true);
+		const otCfgSettings = otCfg.json?.settings || {};
+		const otBankWasOn = otCfgSettings.overtimeBankEnabled === true;
+		const otBankBody = {
+			overtimeBankEnabled: true,
+			overtimeBankMaxHours: Number(otCfgSettings.overtimeBankMaxHours ?? 100),
+			overtimeBankYellowPercent: Number(otCfgSettings.overtimeBankYellowPercent ?? 80),
+			overtimeBankRedPercent: Number(otCfgSettings.overtimeBankRedPercent ?? 95),
+		};
+		if (!otBankWasOn) {
+			let pin = { ok: false, status: otCfg.status };
+			for (let attempt = 0; attempt < 2 && !(pin.ok && pin.json?.success === true); attempt++) {
+				const cur = attempt === 0
+					? otCfg
+					: await apiAllowFailure(page, 'GET', '/apps/arbeitszeitcheck/api/admin/notifications/settings');
+				const rev = cur.ok ? cur.json?.settings?.generalNotificationRevision : null;
+				pin = await apiAllowFailure(page, 'POST', '/apps/arbeitszeitcheck/api/admin/notifications/settings', {
+					data: {
+						...otBankBody,
+						...(rev !== null && rev !== undefined ? { generalNotificationRevision: rev } : {}),
+					},
+				});
+			}
+			expect(pin.ok && pin.json?.success === true,
+				`overtime-bank pin refused (${pin.status}${pin.json?.code ? ` ${pin.json.code}` : ''})`).toBe(true);
+		}
+		try {
+			await gotoApp(page, '/apps/arbeitszeitcheck/admin/overtime-payouts');
+			await page.waitForSelector('#azc-main-content', { timeout: 30_000 });
+			await expect(page.locator('.admin-ot-payouts__filters')).toBeVisible();
+			const monthEl = page.locator('#ot-payout-month');
+			const curMonth = parseInt(await monthEl.inputValue(), 10);
+			const altMonth = curMonth === 1 ? 2 : 1;
+			const otResp = page.waitForResponse(
+				(r) => r.url().includes('/api/admin/overtime-payouts')
+					&& r.url().includes(`month=${altMonth}`), { timeout: 60_000 });
+			await monthEl.selectOption(String(altMonth));
+			await page.locator('#ot-payout-refresh').click();
+			await otResp;
+		} finally {
+			if (!otBankWasOn) {
+				// Restore the flag the way the shared instance had it — API-first
+				// with the live CAS revision, then an unconditional SQL backstop
+				// so a refusal can never leave the bank pinned for siblings.
+				const cur = await apiAllowFailure(page, 'GET', '/apps/arbeitszeitcheck/api/admin/notifications/settings');
+				const rev = cur.ok ? cur.json?.settings?.generalNotificationRevision : null;
+				const restored = await apiAllowFailure(page, 'POST', '/apps/arbeitszeitcheck/api/admin/notifications/settings', {
+					data: {
+						...otBankBody,
+						overtimeBankEnabled: false,
+						...(rev !== null && rev !== undefined ? { generalNotificationRevision: rev } : {}),
+					},
+				});
+				if (!restored.ok || restored.json?.success !== true) {
+					console.warn(`[e2e] overtime-bank restore refused (${restored.status}) — SQL backstop rewrites the flag row`);
+				}
+				sql(`UPDATE oc_appconfig SET configvalue='0' WHERE appid='arbeitszeitcheck' AND configkey='overtime_bank_enabled'`);
+			}
+		}
 
 		/* --- overtime payout audit filter form: month select + submit --- */
 		await gotoApp(page, '/apps/arbeitszeitcheck/admin/overtime-payout-audit');

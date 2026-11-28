@@ -37,13 +37,31 @@ function seedDay(uid, stamp) {
 		// with leaked entries from earlier runs and exhausted the probe.
 		d.setUTCDate(d.getUTCDate() + ((stamp + i) % 90))
 		const day = d.toISOString().slice(0, 10)
+		const prevDay = new Date(`${day}T00:00:00Z`)
+		prevDay.setUTCDate(prevDay.getUTCDate() - 1)
+		const nextDay = new Date(`${day}T00:00:00Z`)
+		nextDay.setUTCDate(nextDay.getUTCDate() + 1)
+		const prev = prevDay.toISOString().slice(0, 10)
+		const next = nextDay.toISOString().slice(0, 10)
 		// Overlap probe, not start-of-day probe: an overnight entry ending on
 		// `day` (leaked overnight-daily-maximum rows do exactly this) collides
 		// with the same-day correction candidate while evading a
 		// `start_time LIKE 'day %'` count. NULL end_time = open entry = overlap.
-		if (Number(sql(`SELECT COUNT(*) FROM oc_at_entries WHERE user_id='${uid}' AND start_time < '${day} 23:59:59' AND (end_time IS NULL OR end_time > '${day} 00:00:00')`)) === 0) {
-			return day
+		if (Number(sql(`SELECT COUNT(*) FROM oc_at_entries WHERE user_id='${uid}' AND start_time < '${day} 23:59:59' AND (end_time IS NULL OR end_time > '${day} 00:00:00')`)) !== 0) {
+			continue
 		}
+		// Rest-window probe: the seed is a 06:00–16:30 shift, and the
+		// correction submit enforces ArbZG §5 (min 12h rest between shifts).
+		// A prior shift ending after 18:00 the day before, or a next shift
+		// starting before 04:30 the day after, makes the seed illegal even
+		// though nothing overlaps it — leaked evening/night rows do this.
+		if (Number(sql(`SELECT COUNT(*) FROM oc_at_entries WHERE user_id='${uid}' AND end_time > '${prev} 18:00:00' AND end_time <= '${day} 06:00:00'`)) !== 0) {
+			continue
+		}
+		if (Number(sql(`SELECT COUNT(*) FROM oc_at_entries WHERE user_id='${uid}' AND start_time >= '${day} 16:30:00' AND start_time < '${next} 04:30:00'`)) !== 0) {
+			continue
+		}
+		return day
 	}
 	throw new Error('no free seed day found')
 }
@@ -165,9 +183,24 @@ test.describe('Split-day entry CAS — live race proof', () => {
 				sql(`DELETE FROM oc_at_entries WHERE id = ${entryId}`)
 			}
 			if (restoreApproval === false) {
-				await api(adminPage, 'POST', `${APP}/api/admin/settings`, {
-					data: { settings_section: 'time-approvals', manualTimeEntriesRequireApproval: false },
-				}).catch(() => {})
+				// CAS-honest restore: a bare POST skips adminSettingsRevision and
+				// silently last-writer-wins any concurrent gate change; a refused
+				// restore must be loud and is covered by the SQL backstop.
+				const cur = await apiAllowFailure(adminPage, 'GET', `${APP}/api/admin/settings`)
+				const rev = cur.ok ? cur.json?.settings?.adminSettingsRevision : null
+				const restored = rev === null || rev === undefined
+					? { ok: false, status: cur.status, json: cur.json }
+					: await apiAllowFailure(adminPage, 'POST', `${APP}/api/admin/settings`, {
+						data: {
+							settings_section: 'time-approvals',
+							manualTimeEntriesRequireApproval: false,
+							adminSettingsRevision: rev,
+						},
+					})
+				if (!restored.ok || restored.json?.success !== true) {
+					console.warn(`[e2e] admin-settings restore refused (${restored.status}) — SQL backstop restores the gate`)
+				}
+				sql(`INSERT INTO oc_appconfig (appid, configkey, configvalue) VALUES ('arbeitszeitcheck','manual_time_entries_require_approval','0') ON DUPLICATE KEY UPDATE configvalue='0'`)
 			}
 		}
 	})

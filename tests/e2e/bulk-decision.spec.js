@@ -7,6 +7,16 @@ import { test, expect } from '@playwright/test'
 import { login, credsFromEnv, hasCreds } from './helpers/auth.js'
 import { api, apiAllowFailure, getRequestToken } from './helpers/api.js'
 import { assertArbeitszeitcheckLoaded } from './helpers/app-config.js'
+import { execFileSync } from 'node:child_process'
+
+/** Deterministic DB backstop for teardown — same helper shape as atlas-split-cas-race. */
+function sql(query) {
+	return execFileSync('docker', [
+		'exec', '-i', 'nextcloud-mariadb',
+		'mariadb', '-unextcloud', '-pnextcloud_password', 'nextcloud',
+		'-N', '-B', '-e', query,
+	]).toString().trim()
+}
 
 function addDays(isoDate, days) {
 	const d = new Date(`${isoDate}T00:00:00Z`)
@@ -113,8 +123,21 @@ test.describe('Manager bulk decision (suite appendix)', () => {
 			// Approved seeds occupy overlap windows on the shared employee
 			// (decided rows persist by design) — cancel flips them to
 			// non-blocking 'cancelled'; see concurrent-absence-decision teardown.
+			// API-first, then one deterministic SQL backstop for the whole set:
+			// a refused cancel can never leave a blocking 'approved' seed.
+			const refused = []
 			for (const id of ids) {
-				await apiAllowFailure(employeePage, 'POST', `/apps/arbeitszeitcheck/api/absences/${id}/cancel`).catch(() => {})
+				const cancel = await apiAllowFailure(employeePage, 'POST', `/apps/arbeitszeitcheck/api/absences/${id}/cancel`)
+				if (!cancel.ok || cancel.json?.success !== true) {
+					refused.push(`${id}:${cancel.status}`)
+				}
+			}
+			if (refused.length) {
+				console.warn(`[e2e] absence cancel refused for ${refused.join(', ')} — SQL backstop flips status`)
+			}
+			const safeIds = ids.map((id) => Number(id)).filter((id) => Number.isFinite(id))
+			if (safeIds.length) {
+				sql(`UPDATE oc_at_absences SET status='cancelled', updated_at=NOW() WHERE id IN (${safeIds.join(',')}) AND status IN ('pending','substitute_pending','approved')`)
 			}
 			await employeeContext.close().catch(() => {})
 			await managerContext.close().catch(() => {})

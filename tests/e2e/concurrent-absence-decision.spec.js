@@ -6,6 +6,16 @@ import { test, expect } from '@playwright/test'
 import { login, credsFromEnv, hasCreds } from './helpers/auth.js'
 import { api, apiAllowFailure, getRequestToken } from './helpers/api.js'
 import { assertArbeitszeitcheckLoaded } from './helpers/app-config.js'
+import { execFileSync } from 'node:child_process'
+
+/** Deterministic DB backstop for teardown — same helper shape as atlas-split-cas-race. */
+function sql(query) {
+	return execFileSync('docker', [
+		'exec', '-i', 'nextcloud-mariadb',
+		'mariadb', '-unextcloud', '-pnextcloud_password', 'nextcloud',
+		'-N', '-B', '-e', query,
+	]).toString().trim()
+}
 
 function addDays(isoDate, days) {
 	const d = new Date(`${isoDate}T00:00:00Z`)
@@ -118,7 +128,13 @@ test.describe('Concurrent pending absence decision (live)', () => {
 			// employee's overlap windows stay usable (decided rows persist by
 			// design; rejected is already non-blocking — cancel errors harmlessly).
 			if (absenceId) {
-				await apiAllowFailure(employeePage, 'POST', `/apps/arbeitszeitcheck/api/absences/${absenceId}/cancel`).catch(() => {})
+				const cancel = await apiAllowFailure(employeePage, 'POST', `/apps/arbeitszeitcheck/api/absences/${absenceId}/cancel`)
+				if (!cancel.ok || cancel.json?.success !== true) {
+					console.warn(`[e2e] absence cancel refused (${cancel.status}) — SQL backstop flips status`)
+				}
+				// Deterministic backstop: flip only still-cancellable states so a
+				// refused API call can never leave a blocking 'approved' seed.
+				sql(`UPDATE oc_at_absences SET status='cancelled', updated_at=NOW() WHERE id=${Number(absenceId)} AND status IN ('pending','substitute_pending','approved')`)
 			}
 			await employeeContext.close()
 			await managerContext.close()

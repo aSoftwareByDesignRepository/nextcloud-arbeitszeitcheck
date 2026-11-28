@@ -11,6 +11,16 @@ import { test, expect } from '@playwright/test'
 import { login, credsFromEnv, hasCreds } from './helpers/auth.js'
 import { api, apiAllowFailure, getRequestToken } from './helpers/api.js'
 import { assertArbeitszeitcheckLoaded } from './helpers/app-config.js'
+import { execFileSync } from 'node:child_process'
+
+/** Deterministic DB backstop for teardown — same helper shape as atlas-split-cas-race. */
+function sql(query) {
+	return execFileSync('docker', [
+		'exec', '-i', 'nextcloud-mariadb',
+		'mariadb', '-unextcloud', '-pnextcloud_password', 'nextcloud',
+		'-N', '-B', '-e', query,
+	]).toString().trim()
+}
 
 function addDays(isoDate, days) {
 	const d = new Date(`${isoDate}T00:00:00Z`)
@@ -140,12 +150,22 @@ test.describe('Concurrent pending time-entry decision (live)', () => {
 			expect(finalStatus).not.toBe('pending_approval')
 		} finally {
 			if (restoreApproval === false) {
-				await api(adminPage, 'POST', '/apps/arbeitszeitcheck/api/admin/settings', {
-					data: {
-						settings_section: 'time-approvals',
-						manualTimeEntriesRequireApproval: false,
-					},
-				}).catch(() => {})
+				// CAS-honest restore — see atlas-split-cas-race teardown.
+				const cur = await apiAllowFailure(adminPage, 'GET', '/apps/arbeitszeitcheck/api/admin/settings')
+				const rev = cur.ok ? cur.json?.settings?.adminSettingsRevision : null
+				const restored = rev === null || rev === undefined
+					? { ok: false, status: cur.status, json: cur.json }
+					: await apiAllowFailure(adminPage, 'POST', '/apps/arbeitszeitcheck/api/admin/settings', {
+						data: {
+							settings_section: 'time-approvals',
+							manualTimeEntriesRequireApproval: false,
+							adminSettingsRevision: rev,
+						},
+					})
+				if (!restored.ok || restored.json?.success !== true) {
+					console.warn(`[e2e] admin-settings restore refused (${restored.status}) — SQL backstop restores the gate`)
+				}
+				sql(`INSERT INTO oc_appconfig (appid, configkey, configvalue) VALUES ('arbeitszeitcheck','manual_time_entries_require_approval','0') ON DUPLICATE KEY UPDATE configvalue='0'`)
 			}
 			await adminContext.close()
 			await employeeContext.close()

@@ -9,18 +9,78 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const COMPOSE_CWD = path.resolve(__dirname, '../../..')
 
 /**
- * Deterministic cleanup for this spec's custom absence type — the API
- * DELETE can refuse (catalog locked / usage) and the finally-block catch
- * would hide it, leaking active rows that poison AbsenceTypeCatalogTest.
+ * All SQL teardown runs through one helper — docker exec is best-effort
+ * (the harness may be down) but the statements themselves are unconditional:
+ * a refused product-API restore can never leak fixture state silently.
  */
-function dbDeleteGateWarningTypes() {
-	const sql = `DELETE FROM oc_at_custom_absence WHERE label LIKE 'E2E Gate Warning%'`
+function dbExec(sql) {
 	try {
-		execFileSync('docker', [
+		return execFileSync('docker', [
 			'compose', 'exec', '-T', 'mariadb', 'mariadb',
 			'-u', 'nextcloud', '-pnextcloud_password', 'nextcloud', '-e', sql,
 		], { cwd: COMPOSE_CWD, encoding: 'utf8', timeout: 60_000 })
 	} catch { /* best-effort */ }
+	return ''
+}
+
+/**
+ * Deterministic cleanup for this spec's custom absence type — the API
+ * DELETE can refuse (catalog locked / usage), leaking active rows that
+ * poison AbsenceTypeCatalogTest.
+ */
+function dbDeleteGateWarningTypes() {
+	dbExec(`DELETE FROM oc_at_custom_absence WHERE label LIKE 'E2E Gate Warning%'`)
+}
+
+/**
+ * Tombstone backstop for the minted E2E rule — the deactivate POST can
+ * legitimately refuse ('locked' 409 while the reconcile seeder holds the
+ * holiday-catalog lock) and a swallowed refusal would leak an ACTIVE
+ * 'E2E Annual Company Day' rule producing company-holiday instances on
+ * every NW Aug-15 for every sibling spec.
+ */
+function dbDeactivateE2EHolidayRule() {
+	dbExec(`UPDATE oc_at_holiday_rules SET active=0 WHERE state='NW' AND rule_key='d:08-15' AND scope='company'`)
+}
+
+/** Skip rows on the minted rule must not survive teardown either. */
+function dbDeleteE2EHolidayRuleSkips() {
+	dbExec(`DELETE s FROM oc_at_holiday_rule_skips s INNER JOIN oc_at_holiday_rules r ON s.rule_id = r.id WHERE r.state='NW' AND r.rule_key='d:08-15' AND r.scope='company'`)
+}
+
+const GATE_KEYS = ['leave_soll_effects', 'paid_absence_planned_hours_credit']
+
+/**
+ * Raw appconfig snapshot of the two credit gates (null = row absent), read
+ * BEFORE the test flips them — teardown restores verbatim, never a guess.
+ */
+function dbReadNotificationGateBaseline() {
+	const keys = GATE_KEYS.map((k) => `'${k}'`).join(',')
+	const out = dbExec(`SELECT configkey, configvalue FROM oc_appconfig WHERE appid='arbeitszeitcheck' AND configkey IN (${keys})`)
+	const baseline = {}
+	for (const line of String(out || '').split('\n')) {
+		const [k, v] = line.split('\t')
+		if (GATE_KEYS.includes(k)) {
+			baseline[k] = v ?? ''
+		}
+	}
+	for (const k of GATE_KEYS) {
+		if (!(k in baseline)) {
+			baseline[k] = null
+		}
+	}
+	return baseline
+}
+
+function dbRestoreNotificationGates(baseline) {
+	for (const k of GATE_KEYS) {
+		if (baseline[k] === null || baseline[k] === undefined) {
+			dbExec(`DELETE FROM oc_appconfig WHERE appid='arbeitszeitcheck' AND configkey='${k}'`)
+		} else {
+			const v = String(baseline[k]).replace(/'/g, "''")
+			dbExec(`INSERT INTO oc_appconfig (appid, configkey, configvalue) VALUES ('arbeitszeitcheck','${k}','${v}') ON DUPLICATE KEY UPDATE configvalue='${v}'`)
+		}
+	}
 }
 
 const STATE = 'NW'
@@ -162,10 +222,21 @@ test.describe('Admin recurring holiday rules (AC-B9)', () => {
 			expect(ruleInstance(listNextStopped, ruleId, ymdNext), 'stopped rule produces nothing (next year)').toBeUndefined()
 		} finally {
 			if (ruleId !== null) {
-				await api(page, 'DELETE', `/apps/arbeitszeitcheck/api/admin/holiday-rules/${ruleId}/skips/${nextYear}`).catch(() => {})
-				await api(page, 'POST', `/apps/arbeitszeitcheck/api/admin/holiday-rules/${ruleId}/active`, {
+				// API-first, then unconditional SQL backstops — a refused call
+				// (e.g. 'locked' 409 under the reconcile lock) can never leak an
+				// active rule or a stale skip into sibling runs.
+				const skipRes = await apiAllowFailure(page, 'DELETE', `/apps/arbeitszeitcheck/api/admin/holiday-rules/${ruleId}/skips/${nextYear}`)
+				if (!skipRes.ok || skipRes.json?.success !== true) {
+					console.warn(`[e2e] skip restore refused (${skipRes.status}) — SQL backstop covers`)
+				}
+				const deact = await apiAllowFailure(page, 'POST', `/apps/arbeitszeitcheck/api/admin/holiday-rules/${ruleId}/active`, {
 					data: { active: false },
-				}).catch(() => {})
+				})
+				if (!deact.ok || deact.json?.success !== true) {
+					console.warn(`[e2e] rule deactivate refused (${deact.status}) — SQL backstop covers`)
+				}
+				dbDeleteE2EHolidayRuleSkips()
+				dbDeactivateE2EHolidayRule()
 			}
 		}
 	})
@@ -189,6 +260,30 @@ test.describe('Admin recurring holiday rules (AC-B9)', () => {
 			const row = page.locator(`#holiday-tbody tr[data-rule-id="${ruleId}"]`)
 			await expect(row).toBeVisible()
 			await expect(row.locator('.admin-holidays-badge--rule')).toBeVisible()
+
+			// Rule-edit dialog: open → Escape cancels without mutation →
+			// reopen → rename → Save → durable re-read proves the PUT landed.
+			const editBtn = row.locator('button[aria-label]').first()
+			await editBtn.focus()
+			await page.keyboard.press('Enter')
+			const editDialog = page.locator('dialog.azc-dialog[open]')
+			await expect(editDialog).toBeVisible()
+			await expect(editDialog.locator('#azc-rule-edit-name')).toHaveValue(RULE_NAME)
+			await page.keyboard.press('Escape')
+			await expect(editDialog).toHaveCount(0)
+			let rulesNow = (await listStateHolidays(page, currentYear)).rules || []
+			expect(rulesNow.find((r) => r.id === ruleId)?.name, 'Escape left the name unchanged').toBe(RULE_NAME)
+
+			await editBtn.focus()
+			await page.keyboard.press('Enter')
+			const editDialog2 = page.locator('dialog.azc-dialog[open]')
+			await expect(editDialog2).toBeVisible()
+			const renamed = `${RULE_NAME} (renamed)`
+			await editDialog2.locator('#azc-rule-edit-name').fill(renamed)
+			await editDialog2.locator('button.azc-btn--primary').click()
+			await expect(editDialog2).toHaveCount(0)
+			rulesNow = (await listStateHolidays(page, currentYear)).rules || []
+			expect(rulesNow.find((r) => r.id === ruleId)?.name, 'PUT persisted the rename').toBe(renamed)
 
 			// Keyboard path (NN-04, a11y): focus the remove action, Enter opens a
 			// native <dialog> — no window.confirm anywhere in the flow.
@@ -220,10 +315,18 @@ test.describe('Admin recurring holiday rules (AC-B9)', () => {
 			await api(page, 'DELETE', `/apps/arbeitszeitcheck/api/admin/holiday-rules/${ruleId}/skips/${currentYear}`)
 		} finally {
 			if (ruleId !== null) {
-				await api(page, 'DELETE', `/apps/arbeitszeitcheck/api/admin/holiday-rules/${ruleId}/skips/${currentYear}`).catch(() => {})
-				await api(page, 'POST', `/apps/arbeitszeitcheck/api/admin/holiday-rules/${ruleId}/active`, {
+				const skipRes = await apiAllowFailure(page, 'DELETE', `/apps/arbeitszeitcheck/api/admin/holiday-rules/${ruleId}/skips/${currentYear}`)
+				if (!skipRes.ok || skipRes.json?.success !== true) {
+					console.warn(`[e2e] skip restore refused (${skipRes.status}) — SQL backstop covers`)
+				}
+				const deact = await apiAllowFailure(page, 'POST', `/apps/arbeitszeitcheck/api/admin/holiday-rules/${ruleId}/active`, {
 					data: { active: false },
-				}).catch(() => {})
+				})
+				if (!deact.ok || deact.json?.success !== true) {
+					console.warn(`[e2e] rule deactivate refused (${deact.status}) — SQL backstop covers`)
+				}
+				dbDeleteE2EHolidayRuleSkips()
+				dbDeactivateE2EHolidayRule()
 			}
 		}
 	})
@@ -249,6 +352,9 @@ test.describe('Absence-type paid-gate warning (A-R4)', () => {
 			overtimeBankEnabled: beforeSettings.overtimeBankEnabled === true,
 			overtimeBankMaxHours: Number(beforeSettings.overtimeBankMaxHours ?? 100),
 		}
+		// Raw appconfig baseline of the two gates — captured BEFORE flipping so
+		// teardown restores verbatim rows, never a hardcoded value.
+		const gateBaseline = dbReadNotificationGateBaseline()
 		let typeId = null
 
 		try {
@@ -286,13 +392,33 @@ test.describe('Absence-type paid-gate warning (A-R4)', () => {
 			await page.waitForSelector('#cat-tbody')
 			await expect(page.locator('#cat-paid-gate-warning')).toBeHidden()
 		} finally {
-			await api(page, 'POST', '/apps/arbeitszeitcheck/api/admin/notifications/settings', {
-				data: { ...bankEcho, ...orig },
-			}).catch(() => {})
+			const problems = []
+			// The restore must carry the live CAS revision: a POST without
+			// generalNotificationRevision silently bypasses the conflict check
+			// and reverts any concurrent gate change last-writer-wins.
+			const cur = await apiAllowFailure(page, 'GET', '/apps/arbeitszeitcheck/api/admin/notifications/settings')
+			const rev = cur.ok ? cur.json?.settings?.generalNotificationRevision : null
+			if (rev === null || rev === undefined) {
+				problems.push(`notifications/settings revision unreadable (GET ${cur.status})`)
+			} else {
+				const restored = await apiAllowFailure(page, 'POST', '/apps/arbeitszeitcheck/api/admin/notifications/settings', {
+					data: { ...bankEcho, ...orig, generalNotificationRevision: rev },
+				})
+				if (!restored.ok || restored.json?.success !== true) {
+					problems.push(`notifications/settings restore refused (${restored.status}${restored.json?.code ? ` ${restored.json.code}` : ''})`)
+				}
+			}
+			// Deterministic SQL backstop restores the captured rows verbatim —
+			// a refusal above can never leave the gates flipped for siblings.
+			dbRestoreNotificationGates(gateBaseline)
 			if (typeId !== null) {
-				await api(page, 'DELETE', `/apps/arbeitszeitcheck/api/admin/absence-types/${typeId}`).catch(() => {})
+				const del = await apiAllowFailure(page, 'DELETE', `/apps/arbeitszeitcheck/api/admin/absence-types/${typeId}`)
+				if (!del.ok || del.json?.success !== true) {
+					console.warn(`[e2e] absence-type delete refused (${del.status}) — SQL remnant cleanup covers`)
+				}
 			}
 			dbDeleteGateWarningTypes()
+			expect(problems, 'notification-gate restore must not be refused silently').toEqual([])
 		}
 	})
 })

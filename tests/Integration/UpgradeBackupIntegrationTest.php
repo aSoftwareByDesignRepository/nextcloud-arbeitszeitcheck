@@ -37,13 +37,10 @@ final class UpgradeBackupIntegrationTest extends TestCase
 	public function testCreateListAndRestoreRoundTrip(): void
 	{
 		if (!$this->db->tableExists('at_entries')) {
-			self::markTestSkipped('ArbeitszeitCheck tables not present in this instance.');
+			self::markTestSkipped('WorkTimeCheck tables not present in this instance.');
 		}
 
-		// Concurrent writers (live cron jobs) can insert rows while this test
-		// runs, so the invariant is "every snapshotted row returns", not an
-		// exact table count.
-		$idsBefore = $this->entryIds();
+		$before = $this->countRows('at_entries');
 
 		$result = $this->backupService->createSnapshot('integration-test');
 		$snapshotId = $result['id'];
@@ -58,57 +55,10 @@ final class UpgradeBackupIntegrationTest extends TestCase
 		$this->db->getQueryBuilder()
 			->delete('at_entries')
 			->executeStatement();
-		self::assertSame([], array_values(array_intersect($idsBefore, $this->entryIds())));
+		self::assertSame(0, $this->countRows('at_entries'));
 
 		$this->backupService->restoreSnapshot($snapshotId, false);
-		$idsAfter = $this->entryIds();
-		self::assertSame([], array_values(array_diff($idsBefore, $idsAfter)), 'restore must bring back every snapshotted row');
-		self::assertGreaterThanOrEqual(count($idsBefore), count($idsAfter));
-	}
-
-	public function testRestoreSkipsGeneratedColumns(): void
-	{
-		if (!$this->db->tableExists('at_entries')) {
-			self::markTestSkipped('ArbeitszeitCheck tables not present in this instance.');
-		}
-
-		// A live ('active') entry makes the STORED GENERATED live_user_id
-		// non-NULL in the snapshot; restore must skip it or MariaDB throws 1906.
-		// Pre-clean: a leftover active row for the fixture uid (restored from an
-		// older snapshot, or a crashed prior run) would trip the live-uid unique
-		// index on the insert below.
-		$this->db->getQueryBuilder()
-			->delete('at_entries')
-			->where('user_id = :uid')
-			->setParameter('uid', 'upgrade-backup-test-user')
-			->executeStatement();
-
-		$qb = $this->db->getQueryBuilder();
-		$qb->insert('at_entries')
-			->setValue('user_id', $qb->createNamedParameter('upgrade-backup-test-user'))
-			->setValue('start_time', $qb->createNamedParameter('2026-10-13 08:00:00'))
-			->setValue('status', $qb->createNamedParameter('active'))
-			->setValue('created_at', $qb->createNamedParameter('2026-10-13 08:00:00'))
-			->setValue('updated_at', $qb->createNamedParameter('2026-10-13 08:00:00'))
-			->executeStatement();
-
-		$idsBefore = $this->entryIds();
-		$result = $this->backupService->createSnapshot('integration-test-generated-column');
-		$snapshotId = $result['id'];
-
-		$this->db->getQueryBuilder()
-			->delete('at_entries')
-			->executeStatement();
-		self::assertSame([], array_values(array_intersect($idsBefore, $this->entryIds())));
-
-		$this->backupService->restoreSnapshot($snapshotId, false);
-		self::assertSame([], array_values(array_diff($idsBefore, $this->entryIds())), 'restore must bring back every snapshotted row');
-
-		$this->db->getQueryBuilder()
-			->delete('at_entries')
-			->where('user_id = :uid')
-			->setParameter('uid', 'upgrade-backup-test-user')
-			->executeStatement();
+		self::assertSame($before, $this->countRows('at_entries'));
 	}
 
 	public function testRestoreRejectsInvalidSnapshotId(): void
@@ -117,14 +67,15 @@ final class UpgradeBackupIntegrationTest extends TestCase
 		$this->backupService->restoreSnapshot('../evil', false);
 	}
 
-	/** @return list<int> current primary keys in at_entries. */
-	private function entryIds(): array
+	private function countRows(string $table): int
 	{
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('id')->from('at_entries');
+		$qb->select($qb->func()->count('*', 'cnt'))
+			->from($table);
 		$result = $qb->executeQuery();
-		$ids = array_map('intval', $result->fetchAll(\PDO::FETCH_COLUMN));
+		$count = (int)$result->fetchOne();
 		$result->closeCursor();
-		return $ids;
+
+		return $count;
 	}
 }

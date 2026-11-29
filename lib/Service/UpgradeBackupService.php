@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Snapshot and restore ArbeitszeitCheck data before app updates.
+ * Snapshot and restore WorkTimeCheck data before app updates.
  *
  * Snapshots are written atomically (manifest last, marked complete) under app data
  * ({@see UpgradeBackupCatalog::APPDATA_ROOT}). Restore validates integrity before any
@@ -18,7 +18,6 @@ namespace OCA\ArbeitszeitCheck\Service;
 use DateTimeImmutable;
 use DateTimeZone;
 use OCA\ArbeitszeitCheck\Exception\UpgradeBackupException;
-use OCA\ArbeitszeitCheck\Service\DbLockGuard;
 use OCP\App\IAppManager;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -71,7 +70,7 @@ class UpgradeBackupService
 	 */
 	private function createSnapshotInternal(string $reason, bool $rotate, array $rotationExcludeIds): array
 	{
-		return $this->runExclusive('ArbeitszeitCheck upgrade backup', function () use ($reason, $rotate, $rotationExcludeIds): array {
+		return $this->runExclusive('WorkTimeCheck upgrade backup', function () use ($reason, $rotate, $rotationExcludeIds): array {
 			return $this->doCreateSnapshot($reason, $rotate, $rotationExcludeIds);
 		});
 	}
@@ -85,7 +84,7 @@ class UpgradeBackupService
 		$this->purgeIncompleteSnapshotFolders();
 
 		if (!$this->hasDataToBackup()) {
-			throw new UpgradeBackupException('No ArbeitszeitCheck tables exist yet; nothing to back up.');
+			throw new UpgradeBackupException('No WorkTimeCheck tables exist yet; nothing to back up.');
 		}
 
 		$id = $this->newSnapshotId();
@@ -114,7 +113,7 @@ class UpgradeBackupService
 			}
 
 			if ($backedUpTables === []) {
-				throw new UpgradeBackupException('No ArbeitszeitCheck tables exist on this instance; nothing to back up.');
+				throw new UpgradeBackupException('No WorkTimeCheck tables exist on this instance; nothing to back up.');
 			}
 
 			$this->writeJsonFile($snapshotFolder, 'appconfig.json', $this->exportAppConfig());
@@ -149,7 +148,7 @@ class UpgradeBackupService
 			throw new UpgradeBackupException('Failed to create upgrade backup snapshot: ' . $e->getMessage(), 0, $e);
 		}
 
-		$this->logger->info('ArbeitszeitCheck: created pre-update backup snapshot', [
+		$this->logger->info('WorkTimeCheck: created pre-update backup snapshot', [
 			'app' => UpgradeBackupCatalog::APP_ID,
 			'snapshotId' => $id,
 			'reason' => $manifest['reason'],
@@ -171,7 +170,7 @@ class UpgradeBackupService
 			} catch (\Throwable $e) {
 				// best-effort: one corrupt folder must not hide every good
 				// snapshot from the restore listing — skip it and log.
-				$this->logger->warning('ArbeitszeitCheck: skipping unreadable upgrade backup folder', [
+				$this->logger->warning('WorkTimeCheck: skipping unreadable upgrade backup folder', [
 					'app' => UpgradeBackupCatalog::APP_ID,
 					'folder' => $snapshotId,
 					'exception' => $e,
@@ -197,7 +196,7 @@ class UpgradeBackupService
 		$tableManifest = $manifest['tables'] ?? [];
 		$this->validateSnapshotPayload($folder, $snapshotId, $manifest, $tableManifest);
 
-		$this->runExclusive('ArbeitszeitCheck upgrade restore', function () use ($snapshotId, $folder, $tableManifest, $createSafetySnapshot): void {
+		$this->runExclusive('WorkTimeCheck upgrade restore', function () use ($snapshotId, $folder, $tableManifest, $createSafetySnapshot): void {
 			$this->doRestoreSnapshot($snapshotId, $folder, $tableManifest, $createSafetySnapshot);
 		});
 	}
@@ -251,7 +250,7 @@ class UpgradeBackupService
 				// ALTER SESSION fails the FK-safe table order from
 				// UpgradeBackupCatalog::sortedRestoreTables still keeps the
 				// restore consistent, so warn and continue.
-				$this->logger->warning('ArbeitszeitCheck: Oracle constraints could not be deferred for restore; relying on restore table order.', [
+				$this->logger->warning('WorkTimeCheck: Oracle constraints could not be deferred for restore; relying on restore table order.', [
 					'exception' => $e,
 				]);
 			}
@@ -269,7 +268,7 @@ class UpgradeBackupService
 					// best-effort: missing ownership (e.g. shared/schema-managed
 					// installs) must not abort the restore — the FK-safe order
 					// from sortedRestoreTables still keeps it consistent.
-					$this->logger->warning('ArbeitszeitCheck: PostgreSQL triggers could not be disabled for restore; relying on restore table order.', [
+					$this->logger->warning('WorkTimeCheck: PostgreSQL triggers could not be disabled for restore; relying on restore table order.', [
 						'exception' => $e,
 					]);
 				}
@@ -294,7 +293,7 @@ class UpgradeBackupService
 			$this->db->commit();
 		} catch (\Throwable $e) {
 			$this->db->rollBack();
-			throw new UpgradeBackupException('ArbeitszeitCheck restore failed; database changes were rolled back.', 0, $e);
+			throw new UpgradeBackupException('WorkTimeCheck restore failed; database changes were rolled back.', 0, $e);
 		} finally {
 			if ($fkChecksDisabled) {
 				$this->db->executeStatement('SET FOREIGN_KEY_CHECKS=1');
@@ -312,7 +311,7 @@ class UpgradeBackupService
 			$this->restoreAppDataFolders($folder);
 		} catch (\Throwable $e) {
 			throw new UpgradeBackupException(
-				'ArbeitszeitCheck database was restored but app config or app data folders failed. '
+				'WorkTimeCheck database was restored but app config or app data folders failed. '
 				. 'Re-run restore after fixing storage, or restore from a full server backup.',
 				0,
 				$e,
@@ -325,7 +324,7 @@ class UpgradeBackupService
 			$snapshotId,
 		);
 
-		$this->logger->warning('ArbeitszeitCheck: restored data from upgrade backup snapshot', [
+		$this->logger->warning('WorkTimeCheck: restored data from upgrade backup snapshot', [
 			'app' => UpgradeBackupCatalog::APP_ID,
 			'snapshotId' => $snapshotId,
 			'tables' => $tables,
@@ -376,7 +375,7 @@ class UpgradeBackupService
 		}
 
 		if (!$node instanceof Folder) {
-			throw new UpgradeBackupException('ArbeitszeitCheck app data root is not a folder.');
+			throw new UpgradeBackupException('WorkTimeCheck app data root is not a folder.');
 		}
 
 		return $node;
@@ -392,7 +391,7 @@ class UpgradeBackupService
 		}
 
 		if (!$node instanceof Folder) {
-			throw new UpgradeBackupException('ArbeitszeitCheck upgrade backup root is not a folder.');
+			throw new UpgradeBackupException('WorkTimeCheck upgrade backup root is not a folder.');
 		}
 
 		return $node;
@@ -412,10 +411,16 @@ class UpgradeBackupService
 	private function deleteSnapshotFolderIfExists(string $snapshotId): void
 	{
 		try {
-			$this->getSnapshotFolder($snapshotId)->delete();
+			$folder = $this->getSnapshotFolder($snapshotId);
+		} catch (\Throwable) {
+			return;
+		}
+		try {
+			$folder->delete();
 		} catch (\Throwable $e) {
-			// non-fatal: snapshot already gone or locked — removal is best-effort.
-			$this->logger->debug('Snapshot folder delete skipped for ' . $snapshotId . ': ' . $e->getMessage());
+			// best-effort: called from rollback paths — a leaked partial
+			// snapshot folder is preferable to masking the original failure.
+			$this->logger->warning('Failed to delete leftover upgrade backup snapshot folder.', ['exception' => $e]);
 		}
 	}
 
@@ -618,11 +623,11 @@ class UpgradeBackupService
 
 		$destPath = $this->getAppDataPath($folderName);
 		try {
-			$this->rootFolder->get($destPath)->delete();
-		} catch (NotFoundException $e) {
-			// non-fatal: destination absent — nothing to replace before restore.
-			$this->logger->debug('Restore destination absent for ' . $folderName . ': ' . $e->getMessage());
+			$existing = $this->rootFolder->get($destPath);
+		} catch (NotFoundException) {
+			$existing = null;
 		}
+		$existing?->delete();
 
 		try {
 			$source = $snapshotFolder->get($folderName);
@@ -666,9 +671,9 @@ class UpgradeBackupService
 			$qb = $this->db->getQueryBuilder();
 			$qb->insert($table);
 			foreach ($row as $column => $value) {
-				// Generated columns (e.g. at_entries.live_user_id) are recomputed
-				// by the engine on insert — writing them explicitly is an SQL
-				// error (MySQL/MariaDB 1906, Postgres 42602-class).
+				// Generated columns are recomputed by the engine on insert —
+				// writing them explicitly is an SQL error (MySQL/MariaDB 1906,
+				// Postgres 42602-class).
 				if (isset($generatedColumns[(string)$column])) {
 					continue;
 				}
@@ -879,10 +884,10 @@ class UpgradeBackupService
 	private function runExclusive(string $label, callable $callback)
 	{
 		try {
-			DbLockGuard::acquire($this->locking, self::LOCK_KEY, ILockingProvider::LOCK_EXCLUSIVE, $label);
+			$this->locking->acquireLock(self::LOCK_KEY, ILockingProvider::LOCK_EXCLUSIVE, $label);
 		} catch (LockedException $e) {
 			throw new UpgradeBackupException(
-				'Another ArbeitszeitCheck backup or restore is already in progress.',
+				'Another WorkTimeCheck backup or restore is already in progress.',
 				0,
 				$e,
 			);
@@ -915,7 +920,7 @@ class UpgradeBackupService
 				// failed ->delete() must not abort the purge sweep; the folder is
 				// still removed through the fallback path below so the corrupt
 				// snapshot cannot poison later listSnapshots() runs.
-				$this->logger->warning('ArbeitszeitCheck: removing corrupt upgrade backup folder', [
+				$this->logger->warning('WorkTimeCheck: removing corrupt upgrade backup folder', [
 					'app' => UpgradeBackupCatalog::APP_ID,
 					'folder' => $snapshotId,
 					'exception' => $e,

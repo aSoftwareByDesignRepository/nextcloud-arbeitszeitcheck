@@ -33,7 +33,7 @@ final class UpgradeBackupIntegrity
 		}
 
 		if (($manifest['appId'] ?? '') !== UpgradeBackupCatalog::APP_ID) {
-			throw new UpgradeBackupException('Snapshot app id does not match ArbeitszeitCheck.');
+			throw new UpgradeBackupException('Snapshot app id does not match WorkTimeCheck.');
 		}
 
 		if (($manifest['id'] ?? '') !== $expectedSnapshotId) {

@@ -1110,7 +1110,7 @@
 	"Changing the country does not change the limit values under “Daily hours and rest periods” below — review them after switching. Nothing is saved until you select “Save all settings”." : "Ein Landwechsel ändert die Grenzwerte unter „Tägliche Arbeitszeit und Ruhezeiten“ weiter unten nicht — prüfen Sie sie nach dem Wechsel. Gespeichert wird erst, wenn Sie „Einstellungen speichern“ wählen.",
 	"Changing the country updates working time rules for the whole organisation. Daily hour and rest limits you already set are kept — review them under Settings after switching." : "Ein Landwechsel aktualisiert die Arbeitszeitregeln für die gesamte Organisation. Bereits gesetzte Tages- und Ruhezeitgrenzen bleiben erhalten — prüfen Sie sie nach dem Wechsel unter Einstellungen.",
 	"Changing the year loads the stored opening overtime balance for that year." : "Wenn Sie das Jahr ändern, wird der gespeicherte Überstunden-Eröffnungssaldo für dieses Jahr geladen.",
-	"Check Partner" : "Partner-Check",
+	"Check Partner" : "Check Partner",
 	"Check entries immediately when they are saved" : "Einträge sofort beim Speichern prüfen",
 	"Check every row. Blocked employees are never reset. The preview expires after 15 minutes." : "Prüfen Sie jede Zeile. Gesperrte Mitarbeitende werden nie zurückgesetzt. Die Vorschau läuft nach 15 Minuten ab.",
 	"Check if your working time follows Austrian labour law and see any problems that need fixing" : "Prüfen Sie, ob Ihre Arbeitszeit dem österreichischen Arbeitsrecht entspricht, und sehen Sie Probleme, die behoben werden müssen",
@@ -7019,7 +7019,6 @@
 	"≈ %1$s compensatory days available" : "≈ %1$s Ausgleichstage verfügbar",
 	"≈ %n compensatory day available" : "≈ %n Abbummeltag verfügbar",
 	"≈ %n compensatory days available" : "≈ %n Abbummeltage verfügbar"
-	},
-	"nplurals=2; plural=(n != 1);"
+	}
 );
 }});})();

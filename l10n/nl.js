@@ -1110,7 +1110,7 @@
 	"Changing the country does not change the limit values under “Daily hours and rest periods” below — review them after switching. Nothing is saved until you select “Save all settings”." : "Een landwijziging verandert de limieten onder „Dagelijkse uren en rusttijden” hieronder niet — controleer ze na het wisselen. Er wordt pas opgeslagen als u „Alle instellingen opslaan” kiest.",
 	"Changing the country updates working time rules for the whole organisation. Daily hour and rest limits you already set are kept — review them under Settings after switching." : "Een landwijziging actualiseert de werktijdregels voor de hele organisatie. Reeds ingestelde dag- en rustlimieten blijven behouden — controleer ze na het wisselen onder Instellingen.",
 	"Changing the year loads the stored opening overtime balance for that year." : "Als u het jaar wijzigt, wordt het opgeslagen openingssaldo overuren voor dat jaar geladen.",
-	"Check Partner" : "Controleer partner",
+	"Check Partner" : "Check Partner",
 	"Check entries immediately when they are saved" : "Invoeren meteen bij het opslaan controleren",
 	"Check every row. Blocked employees are never reset. The preview expires after 15 minutes." : "Controleer elke rij. Geblokkeerde medewerkers worden nooit gereset. De voorvertoning verloopt na 15 minuten.",
 	"Check if your working time follows Austrian labour law and see any problems that need fixing" : "Controleer of uw werktijd voldoet aan het Oostenrijkse arbeidsrecht en zie problemen die opgelost moeten worden",
@@ -7019,7 +7019,6 @@
 	"≈ %1$s compensatory days available" : "≈ %1$s compensatiedagen beschikbaar",
 	"≈ %n compensatory day available" : "≈ %n compensatiedag beschikbaar",
 	"≈ %n compensatory days available" : "≈ %n compensatiedagen beschikbaar"
-	},
-	"nplurals=2; plural=(n != 1);"
+	}
 );
 }});})();

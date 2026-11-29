@@ -1110,7 +1110,7 @@
 	"Changing the country does not change the limit values under “Daily hours and rest periods” below — review them after switching. Nothing is saved until you select “Save all settings”." : "Changer de pays ne modifie pas les valeurs limites sous « Heures quotidiennes et périodes de repos » ci-dessous — vérifiez-les après le changement. Rien n’est enregistré tant que vous n’avez pas choisi « Enregistrer tous les paramètres ».",
 	"Changing the country updates working time rules for the whole organisation. Daily hour and rest limits you already set are kept — review them under Settings after switching." : "Changer de pays met à jour les règles de temps de travail pour toute l’organisation. Les limites quotidiennes d’heures et de repos déjà définies sont conservées — vérifiez-les dans les paramètres après le changement.",
 	"Changing the year loads the stored opening overtime balance for that year." : "Changer l'année charge le solde d'ouverture des heures supplémentaires enregistré pour cette année.",
-	"Check Partner" : "Vérifier le partenaire",
+	"Check Partner" : "Check Partner",
 	"Check entries immediately when they are saved" : "Vérifier les entrées dès leur enregistrement",
 	"Check every row. Blocked employees are never reset. The preview expires after 15 minutes." : "Vérifiez chaque ligne. Les employés bloqués ne sont jamais réinitialisés. L’aperçu expire après 15 minutes.",
 	"Check if your working time follows Austrian labour law and see any problems that need fixing" : "Vérifiez si votre temps de travail respecte le droit du travail autrichien et voyez les problèmes à corriger",
@@ -7019,7 +7019,6 @@
 	"≈ %1$s compensatory days available" : "≈ %1$s jours de compensation disponibles",
 	"≈ %n compensatory day available" : "≈ %n jour de compensation disponible",
 	"≈ %n compensatory days available" : "≈ %n jours de compensation disponibles"
-	},
-	"nplurals=2; plural=(n > 1);"
+	}
 );
 }});})();

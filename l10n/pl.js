@@ -1110,7 +1110,7 @@
 	"Changing the country does not change the limit values under “Daily hours and rest periods” below — review them after switching. Nothing is saved until you select “Save all settings”." : "Zmiana kraju nie zmienia wartości limitów w sekcji „Dzienne godziny i okresy odpoczynku” poniżej — sprawdź je po przełączeniu. Nic nie jest zapisywane, dopóki nie wybierzesz „Zapisz wszystkie ustawienia”.",
 	"Changing the country updates working time rules for the whole organisation. Daily hour and rest limits you already set are kept — review them under Settings after switching." : "Zmiana kraju aktualizuje reguły czasu pracy dla całej organizacji. Ustawione wcześniej limity godzin dziennych i odpoczynku pozostają — sprawdź je po przełączeniu w Ustawieniach.",
 	"Changing the year loads the stored opening overtime balance for that year." : "Zmiana roku wczytuje zapisane saldo otwarcia nadgodzin dla tego roku.",
-	"Check Partner" : "Przejdź do partnera",
+	"Check Partner" : "Check Partner",
 	"Check entries immediately when they are saved" : "Sprawdzaj wpisy od razu po zapisaniu",
 	"Check every row. Blocked employees are never reset. The preview expires after 15 minutes." : "Sprawdź każdy wiersz. Zablokowani pracownicy nigdy nie są resetowani. Podgląd wygasa po 15 minutach.",
 	"Check if your working time follows Austrian labour law and see any problems that need fixing" : "Sprawdź, czy czas pracy jest zgodny z austriackim prawem pracy, i zobacz problemy do naprawienia",
@@ -7019,7 +7019,6 @@
 	"≈ %1$s compensatory days available" : "≈ %1$s dni wolne za nadgodziny dostępne",
 	"≈ %n compensatory day available" : "≈ %n dzień odbioru nadgodzin dostępny",
 	"≈ %n compensatory days available" : "≈ %n dni odbioru nadgodzin dostępne"
-	},
-	"nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);"
+	}
 );
 }});})();

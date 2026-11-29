@@ -1110,7 +1110,7 @@
 	"Changing the country does not change the limit values under “Daily hours and rest periods” below — review them after switching. Nothing is saved until you select “Save all settings”." : "Byte av land ändrar inte gränsvärdena under \"Dagliga timmar och viloperioder\" nedan — granska dem efter bytet. Inget sparas förrän du väljer \"Spara alla inställningar\".",
 	"Changing the country updates working time rules for the whole organisation. Daily hour and rest limits you already set are kept — review them under Settings after switching." : "Byte av land uppdaterar arbetstidsregler för hela organisationen. Dagliga tim- och vilogränser du redan angett behålls — granska dem under Inställningar efter bytet.",
 	"Changing the year loads the stored opening overtime balance for that year." : "När du byter år laddas det sparade ingående övertidssaldot för det året.",
-	"Check Partner" : "Check-partner",
+	"Check Partner" : "Check Partner",
 	"Check entries immediately when they are saved" : "Kontrollera poster så fort de sparas",
 	"Check every row. Blocked employees are never reset. The preview expires after 15 minutes." : "Kontrollera varje rad. Spärrade anställda återställs aldrig. Förhandsgranskningen går ut efter 15 minuter.",
 	"Check if your working time follows Austrian labour law and see any problems that need fixing" : "Kontrollera om din arbetstid följer österrikisk arbetslag och se eventuella problem som behöver åtgärdas",
@@ -7019,7 +7019,6 @@
 	"≈ %1$s compensatory days available" : "≈ %1$s kompensationsdagar tillgängliga",
 	"≈ %n compensatory day available" : "≈ %n kompledig dag tillgänglig",
 	"≈ %n compensatory days available" : "≈ %n komplediga dagar tillgängliga"
-	},
-	"nplurals=2; plural=(n != 1);"
+	}
 );
 }});})();

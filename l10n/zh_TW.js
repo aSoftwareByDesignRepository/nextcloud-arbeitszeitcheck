@@ -1110,7 +1110,7 @@
 	"Changing the country does not change the limit values under “Daily hours and rest periods” below — review them after switching. Nothing is saved until you select “Save all settings”." : "更改國家不會改變下方“每日工時與休息時間”的限制值——切換後請檢查。選擇“儲存所有設定”前不會儲存。",
 	"Changing the country updates working time rules for the whole organisation. Daily hour and rest limits you already set are kept — review them under Settings after switching." : "更改國家\/地區會更新整個組織的工時規則。已設定的每日工時和休息限制會保留——切換後請在“設定”中複核。",
 	"Changing the year loads the stored opening overtime balance for that year." : "更改年份會載入該年儲存的期初加班餘額。",
-	"Check Partner" : "Check 合作夥伴",
+	"Check Partner" : "Check Partner",
 	"Check entries immediately when they are saved" : "儲存時立即檢查記錄",
 	"Check every row. Blocked employees are never reset. The preview expires after 15 minutes." : "請檢查每一列。被鎖定的員工永遠不會被重設。預覽在 15 分鐘後過期。",
 	"Check if your working time follows Austrian labour law and see any problems that need fixing" : "檢查您的工時是否符合奧地利勞動法，並檢視需要解決的問題",
@@ -7019,7 +7019,6 @@
 	"≈ %1$s compensatory days available" : "≈ 可用 %1$s 個補休日",
 	"≈ %n compensatory day available" : "≈ %n 個補休日可用",
 	"≈ %n compensatory days available" : "≈ %n 個補休日可用"
-	},
-	"nplurals=1; plural=0;"
+	}
 );
 }});})();

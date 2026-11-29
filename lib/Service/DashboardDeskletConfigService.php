@@ -95,7 +95,7 @@ class DashboardDeskletConfigService
 	{
 		$webPath = $this->appManager->getAppWebPath(Application::APP_ID);
 		if (!is_string($webPath) || $webPath === '') {
-			$webPath = '/apps/' . Application::APP_ID;
+			$webPath = '/apps/' . Application::APP_ID; // urlgate:ok — returned prefixed with /index.php below
 		}
 		if (!str_starts_with($webPath, '/')) {
 			$webPath = '/' . $webPath;

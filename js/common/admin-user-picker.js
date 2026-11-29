@@ -218,7 +218,12 @@
 			}
 
 			const token = (typeof OC !== 'undefined' && OC.requestToken) ? OC.requestToken : '';
-			fetch(url, {
+			// Utils is absent on this branch, so normalise here: a raw '/apps/…'
+			// path 404s on installs without URL rewriting (shared hosting).
+			const fetchUrl = (typeof OC !== 'undefined' && OC.generateUrl && typeof url === 'string' && url.indexOf('/apps/') === 0)
+				? OC.generateUrl(url)
+				: url;
+			fetch(fetchUrl, {
 				headers: { requesttoken: token, Accept: 'application/json' },
 				credentials: 'same-origin',
 			})

@@ -665,7 +665,7 @@
 
     function getAdminUserSearchUrl() {
         const cfg = window.ArbeitszeitCheck && window.ArbeitszeitCheck.teamsConfig;
-        return (cfg && cfg.adminUserSearchUrl) ? cfg.adminUserSearchUrl : (baseUrl + '/api/admin/users');
+        return (cfg && cfg.adminUserSearchUrl) ? cfg.adminUserSearchUrl : (baseUrl + '/api/admin/users'); // urlgate:ok feeds picker searchUrl → Utils.ajax/normalized fetch
     }
 
     function getPickerL10n() {
@@ -687,7 +687,7 @@
      */
     function openAddTeamPersonModal(teamId, role) {
         const isMember = role === 'member';
-        const listUrl = baseUrl + '/api/admin/teams/' + teamId + (isMember ? '/members' : '/managers');
+        const listUrl = baseUrl + '/api/admin/teams/' + teamId + (isMember ? '/members' : '/managers'); // urlgate:ok feeds Utils.ajax (OC.generateUrl)
         const postUrl = listUrl;
         const loadFailKey = isMember ? 'Failed to load members' : 'Failed to load managers';
         const modalId = isMember ? 'modal-add-member' : 'modal-add-manager';
@@ -939,7 +939,7 @@
      */
     function openBulkAddTeamPeopleModal(teamId, role) {
         const isMember = role === 'member';
-        const listUrl = baseUrl + '/api/admin/teams/' + teamId + (isMember ? '/members' : '/managers');
+        const listUrl = baseUrl + '/api/admin/teams/' + teamId + (isMember ? '/members' : '/managers'); // urlgate:ok feeds Utils.ajax (OC.generateUrl)
         const batchUrl = listUrl + '/batch';
         const modalId = isMember ? 'modal-bulk-add-members' : 'modal-bulk-add-managers';
         const formId = isMember ? 'form-bulk-add-members' : 'form-bulk-add-managers';

@@ -1436,7 +1436,7 @@
         }
         const t = (key, english) => auMsg(key, english);
         const userId = user.userId;
-        const apiBase = '/apps/arbeitszeitcheck/api/admin/users/' + encodeURIComponent(userId) + '/working-time-assignments';
+        const apiBase = '/apps/arbeitszeitcheck/api/admin/users/' + encodeURIComponent(userId) + '/working-time-assignments'; // urlgate:ok feeds buildApiUrl/Utils.ajax (OC.generateUrl)
         const assignableModels = (models || []).filter(m => m.assignable !== false && m.superseded !== true);
         let assignments = Array.isArray(user.workingTimeModelAssignments) ? user.workingTimeModelAssignments.slice() : [];
         const removedPayload = user.removedWorkSchedulePeriods && typeof user.removedWorkSchedulePeriods === 'object'

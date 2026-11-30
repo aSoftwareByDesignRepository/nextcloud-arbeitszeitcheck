@@ -78,7 +78,7 @@ test.describe('Admin global settings multipage', () => {
 		// The callout must tell admins that statutory gates cannot be disabled —
 		// regression cover for the "I unchecked everything but saving still
 		// blocked" support report.
-		const callout = page.locator('.azc-callout--info').first()
+		const callout = page.locator('section[aria-labelledby="section-compliance-heading"] .azc-callout--info:not(.azc-policy-preview)')
 		await expect(callout).toBeVisible()
 		await expect(callout).toContainText(/Legal minimums always apply|Gesetzliche Mindestanforderungen/i)
 

@@ -740,7 +740,7 @@ test.describe('Atlas web craft — ArbeitszeitCheck', () => {
 
 		/* generic confirm modal via the REAL seat-remove trigger — populated
 		   title/body/labels, danger-variant confirm. Cancel → zero mutation. */
-		const seatRemove = page.locator('.azc-seat-remove').first();
+		const seatRemove = page.locator('.azc-seat-remove[data-user-id="e2e_employee"]');
 		await expect(seatRemove).toBeVisible({ timeout: 15_000 });
 		await seatRemove.click();
 		const confirmDlg = page.locator('#azc-license-confirm-modal');

@@ -1989,7 +1989,7 @@
         ${innerFlags ? `<p class="layer-sim__flags">${innerFlags}</p>` : ''}
         <details class="layer-sim__trace-details">
           <summary>${escape(t('Show full resolution trace', 'Show full resolution trace'))}</summary>
-          <table class="trace-table" aria-label="${escape(t('Resolution trace', 'Resolution trace'))}">
+          <table class="trace-table azc-table--responsive" aria-label="${escape(t('Resolution trace', 'Resolution trace'))}">
             <thead>
               <tr>
                 <th scope="col">${escape(t('Layer', 'Layer'))}</th>

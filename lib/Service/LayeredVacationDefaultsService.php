@@ -160,7 +160,7 @@ class LayeredVacationDefaultsService
 					$range = $first['effective_from'] . ' → ' . ($first['effective_to'] ?? '∞');
 					throw new LayeredVacationValidationException('Validation failed', [
 						'effectiveFrom' => sprintf(
-							'Overlaps existing organisation default #%d (%s). Adjust the date range or delete the existing row.',
+							'Overlaps existing organisation default #%d (%s). Adjust the date range or delete the existing row.', // l10n-ok — re-translated by AdminController::translateFieldErrors (%1$d/%2$s msgid)
 							$first['id'],
 							$range,
 						),

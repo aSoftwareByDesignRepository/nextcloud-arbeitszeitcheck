@@ -65,6 +65,16 @@ const LIST_ALLOW = [
  */
 const CENTER_ALLOW = 'select.time-hour, select.time-minute, input.azc-timepicker__section';
 
+/**
+ * The default panel selector `[class*="-panel"]` also matches BEM leaf
+ * elements (`.auto-break-panel__help`, `.azc-filter-panel__body`, …) —
+ * children inside a panel, never the panel itself. A text-only leaf like
+ * `p.form-help.auto-break-panel__help` has zero element children and would
+ * always read as "only headings — a dead surface". Restrict the probe to
+ * real containers by excluding the `__element` suffix.
+ */
+const PANEL_SEL = '[class*="-panel"]:not([class*="-panel__"])';
+
 test.describe('Rendered-surface contract', () => {
 	for (const [path, name, role] of SURFACES) {
 		test(`ATLAS_RENDERED_SURFACE_CONTRACT ${name} (${path})`, async ({ page }) => {
@@ -76,6 +86,7 @@ test.describe('Rendered-surface contract', () => {
 				navExclude: '#app-navigation, nav, .azc-nav',
 				listAllow: LIST_ALLOW,
 				centerAllow: CENTER_ALLOW,
+				panelSel: PANEL_SEL,
 			});
 		});
 	}

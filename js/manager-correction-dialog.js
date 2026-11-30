@@ -120,7 +120,7 @@
 			[t('workLocationLabel', 'Work location'), formatWorkLocationLabel(summary.workLocation)],
 		];
 		const rowHtml = rows.map(([label, val]) => {
-			return '<tr><th scope="row">' + esc(label) + '</th><td>' + esc(val) + '</td></tr>';
+			return '<tr><th scope="row">' + esc(label) + '</th><td data-label="' + esc(label) + '">' + esc(val) + '</td></tr>';
 		}).join('');
 		const currentHeading = t('correctionCurrentHeading', 'Currently stored');
 		const currentAria = t('correctionCurrentAria', 'Times currently saved for this entry');
@@ -130,7 +130,7 @@
 			'<section class="correction-dialog__block correction-dialog__block--current" aria-labelledby="mgr-correct-current-heading">',
 			'<h3 id="mgr-correct-current-heading" class="correction-dialog__block-title">' + esc(currentHeading) + '</h3>',
 			'<div class="correction-snapshot__wrap" role="region" aria-label="' + esc(currentAria) + '">',
-			'<table class="correction-snapshot__table">',
+			'<table class="correction-snapshot__table table--plain">',
 			'<caption class="sr-only">' + esc(currentAria) + '</caption>',
 			'<tbody>',
 			rowHtml,

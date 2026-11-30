@@ -56,7 +56,7 @@ final class BusinessTripRuleConfigValidator
 		];
 		foreach (array_keys($raw) as $key) {
 			if (!in_array($key, $allowed, true)) {
-				throw new BusinessTripException('RULE_SCHEMA_INVALID', 'Unknown rule field: ' . $key, 400, ['config' => 'unknown_field']);
+				throw new BusinessTripException('RULE_SCHEMA_INVALID', 'Unknown rule field.', 400, ['config' => 'unknown_field', 'field' => $key]);
 			}
 		}
 
@@ -101,7 +101,7 @@ final class BusinessTripRuleConfigValidator
 			throw new BusinessTripException('RULE_SCHEMA_INVALID', 'thresholds must be a non-empty list.', 400, ['thresholds' => 'required']);
 		}
 		if (count($thresholds) > self::MAX_THRESHOLDS) {
-			throw new BusinessTripException('RULE_SCHEMA_INVALID', 'At most ' . self::MAX_THRESHOLDS . ' thresholds are allowed.', 400, ['thresholds' => 'too_many']);
+			throw new BusinessTripException('RULE_SCHEMA_INVALID', 'Too many thresholds.', 400, ['thresholds' => 'too_many', 'max' => self::MAX_THRESHOLDS]);
 		}
 		$prev = -1;
 		foreach ($thresholds as $i => $threshold) {
@@ -133,7 +133,7 @@ final class BusinessTripRuleConfigValidator
 				continue;
 			}
 			if (!is_array($raw[$block]) || array_is_list($raw[$block])) {
-				throw new BusinessTripException('RULE_SCHEMA_INVALID', $block . ' must be an object.', 400, [$block => 'invalid']);
+				throw new BusinessTripException('RULE_SCHEMA_INVALID', $block === 'export' ? 'export must be an object.' : 'accountTreatment must be an object.', 400, [$block => 'invalid']);
 			}
 			if ($block === 'export') {
 				$mode = $raw[$block]['mode'] ?? null;
@@ -149,7 +149,7 @@ final class BusinessTripRuleConfigValidator
 			}
 			foreach (self::FACTOR_KEYS as $key) {
 				if (!array_key_exists($key, $raw[$block])) {
-					throw new BusinessTripException('RULE_SCHEMA_INVALID', 'accountTreatment is missing ' . $key . '.', 400, [$block => 'missing_factor']);
+					throw new BusinessTripException('RULE_SCHEMA_INVALID', 'accountTreatment is missing a required factor.', 400, [$block => 'missing_factor', 'field' => $key]);
 				}
 				$this->assertBps($raw[$block][$key], 'accountTreatment.' . $key);
 			}
@@ -162,7 +162,7 @@ final class BusinessTripRuleConfigValidator
 			}
 			foreach (['inputIncrement', 'resultIncrement'] as $inc) {
 				if (isset($r[$inc]) && (!is_int($r[$inc]) || !in_array($r[$inc], self::ROUNDING_INCREMENTS, true))) {
-					throw new BusinessTripException('RULE_SCHEMA_INVALID', 'rounding.' . $inc . ' must be one of 1|5|6|10|15|30|60.', 400, ['rounding' => 'invalid_increment']);
+					throw new BusinessTripException('RULE_SCHEMA_INVALID', $inc === 'inputIncrement' ? 'rounding.inputIncrement must be one of 1|5|6|10|15|30|60.' : 'rounding.resultIncrement must be one of 1|5|6|10|15|30|60.', 400, ['rounding' => 'invalid_increment']);
 				}
 			}
 			if (isset($r['mode']) && !in_array($r['mode'], self::ROUNDING_MODES, true)) {
@@ -184,7 +184,7 @@ final class BusinessTripRuleConfigValidator
 		}
 		foreach (['activeTravelLegallyReleased', 'passiveTravelLegallyReleased'] as $flagKey) {
 			if (isset($raw[$flagKey]) && !is_bool($raw[$flagKey])) {
-				throw new BusinessTripException('RULE_SCHEMA_INVALID', $flagKey . ' must be boolean.', 400, [$flagKey => 'invalid']);
+				throw new BusinessTripException('RULE_SCHEMA_INVALID', $flagKey === 'activeTravelLegallyReleased' ? 'activeTravelLegallyReleased must be boolean.' : 'passiveTravelLegallyReleased must be boolean.', 400, [$flagKey => 'invalid']);
 			}
 		}
 
@@ -194,7 +194,7 @@ final class BusinessTripRuleConfigValidator
 	private function assertBps(mixed $value, string $field): void
 	{
 		if (!is_int($value) || $value < 0 || $value > 10000) {
-			throw new BusinessTripException('RULE_SCHEMA_INVALID', $field . ' must be an integer basis-point value 0..10000.', 400, [$field => 'invalid_bps']);
+			throw new BusinessTripException('RULE_SCHEMA_INVALID', 'The factor must be an integer basis-point value 0..10000.', 400, [$field => 'invalid_bps']);
 		}
 	}
 

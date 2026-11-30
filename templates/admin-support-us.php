@@ -59,6 +59,7 @@ include __DIR__ . '/common/page-start.php';
 							<span class="azc-support-us-page__wordmark-software">SOFTWARE</span>
 							<span class="azc-support-us-page__wordmark-by">BY DESIGN</span>
 						</span>
+						<span class="visually-hidden"><?php p($l->t('(opens in a new tab)')); ?></span>
 					</span>
 				</a>
 			</div>

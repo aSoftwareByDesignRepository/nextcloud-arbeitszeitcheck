@@ -104,7 +104,7 @@ declare(strict_types=1);
 								<button type="button" class="azc-settings-nav__link" data-premium-preset="de"><?php p($l->t('DE Tarif example (non-binding)')); ?></button>
 							</div>
 							<div class="table-container premium-categories-wrap" role="region" aria-label="<?php p($l->t('Premium categories')); ?>">
-								<table class="table premium-categories-table" id="premium-categories-table">
+								<table class="table azc-table--responsive premium-categories-table" id="premium-categories-table">
 									<thead>
 										<tr>
 											<th scope="col" class="premium-categories-table__on"><?php p($l->t('On')); ?></th>
@@ -114,16 +114,16 @@ declare(strict_types=1);
 									</thead>
 									<tbody>
 										<tr data-premium-id="overtime_base">
-											<td class="premium-categories-table__on">
+											<td class="premium-categories-table__on" data-label="<?php p($l->t('On')); ?>">
 												<div class="form-checkbox premium-cat-toggle">
 													<input type="checkbox" class="premium-cat-on" id="premium-cat-ot-on" <?php echo $catOn('overtime_base') ? 'checked' : ''; ?>
 														aria-labelledby="premium-cat-ot-name">
 												</div>
 											</td>
-											<td class="premium-categories-table__cat">
+											<td class="premium-categories-table__cat" data-label="<?php p($l->t('Category')); ?>">
 												<label id="premium-cat-ot-name" class="premium-cat-name" for="premium-cat-ot-on"><?php p($l->t('Overtime above daily target')); ?></label>
 											</td>
-											<td class="premium-categories-table__pct">
+											<td class="premium-categories-table__pct" data-label="<?php p($l->t('Percent')); ?>">
 												<div class="premium-cat-rate-wrap">
 													<label for="premium-cat-ot-rate" class="visually-hidden"><?php p($l->t('Overtime percent')); ?></label>
 													<input type="number" class="form-input premium-cat-rate azc-input--touch" id="premium-cat-ot-rate" min="0" max="300" step="1" inputmode="numeric"
@@ -134,16 +134,16 @@ declare(strict_types=1);
 											</td>
 										</tr>
 										<tr data-premium-id="sunday">
-											<td class="premium-categories-table__on">
+											<td class="premium-categories-table__on" data-label="<?php p($l->t('On')); ?>">
 												<div class="form-checkbox premium-cat-toggle">
 													<input type="checkbox" class="premium-cat-on" id="premium-cat-sun-on" <?php echo $catOn('sunday') ? 'checked' : ''; ?>
 														aria-labelledby="premium-cat-sun-name">
 												</div>
 											</td>
-											<td class="premium-categories-table__cat">
+											<td class="premium-categories-table__cat" data-label="<?php p($l->t('Category')); ?>">
 												<label id="premium-cat-sun-name" class="premium-cat-name" for="premium-cat-sun-on"><?php p($l->t('Sunday')); ?></label>
 											</td>
-											<td class="premium-categories-table__pct">
+											<td class="premium-categories-table__pct" data-label="<?php p($l->t('Percent')); ?>">
 												<div class="premium-cat-rate-wrap">
 													<label for="premium-cat-sun-rate" class="visually-hidden"><?php p($l->t('Sunday percent')); ?></label>
 													<input type="number" class="form-input premium-cat-rate azc-input--touch" id="premium-cat-sun-rate" min="0" max="300" step="1" inputmode="numeric"
@@ -153,16 +153,16 @@ declare(strict_types=1);
 											</td>
 										</tr>
 										<tr data-premium-id="saturday">
-											<td class="premium-categories-table__on">
+											<td class="premium-categories-table__on" data-label="<?php p($l->t('On')); ?>">
 												<div class="form-checkbox premium-cat-toggle">
 													<input type="checkbox" class="premium-cat-on" id="premium-cat-sat-on" <?php echo $catOn('saturday') ? 'checked' : ''; ?>
 														aria-labelledby="premium-cat-sat-name">
 												</div>
 											</td>
-											<td class="premium-categories-table__cat">
+											<td class="premium-categories-table__cat" data-label="<?php p($l->t('Category')); ?>">
 												<label id="premium-cat-sat-name" class="premium-cat-name" for="premium-cat-sat-on"><?php p($l->t('Saturday')); ?></label>
 											</td>
-											<td class="premium-categories-table__pct">
+											<td class="premium-categories-table__pct" data-label="<?php p($l->t('Percent')); ?>">
 												<div class="premium-cat-rate-wrap">
 													<label for="premium-cat-sat-rate" class="visually-hidden"><?php p($l->t('Saturday percent')); ?></label>
 													<input type="number" class="form-input premium-cat-rate azc-input--touch" id="premium-cat-sat-rate" min="0" max="300" step="1" inputmode="numeric"
@@ -172,16 +172,16 @@ declare(strict_types=1);
 											</td>
 										</tr>
 										<tr data-premium-id="night">
-											<td class="premium-categories-table__on">
+											<td class="premium-categories-table__on" data-label="<?php p($l->t('On')); ?>">
 												<div class="form-checkbox premium-cat-toggle">
 													<input type="checkbox" class="premium-cat-on" id="premium-cat-night-on" <?php echo $catOn('night') ? 'checked' : ''; ?>
 														aria-labelledby="premium-cat-night-name">
 												</div>
 											</td>
-											<td class="premium-categories-table__cat">
+											<td class="premium-categories-table__cat" data-label="<?php p($l->t('Category')); ?>">
 												<label id="premium-cat-night-name" class="premium-cat-name" for="premium-cat-night-on"><?php p($l->t('Night')); ?></label>
 											</td>
-											<td class="premium-categories-table__pct">
+											<td class="premium-categories-table__pct" data-label="<?php p($l->t('Percent')); ?>">
 												<div class="premium-cat-rate-wrap">
 													<label for="premium-cat-night-rate" class="visually-hidden"><?php p($l->t('Night percent')); ?></label>
 													<input type="number" class="form-input premium-cat-rate azc-input--touch" id="premium-cat-night-rate" min="0" max="300" step="1" inputmode="numeric"

@@ -26,7 +26,7 @@ $timeEntryFormConfig = [
 	'autoBreakEnabled' => (bool)($_['timeEntryFormAutoBreakEnabled'] ?? false),
 	'maxDailyHours' => (float)($_['maxDailyHours'] ?? 10),
 	'maxBreaks' => 10,
-	'minuteStep' => \OCA\ArbeitszeitCheck\Support\TimePickerMinuteStep::resolve(
+	'minuteStep' => \OCA\ArbeitszeitCheck\Support\TimePickerMinuteStep::resolve( // l10n-ok — resolves an IConfig step, not a locale
 		\OCP\Server::get(\OCP\IConfig::class)
 	),
 	'manualTimeEntriesRequireApproval' => $mode === 'create'

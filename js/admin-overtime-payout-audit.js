@@ -250,8 +250,10 @@
 						}
 						if (row.pdf_url) {
 							const pdfLabel = i18n.monthPdf || 'Month-closure PDF';
-							links.push('<a href="' + escapeHtml(row.pdf_url) + '" class="azc-btn azc-btn--secondary azc-icon-btn" target="_blank" rel="noopener noreferrer" aria-label="' + escapeHtml(pdfLabel) + '" title="' + escapeHtml(pdfLabel) + '">'
-								+ glyph('file-down') + '</a>');
+							const pdfNewTab = i18n.newTab || '(opens in a new tab)';
+							links.push('<a href="' + escapeHtml(row.pdf_url) + '" class="azc-btn azc-btn--secondary azc-icon-btn" target="_blank" rel="noopener noreferrer" aria-label="' + escapeHtml(pdfLabel + ' ' + pdfNewTab) + '" title="' + escapeHtml(pdfLabel) + '">'
+								+ glyph('file-down')
+								+ '<span class="visually-hidden">' + escapeHtml(pdfNewTab) + '</span></a>');
 						}
 						const actionsHtml = links.length > 0
 							? '<div class="azc-table-actions" role="group" aria-label="' + escapeHtml(i18n.colActions || 'Actions') + '">' + links.join('') + '</div>'

@@ -633,7 +633,7 @@
 				}
 			}
 			currentSummary.innerHTML = rows.map(([label, val]) => {
-				return '<tr><th scope="row">' + escapeHtml(label) + '</th><td>' + escapeHtml(val) + '</td></tr>';
+				return '<tr><th scope="row">' + escapeHtml(label) + '</th><td data-label="' + escapeHtml(label) + '">' + escapeHtml(val) + '</td></tr>';
 			}).join('');
 		}
 

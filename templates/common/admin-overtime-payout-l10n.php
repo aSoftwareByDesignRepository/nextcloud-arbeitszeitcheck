@@ -50,6 +50,7 @@ $auditMessageIds = [
 	'invalidYear' => 'Enter a valid year (2000–2100).',
 	'auditLog' => 'Activity log',
 	'monthPdf' => 'Month-closure PDF',
+	'newTab' => '(opens in a new tab)',
 	'noPdf' => 'PDF unavailable',
 	'truncated' => 'Showing %1$s of %2$s records. Narrow your filters to see more.',
 	'gapHours' => '%s h unpaid',

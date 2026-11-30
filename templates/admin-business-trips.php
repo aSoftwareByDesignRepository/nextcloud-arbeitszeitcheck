@@ -197,7 +197,7 @@ $enabled = !empty($_['businessTripsEnabled']);
 					<fieldset class="absence-form-fieldset">
 						<legend class="absence-form-fieldset__legend"><?php p($l->t('Credit tiers')); ?></legend>
 						<p class="form-help"><?php p($l->t('“At least X hours absence credits at least Y hours.” Rows are checked in order — the last matching row wins.')); ?></p>
-						<table class="table table--hover bta-threshold-table" id="bta-threshold-table">
+						<table class="table table--hover azc-table--responsive bta-threshold-table" id="bta-threshold-table">
 							<thead>
 								<tr>
 									<th scope="col"><?php p($l->t('From (h:mm)')); ?></th>

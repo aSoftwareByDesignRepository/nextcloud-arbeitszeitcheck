@@ -1525,7 +1525,7 @@ if ($mode === 'list') {
                     <section class="correction-dialog__block correction-dialog__block--current" aria-labelledby="correction-current-heading">
                         <h3 id="correction-current-heading" class="correction-dialog__block-title"><?php p($l->t('Currently stored')); ?></h3>
                         <div class="correction-snapshot__wrap" role="region" aria-label="<?php p($l->t('Times currently saved for this entry')); ?>">
-                            <table class="correction-snapshot__table">
+                            <table class="correction-snapshot__table table--plain">
                                     <caption class="sr-only"><?php p($l->t('Times currently saved for this entry')); ?></caption>
                                     <tbody id="correction-current-summary"></tbody>
                                 </table>

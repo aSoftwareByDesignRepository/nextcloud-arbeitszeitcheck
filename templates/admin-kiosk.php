@@ -221,7 +221,7 @@ $terminalRowIndex = 0;
 
 			<div class="azc-table-wrap">
 				<div class="azc-table-scroll" tabindex="0">
-				<table class="azc-table azc-kiosk-table" id="azc-kiosk-terminals-table">
+				<table class="azc-table azc-table--responsive azc-kiosk-table" id="azc-kiosk-terminals-table">
 					<caption class="azc-sr-only"><?php p($l->t('Registered kiosk terminals')); ?></caption>
 					<thead>
 						<tr>
@@ -478,7 +478,7 @@ $terminalRowIndex = 0;
 			<p class="azc-kiosk-creds-list__lead"><?php p($l->t('Everyone who already has a badge or PIN. Use the row buttons to create a new PIN or remove credentials.')); ?></p>
 			<div class="azc-table-wrap">
 				<div class="azc-table-scroll" tabindex="0">
-				<table class="azc-table azc-kiosk-table" id="azc-kiosk-creds-table" aria-labelledby="azc-kiosk-creds-list-heading">
+				<table class="azc-table azc-table--responsive azc-kiosk-table" id="azc-kiosk-creds-table" aria-labelledby="azc-kiosk-creds-list-heading">
 					<caption class="azc-sr-only"><?php p($l->t('Kiosk credentials')); ?></caption>
 					<thead>
 						<tr>

@@ -588,7 +588,7 @@
 			if (report.workLocation && report.workLocation.byCode && typeof report.workLocation.byCode === 'object') {
 				const wlCodes = Object.keys(report.workLocation.byCode);
 				if (wlCodes.length) {
-					html += `<div class="table-container" role="region"><table class="table report-table report-table--work-location"><thead><tr>`
+					html += `<div class="table-container" role="region"><table class="table azc-table--responsive report-table report-table--work-location"><thead><tr>`
 						+ `<th>${esc(L.workLocation || 'Work location')}</th>`
 						+ `<th>${esc(L.workLocationCategory || 'Category')}</th>`
 						+ `<th>${esc(L.days || 'Days')}</th>`

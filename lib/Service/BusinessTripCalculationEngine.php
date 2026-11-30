@@ -73,7 +73,7 @@ final class BusinessTripCalculationEngine
 			if ($ruleSet === null) {
 				throw new BusinessTripException(
 					'TRIP_RULE_UNRESOLVED',
-					'No business-trip rule set applies on ' . $localDate . '.',
+					'No business-trip rule set applies on that date.',
 					409,
 					['localDate' => $localDate],
 				);

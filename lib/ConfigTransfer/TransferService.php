@@ -571,7 +571,7 @@ final class TransferService
 			$report['warnings'][] = ['code' => 'stale_file', 'detail' => self::tstr($header['exported_at'] ?? '')];
 		}
 		if ($mode === self::MODE_REPLACE && !$this->config->getSystemValueBool('maintenance')) {
-			$report['warnings'][] = ['code' => 'maintenance_required', 'detail' => 'occ maintenance:mode --on'];
+			$report['warnings'][] = ['code' => 'maintenance_required', 'detail' => 'occ maintenance:mode --on']; // l10n-ok — shell command, not prose
 		}
 
 		// ── config plan ──

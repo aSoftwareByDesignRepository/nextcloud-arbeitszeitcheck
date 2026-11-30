@@ -349,8 +349,11 @@
 	function thresholdRow(from, target) {
 		const tr = document.createElement('tr');
 		const tdFrom = document.createElement('td');
+		tdFrom.setAttribute('data-label', t('From (h:mm)'));
 		const tdTarget = document.createElement('td');
+		tdTarget.setAttribute('data-label', t('Credits (h:mm)'));
 		const tdActions = document.createElement('td');
+		tdActions.setAttribute('data-label', t('Actions'));
 		const inFrom = document.createElement('input');
 		inFrom.type = 'text';
 		inFrom.className = 'bta-hm';

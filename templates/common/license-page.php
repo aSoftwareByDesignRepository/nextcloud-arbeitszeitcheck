@@ -51,6 +51,9 @@ $mobileUsed = (int)($_['mobileSeatsUsed'] ?? 0);
 $mobileLimit = (int)($_['mobileSeatsLimit'] ?? 0);
 $mobileSeats = is_array($_['mobileSeats'] ?? null) ? $_['mobileSeats'] : [];
 $showMobile = !empty($_['showMobileSeats']);
+$mobileSeatsReadonly = !empty($_['mobileSeatsReadonly']);
+$mobileSeatsUnlimited = !empty($_['mobileSeatsUnlimited']);
+$showMobileManager = $showMobile && !$mobileSeatsReadonly;
 
 $terminalUsed = (int)($_['terminalDevicesUsed'] ?? 0);
 $terminalLimit = (int)($_['terminalDevicesLimit'] ?? 0);
@@ -345,11 +348,11 @@ if (!is_string($i18nJson)) {
 				<p class="azc-license-stat-tile__value">
 					<span id="azc-license-mobile-used"><?php p((string)$mobileUsed); ?></span>
 					<span class="azc-license-stat-tile__sep" aria-hidden="true">/</span>
-					<span id="azc-license-mobile-limit"><?php p((string)$mobileLimit); ?></span>
+					<span id="azc-license-mobile-limit"><?php p($mobileSeatsUnlimited ? '∞' : (string)$mobileLimit); ?></span>
 				</p>
 				<div class="azc-license-meter" role="meter"
 					aria-valuemin="0"
-					aria-valuemax="<?php p((string)max(1, $mobileLimit)); ?>"
+					aria-valuemax="<?php p((string)($mobileSeatsUnlimited ? max(1, $mobileUsed) : max(1, $mobileLimit))); ?>"
 					aria-valuenow="<?php p((string)$mobileUsed); ?>"
 					aria-label="<?php p($l->t('Mobile seats used')); ?>">
 					<div class="azc-license-meter__fill <?php echo $mobileFull ? 'azc-license-meter__fill--full' : ''; ?>"
@@ -448,7 +451,7 @@ if (!is_string($i18nJson)) {
 		</div><!-- /.azc-license-card__body -->
 	</section>
 
-	<?php if ($showMobile): ?>
+	<?php if ($showMobileManager): ?>
 	<section class="azc-license-card azc-license-section" id="azc-mobile-seats-section" aria-labelledby="azc-mobile-seats-heading">
 		<header class="azc-license-card__header">
 			<div class="azc-license-card__header-text">

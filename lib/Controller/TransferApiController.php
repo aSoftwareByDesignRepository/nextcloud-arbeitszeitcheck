@@ -38,6 +38,7 @@ use OCP\BackgroundJob\IJobList;
 use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IUserSession;
+use OCP\L10N\IFactory;
 use OCP\Security\Bruteforce\IThrottler;
 
 class TransferApiController extends Controller
@@ -55,6 +56,7 @@ class TransferApiController extends Controller
 		private readonly IThrottler $throttler,
 		private readonly IGroupManager $groupManager,
 		private readonly IUserSession $userSession,
+		private readonly IFactory $l10nFactory,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -221,7 +223,7 @@ class TransferApiController extends Controller
 		return new DataResponse([
 			'success' => false,
 			'error' => 'NOT_FOUND',
-			'message' => 'Not found.',
+			'message' => $this->l10nFactory->get('arbeitszeitcheck')->t('Not found.'),
 			'fields' => [],
 		], Http::STATUS_NOT_FOUND);
 	}

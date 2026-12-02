@@ -868,6 +868,19 @@
 		text-align: left;
 	}
 
+	#app-content.azc-app .table.azc-table--responsive tbody td.azc-table-empty::before,
+	#app-content.azc-app .table.azc-table--responsive tbody td.azc-table-loading::before,
+	#app-content.azc-app .table.azc-table--responsive tbody td.description-cell::before,
+	#app-content.azc-app .table.azc-table--responsive tbody td.reason-cell::before,
+	#app-content.azc-app .table.azc-table--responsive tbody td.actions-cell::before,
+	#app-content.azc-app .table.azc-table--responsive tbody td.admin-ot-audit__actions::before,
+	#app-content.azc-app .table.azc-table--responsive tbody td.admin-tariff-rules__row-actions::before,
+	#app-content.azc-app .table.azc-table--responsive tbody td.layer-card__history-actions::before {
+		flex: 0 0 auto;
+		min-width: 0;
+		max-width: none;
+	}
+
 	#app-content.azc-app .table.azc-table--responsive tbody td.actions-cell .azc-table-actions {
 		width: auto;
 		align-self: flex-end;

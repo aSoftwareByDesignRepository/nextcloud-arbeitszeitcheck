@@ -252,6 +252,58 @@ test.describe('year-end overtime reset — live persisted-state probes', () => {
 			 WHERE user_id='${UID}' AND reason_code='period_nullung'`
 		)).toBe('1')
 
+		// --- resume: a completed run accepts a fresh preview as resume authority,
+		// requeues the forced-failed item and completes it without a duplicate key ---
+		sql(`INSERT INTO oc_at_ot_adj
+			 (user_id, calendar_year, effective_on, hours_delta, reason_code, note,
+			  balance_before, balance_after, processed_by, created_at)
+			 VALUES ('${UID}', ${CLOSING_YEAR + 1}, '${SEED_DATE}', 5, 'custom',
+			  'atlas-ye ${UNIQ} resume seed', 0, 0, 'atlas', NOW())`)
+		sql(`UPDATE oc_at_year_reset_item
+			 SET state='failed', error_code='ATLAS_FORCED_FAILURE', lease_token=NULL, lease_until=NULL
+			 WHERE user_id='${UID}' AND closing_year=${CLOSING_YEAR}`)
+		const resumePreview = await api(page, 'POST', `${APP}/api/admin/year-end-runs/preview`, {
+			data: {
+				closingYear: CLOSING_YEAR, userIds: [UID], resetPositive: true,
+				waiveNegative: true, reason: 'atlas-ye resume probe closing-year reset',
+				expectedPolicyRevision: policyRev,
+			},
+		})
+		expect(resumePreview.success).toBe(true)
+		const resumeOpId = uuid()
+		const resumed = await api(page, 'POST', `${APP}/api/admin/year-end-runs/${runId}/resume`, {
+			data: {
+				previewId: resumePreview.preview_id,
+				operationId: resumeOpId,
+				expectedPolicyRevision: policyRev,
+			},
+		})
+		expect(resumed.success).toBe(true)
+		expect(resumed.run?.id).toBe(runId)
+		expect(resumed.run?.state).toBe('completed')
+		expect(sqlScalar(
+			`SELECT state FROM oc_at_year_reset_item
+			 WHERE user_id='${UID}' AND closing_year=${CLOSING_YEAR}
+			   AND last_execution_run_id=${runId}`
+		)).toBe('done')
+		expect(sqlScalar(
+			`SELECT COUNT(*) FROM oc_at_ot_adj
+			 WHERE user_id='${UID}' AND reason_code='period_nullung'`
+		)).toBe('2')
+		const resumeReplay = await api(page, 'POST', `${APP}/api/admin/year-end-runs/${runId}/resume`, {
+			data: {
+				previewId: 'b'.repeat(64),
+				operationId: resumeOpId,
+				expectedPolicyRevision: policyRev,
+			},
+		})
+		expect(resumeReplay.success).toBe(true)
+		expect(resumeReplay.run?.id).toBe(runId)
+		expect(sqlScalar(
+			`SELECT COUNT(*) FROM oc_at_ot_adj
+			 WHERE user_id='${UID}' AND reason_code='period_nullung'`
+		)).toBe('2')
+
 		// --- unknown preview handle → 410 PREVIEW_EXPIRED, never 500 ---
 		const bogus = await apiAllowFailure(page, 'POST', `${APP}/api/admin/year-end-runs`, {
 			data: {

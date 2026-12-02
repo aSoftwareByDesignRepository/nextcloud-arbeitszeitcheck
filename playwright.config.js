@@ -189,7 +189,11 @@ const STATEFUL_SPECS = [
   // for a free gap — parallel absence writers exhaust every candidate
   // window ("no free ended vacation seed window found", observed
   // 2026-11-25; same saturation class as concurrent-absence-decision).
+  /absence-correction-request\.spec\.js/,
   /absence-cancel-request\.spec\.js/,
+  // Residual exact-oracle probes flip org feature flags and write direct
+  // fixture rows/shared absences — same serialized shared-state class.
+  /write-oracle-residual\.spec\.js/,
 ]
 
 export default defineConfig({

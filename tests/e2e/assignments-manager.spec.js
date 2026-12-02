@@ -80,6 +80,26 @@ test.describe('Admin user — effective-dated assignment manager', () => {
 		expect(after.find(a => a.id === created.id)).toBeUndefined()
 	})
 
+	test('PATCH future assignment persists end-date change and delete stays clean', async ({ page }) => {
+		await login(page, credsFromEnv('ADMIN'))
+		const modelId = await firstModelId(page)
+		const seeded = await api(page, 'POST', apiBase, {
+			data: { modelId, startDate: '2099-09-01', endDate: '2099-09-15' },
+		})
+		expect(seeded.success).toBe(true)
+		const id = seeded.assignment.id
+		try {
+			const updated = await api(page, 'PATCH', `${apiBase}/${id}`, {
+				data: { endDate: '2099-09-30' },
+			})
+			expect(updated.success).toBe(true)
+			const row = (await rowsFor(page)).find((a) => a.id === id)
+			expect(row?.end_date).toBe('2099-09-30')
+		} finally {
+			await deleteRow(page, id)
+		}
+	})
+
 	test('engulfing an existing window shows inline overlap + conflict list', async ({ page }) => {
 		await login(page, credsFromEnv('ADMIN'))
 		const modelId = await firstModelId(page)

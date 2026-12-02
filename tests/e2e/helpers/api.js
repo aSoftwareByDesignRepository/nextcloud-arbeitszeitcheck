@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import fs from 'node:fs'
 
 export async function getRequestToken(page) {
   // A just-triggered navigation can destroy the JS execution context between
@@ -31,6 +32,24 @@ export async function getRequestToken(page) {
   throw lastErr
 }
 
+export function traceApiExchange(method, fullUrl, status, ok) {
+  const file = process.env.AZC_ORACLE_TRACE_FILE
+  if (!file) return
+  const upper = String(method || 'GET').toUpperCase()
+  let path = String(fullUrl)
+  try {
+    const u = new URL(String(fullUrl), 'http://oracle.invalid')
+    path = u.pathname.replace(/^\/apps\/arbeitszeitcheck/, '') || '/'
+  } catch {}
+  const oraclePath = path
+    .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/g, '/{date}')
+    .replace(/\/[0-9a-f]{8}-[0-9a-f-]{27,}(?=\/|$)/gi, '/{terminalUid}')
+    .replace(/\/\d+(?=\/|$)/g, '/{id}')
+    .replace(/\/(e2e_employee|e2e_manager|e2e_substitute)(?=\/|$)/g, '/{userId}')
+  fs.appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), method: upper, path, oraclePath, status, ok }) + '\n')
+  fs.appendFileSync(file, `write_oracle.exchange method=${upper} path=${oraclePath} status=${status} ok=${ok}\n`)
+}
+
 export async function api(page, method, url, { data } = {}) {
   const requesttoken = await getRequestToken(page)
   const headers = { requesttoken, 'Content-Type': 'application/json' }
@@ -55,6 +74,7 @@ export async function api(page, method, url, { data } = {}) {
   }
 
   const json = await res.json().catch(() => null)
+  traceApiExchange(method, fullUrl, res.status(), res.ok())
   if (!res.ok()) {
     const msg = json?.error || `${method} ${url} failed (${res.status()})`
     throw new Error(msg)
@@ -86,6 +106,7 @@ export async function apiAllowFailure(page, method, url, { data } = {}) {
   }
 
   const json = await res.json().catch(() => null)
+  traceApiExchange(method, fullUrl, res.status(), res.ok())
   return { ok: res.ok(), status: res.status(), json }
 }
 

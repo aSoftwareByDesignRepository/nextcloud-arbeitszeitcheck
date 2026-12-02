@@ -24,7 +24,7 @@
  *     same-unit migrate (persisted keys, no balance rewrite)
  */
 import { test, expect } from '@playwright/test'
-import { api, apiAllowFailure } from './helpers/api.js'
+import { api, apiAllowFailure, traceApiExchange } from './helpers/api.js'
 import { loginAs, login, credsFromEnv, gotoApp, skipIfMissingCreds } from './helpers/auth.js'
 import { applyLabLicense } from './helpers/license.js'
 import { execFileSync } from 'node:child_process'
@@ -104,6 +104,7 @@ async function kioskApi(page, method, url, terminal, { data } = {}) {
 		data: data !== undefined ? data : {},
 	})
 	const json = await res.json().catch(() => null)
+	traceApiExchange(method, fullUrl, res.status(), res.ok())
 	return { ok: res.ok(), status: res.status(), json }
 }
 
@@ -1116,12 +1117,21 @@ test.describe('ATLAS durable-mutation sweep', () => {
 			const wlRead = await apiAllowFailure(page, 'GET', `${APP}/api/admin/outlook-ical/webcal-local-access`)
 			expect(wlRead.ok).toBe(true)
 
+			const created = await apiAllowFailure(page, 'POST', `${APP}/api/admin/outlook-ical/create`, {
+				data: { teamId, languageCode: 'en' },
+			})
+			expect(created.ok, `outlook create failed: ${JSON.stringify(created.json)}`).toBe(true)
+			expect(created.json?.subscriptionId).toBeGreaterThan(0)
+
 			const link = await apiAllowFailure(page, 'POST', `${APP}/api/admin/outlook-ical/subscription-links`, {
 				data: { teamId, languageCode: 'de' },
 			})
 			expect(link.ok, `subscription-links failed: ${JSON.stringify(link.json)}`).toBe(true)
 			const subs = await api(page, 'GET', `${APP}/api/admin/outlook-ical/active-subscriptions`)
-			expect(JSON.stringify(subs)).toContain(String(teamId))
+			const subsText = JSON.stringify(subs)
+			expect(subsText).toContain(String(teamId))
+			expect(subsText).toContain('"en"')
+			expect(subsText).toContain('"de"')
 		} finally {
 			await apiAllowFailure(page, 'DELETE', `${APP}/api/admin/teams/${teamId}`)
 			await apiAllowFailure(page, 'POST', `${APP}/api/admin/outlook-ical/webcal-local-access`, { data: { enabled: false } })

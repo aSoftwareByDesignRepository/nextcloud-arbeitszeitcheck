@@ -406,7 +406,6 @@
 	#app-content.azc-app .azc-table-wrap .table:not(.azc-table--matrix),
 	#app-content.azc-app .azc-table-wrap .grid-table:not(.azc-table--matrix) {
 		width: 100%;
-		min-width: max-content;
 	}
 }
 
@@ -810,15 +809,23 @@
 		padding: var(--azc-space-2, 0.5rem) 0;
 		border-bottom: 1px solid var(--azc-border, var(--color-border));
 		text-align: right;
-		max-width: none;
+		min-width: 0;
+		max-width: 100%;
 		overflow: visible;
 		white-space: normal;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
 		text-overflow: clip;
 	}
 
 	#app-content.azc-app .table.azc-table--responsive tbody td > * {
 		min-width: 0;
+		max-width: 100%;
+	}
+
+	#app-content.azc-app .table.azc-table--responsive tbody td .azc-badge {
+		max-width: 100%;
+		white-space: normal;
+		overflow-wrap: break-word;
 	}
 
 	#app-content.azc-app .table.azc-table--responsive tbody td:last-child {

@@ -132,6 +132,66 @@ test.describe('Vacation to sick conversion', () => {
 		expect(stale.json.error_code).toBe('revision_stale')
 	})
 
+	test('owner API converts a running vacation and the shortened row re-reads durably', async ({ browser }) => {
+		const employee = process.env.NC_EMPLOYEE_USER
+		const mgr = await browser.newPage()
+		await login(mgr, credsFromEnv('MANAGER'))
+		await mgr.goto(APP + '/manager')
+		// Owner conversion is intentionally narrower than the manager retro
+		// path: it only accepts a vacation still running today. Seed a short
+		// unpaid-leave-free vacation window on the employee calendar, prove the
+		// write, then cancel/reject the disposable fixture rows.
+		const seed = await api(mgr, 'POST', `${APP}/api/manager/employee-absences`, {
+			data: {
+				userId: employee,
+				type: 'vacation',
+				startDate: ymd(-1),
+				endDate: ymd(5),
+				reason: 'e2e owner sick-conversion seed',
+			},
+		})
+		const vacation = seed.absence
+		const sickStart = shiftYmd(vacation.endDate, -2)
+		const sickEnd = vacation.endDate
+
+		const emp = await browser.newPage()
+		await login(emp, credsFromEnv('EMPLOYEE'))
+		await emp.goto(APP)
+		const res = await api(emp, 'POST', `${APP}/api/absences/${vacation.id}/convert-to-sick`, {
+			data: {
+				sickStart,
+				sickEnd,
+				expectedUpdatedAt: vacation.updatedAt,
+			},
+		})
+		expect(res.success).toBe(true)
+		expect(res.sick.status).toBe('pending')
+
+		const reread = await api(emp, 'GET', `${APP}/api/absences/${vacation.id}`)
+		expect(reread.absence.endDate).toBe(shiftYmd(sickStart, -1))
+		const sickRead = await api(emp, 'GET', `${APP}/api/absences/${res.sick.id}`)
+		expect(sickRead.absence.type).toBe('sick_leave')
+		expect(sickRead.absence.status).toBe('pending')
+
+		const managerList = await api(mgr, 'GET',
+			`${APP}/api/manager/employee-absences?employeeId=${employee}&startDate=${ymd(-30)}&endDate=${ymd(30)}&limit=100`)
+		const rows = managerList.entries ?? []
+		const shortened = rows.find((a) => a.id === vacation.id)
+		if (shortened?.updatedAt) {
+			await api(mgr, 'POST', `${APP}/api/manager/employee-absences/${vacation.id}/cancel`, {
+				data: {
+					expectedUpdatedAt: shortened.updatedAt,
+					reason: 'e2e owner conversion cleanup',
+				},
+			})
+		}
+		await api(mgr, 'POST', `${APP}/api/manager/absences/${res.sick.id}/reject`, {
+			data: { comment: 'e2e owner conversion cleanup' },
+		})
+		await mgr.close()
+		await emp.close()
+	})
+
 	test('employee dialog converts a running vacation into pending sick leave', async ({ browser }) => {
 		const ownerRole = process.env.NC_SUBSTITUTE_USER ? 'SUBSTITUTE' : 'EMPLOYEE'
 		const ownerId = process.env[`NC_${ownerRole}_USER`]

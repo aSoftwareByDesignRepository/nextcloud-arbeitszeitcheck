@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - release packaging excludes E2E tests, colocated JavaScript tests, npm/composer
   development metadata, lint configuration, and release tooling from the App Store
   tarball; the archive member audit now runs as part of `make release`
+- admin working-time assignment actions resolve API URLs through the app URL helper,
+  keeping them correct on subdirectory-hosted Nextcloud installations
 
 ## 1.13.0 - 2026-12-03
 

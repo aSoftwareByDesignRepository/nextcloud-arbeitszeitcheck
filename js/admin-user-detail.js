@@ -1436,7 +1436,7 @@
         }
         const t = (key, english) => auMsg(key, english);
         const userId = user.userId;
-        const apiBase = '/apps/arbeitszeitcheck/api/admin/users/' + encodeURIComponent(userId) + '/working-time-assignments'; // urlgate:ok feeds buildApiUrl/Utils.ajax (OC.generateUrl)
+        const apiBase = buildApiUrl('/apps/arbeitszeitcheck/api/admin/users/' + encodeURIComponent(userId) + '/working-time-assignments');
         const assignableModels = (models || []).filter(m => m.assignable !== false && m.superseded !== true);
         let assignments = Array.isArray(user.workingTimeModelAssignments) ? user.workingTimeModelAssignments.slice() : [];
         const removedPayload = user.removedWorkSchedulePeriods && typeof user.removedWorkSchedulePeriods === 'object'
@@ -1836,7 +1836,7 @@
             const saveBtn = dlg.querySelector('#assignment-dialog-save');
             saveBtn.disabled = true;
             const url = editingId === null ? apiBase : apiBase + '/' + encodeURIComponent(editingId);
-            Utils.ajax(buildApiUrl(url), {
+            Utils.ajax(url, {
                 method: editingId === null ? 'POST' : 'PATCH',
                 data: payload,
                 onSuccess: function (data) {
@@ -1936,7 +1936,7 @@
             if (btn) {
                 btn.disabled = true;
             }
-            Utils.ajax(buildApiUrl(apiBase + '/' + encodeURIComponent(assignment.id)), {
+            Utils.ajax(apiBase + '/' + encodeURIComponent(assignment.id), {
                 method: 'PATCH',
                 data: { endDate: todayYmd() },
                 onSuccess: function (data) {
@@ -1972,7 +1972,7 @@
                 variant: 'danger',
             });
             if (!result || result.confirmed !== true) return;
-            Utils.ajax(buildApiUrl(apiBase + '/' + encodeURIComponent(assignment.id)), {
+            Utils.ajax(apiBase + '/' + encodeURIComponent(assignment.id), {
                 method: 'DELETE',
                 onSuccess: function (data) {
                     if (data && data.success) {

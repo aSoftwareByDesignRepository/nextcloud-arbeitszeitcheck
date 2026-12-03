@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.13.0 - 2026-12-03
 
 ### Added
 
@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read time — persisted rows always win, lowest rule id wins rule-vs-rule,
   Feb 29 yields no instance on non-leap years; holiday suggestions offer
   "Add annually" with `anchor` + `recurring_exists` metadata (admin UI + API)
+- effective-dated working-time-model assignments: employees can move between
+  working time models on a defined date without rewriting history, with the
+  current assignment resolved date-by-date across web, reports, and companion
+  surfaces
 
 ### Fixed
 
@@ -52,13 +56,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so decide calls reach the working endpoint (was a permanently stuck queue item)
 - year-end reset preview/execute used a phantom sourceRevision accessor on refs —
   now previewSourceRevision per schema (would have fataled the whole manual reset path)
+- year-end preview/execute/resume races are serialized through atomic preview
+  claims; audit hardening covers preview purges, replay receipts, ledger locking,
+  and dead schema cleanup
+- localized year-end wire codes on preview, run, and history surfaces
+- hourly absence validation hardened; HR notification mails are emitted only
+  after the database transaction commits
+- hourly absence controls no longer dead-end when vacation hours are disabled
+- strict boolean-ish validation for recurring/active admin flags and closure of
+  remaining last-writer-wins gaps on settings saves
+- recurring company-holiday rule mutations are serialized on the named policy
+  lock, with post-seal validation, notification, and response-shape fixes
+- admin user picker fetch fallback normalized for shared-hosting deployments
+- admin year-end and overtime surfaces no longer overflow on mobile card rows,
+  narrow badges, long labels, or section fields at the tablet breakpoint
+- work-schedule period dates use the shared calendar control and stay on the
+  periods section
+- license-seat picker and license-page accessibility follow-ups re-synced from
+  the shared pack; responsive-card label sizing corrected
+- localization catalog heals across the shipped locales, including Spanish
+  terminology, Russian year-end wording, Danish verb/noun separation, Swedish
+  positional placeholders, weekday abbreviations, and brand-literal handling
 
 ## 1.12.2 - 2026-11-23
 
 ### Fixed
 
-- restore color-scheme pins and heal stale check-shell contracts
-- surface server 409 reason for entitlement-linked absence types
 - scope get-the-app Login Flow claim to the mobile companion
 - formal Sie-register cell for license signature callout (de)
 - repoint orphan token refs after check-shell tokens sync
@@ -76,26 +99,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - re-sync pack + manifest auto_clockout keys
 - auto clock-out scope error names localized labels
 - breakdown dialog honors Escape despite NC notifications
-
-### Added
-
-- AzcOrgReadFacade for ExpenseCheck suite reads + config-transfer re-sync
-- add Russian (ru) catalog
-- auto clock-out at planned end-of-day
-
-### Changed
-
-- define --azc-mono + muted-on-tint tokens (check-shell sync)
-- 1.12.1 — record multi-locale catalog heal
-- re-sync config-transfer pack (docblock generics + null guard)
-- l10n(de): say Freizeitausgleich instead of Gleittag
-- l10n: formal register + identical-gap cleanup, zh_TW vocabulary flip
-- atlas auto clock-out job lifecycle probes
-- e2e guard for breakdown dialog open/load/Escape close
-
-## Unreleased
-
-### Fixed
 
 - **custom absence types admin showed a generic failure when deleting a
   type linked to a special leave entitlement** (CECILIENSTIFT report):
@@ -124,6 +127,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Norwegian Bokmål cross-language lint** now recognises `overført` as a
   legitimate shared Danish/Norwegian token instead of flagging it as
   bleed.
+
+### Added
+
+- AzcOrgReadFacade for ExpenseCheck suite reads + config-transfer re-sync
+- add Russian (ru) catalog
+- auto clock-out at planned end-of-day
+
+### Changed
+
+- define --azc-mono + muted-on-tint tokens (check-shell sync)
+- 1.12.1 — record multi-locale catalog heal
+- re-sync config-transfer pack (docblock generics + null guard)
+- l10n(de): say Freizeitausgleich instead of Gleittag
+- l10n: formal register + identical-gap cleanup, zh_TW vocabulary flip
+- atlas auto clock-out job lifecycle probes
+- e2e guard for breakdown dialog open/load/Escape close
 
 ## 1.12.1 - 2026-11-19
 

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.13.1 - 2026-12-03
+
+### Fixed
+
+- release packaging excludes E2E tests, colocated JavaScript tests, npm/composer
+  development metadata, lint configuration, and release tooling from the App Store
+  tarball; the archive member audit now runs as part of `make release`
+
 ## 1.13.0 - 2026-12-03
 
 ### Added

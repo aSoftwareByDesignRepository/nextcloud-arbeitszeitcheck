@@ -10,6 +10,7 @@ use OCA\ArbeitszeitCheck\Db\TeamManagerMapper;
 use OCA\ArbeitszeitCheck\Db\TimeEntry;
 use OCA\ArbeitszeitCheck\Db\TimeEntryMapper;
 use OCA\ArbeitszeitCheck\Service\ManagerPendingApprovalMailService;
+use OCA\ArbeitszeitCheck\Service\OutboundMailRateLimitService;
 use OCA\ArbeitszeitCheck\Service\TeamResolverService;
 use OCP\IConfig;
 use OCP\IL10N;
@@ -103,6 +104,7 @@ class ManagerPendingApprovalMailServiceTest extends TestCase
 			$this->createMock(TeamManagerMapper::class),
 			$this->createMock(AbsenceMapper::class),
 			$this->createMock(TimeEntryMapper::class),
+			$this->allowAllMailRateLimit(),
 			$this->createMock(LoggerInterface::class),
 		);
 		$service->notifyManagersOfPending(Constants::MANAGER_PENDING_KIND_ABSENCE, 'alice', [
@@ -127,6 +129,13 @@ class ManagerPendingApprovalMailServiceTest extends TestCase
 
 		$service = $this->makeService($mailer, $config, $this->createMock(TeamResolverService::class));
 		$service->notifyManagersOfPending(Constants::MANAGER_PENDING_KIND_MANUAL, 'alice', []);
+	}
+
+	private function allowAllMailRateLimit(): OutboundMailRateLimitService
+	{
+		$rateLimit = $this->createMock(OutboundMailRateLimitService::class);
+		$rateLimit->method('reserve')->willReturn('test-reservation');
+		return $rateLimit;
 	}
 
 	private function makeService(
@@ -158,6 +167,7 @@ class ManagerPendingApprovalMailServiceTest extends TestCase
 			$teamManagerMapper ?? $this->createMock(TeamManagerMapper::class),
 			$absenceMapper ?? $this->createMock(AbsenceMapper::class),
 			$timeEntryMapper ?? $this->createMock(TimeEntryMapper::class),
+			$this->allowAllMailRateLimit(),
 			null,
 		);
 	}
@@ -316,4 +326,64 @@ class ManagerPendingApprovalMailServiceTest extends TestCase
 		$this->assertFalse($svc->isManualCreatePending($correction));
 		$this->assertFalse($svc->isManualCreatePending($plain));
 	}
+	public function testImmediateModeStillHonoursPerActorPerRecipientBudget(): void
+	{
+		$config = $this->createMock(IConfig::class);
+		$config->method('getAppValue')->willReturnCallback(static function (string $app, string $key, $default = '') {
+			if ($key === Constants::CONFIG_MANAGER_PENDING_EMAIL_MODE) {
+				return Constants::MANAGER_PENDING_EMAIL_MODE_IMMEDIATE;
+			}
+			return '1';
+		});
+
+		$rateLimit = $this->createMock(OutboundMailRateLimitService::class);
+		$rateLimit->expects($this->once())
+			->method('reserve')
+			->with(
+				'manager_pending_approval',
+				'alice',
+				'user:boss',
+				$this->isType('string'),
+				'absence',
+				42,
+			)
+			->willReturn(null);
+
+		$mailer = $this->createMock(IMailer::class);
+		$mailer->method('validateMailAddress')->willReturn(true);
+		$mailer->expects($this->never())->method('createMessage');
+
+		$boss = $this->createMock(IUser::class);
+		$boss->method('isEnabled')->willReturn(true);
+		$boss->method('getEMailAddress')->willReturn('boss@example.com');
+		$alice = $this->createMock(IUser::class);
+		$alice->method('getDisplayName')->willReturn('Alice');
+		$userManager = $this->createMock(IUserManager::class);
+		$userManager->method('get')->willReturnMap([
+			['alice', $alice],
+			['boss', $boss],
+		]);
+		$teamResolver = $this->createMock(TeamResolverService::class);
+		$teamResolver->method('getManagerIdsForEmployee')->with('alice')->willReturn(['boss']);
+
+		$service = new ManagerPendingApprovalMailService(
+			$mailer,
+			$config,
+			$this->createMock(IL10N::class),
+			$userManager,
+			$this->createMock(IURLGenerator::class),
+			$teamResolver,
+			$this->createMock(TeamManagerMapper::class),
+			$this->createMock(AbsenceMapper::class),
+			$this->createMock(TimeEntryMapper::class),
+			$rateLimit,
+			null,
+		);
+		$service->notifyManagersOfPending(Constants::MANAGER_PENDING_KIND_ABSENCE, 'alice', [
+			'type' => 'vacation',
+			'entity_type' => 'absence',
+			'entity_id' => 42,
+		]);
+	}
+
 }

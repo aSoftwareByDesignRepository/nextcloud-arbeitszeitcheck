@@ -39,6 +39,7 @@ class AbsenceNotificationMailService
 		private IUserManager $userManager,
 		private IURLGenerator $urlGenerator,
 		private TeamResolverService $teamResolver,
+		private OutboundMailRateLimitService $mailRateLimit,
 		private ?LoggerInterface $logger = null,
 	) {
 	}
@@ -104,7 +105,11 @@ class AbsenceNotificationMailService
 				$subject,
 				$plainBody,
 				'sendHrOfficeNotification:' . $eventKey,
-				$absence->getUserId()
+				$absence->getUserId(),
+				$actorUserId ?? $absence->getUserId(),
+				'email:' . strtolower(trim($email)),
+				$this->absenceDedupeKey($absence, 'hr:' . $eventKey),
+			$absence->getId(),
 			);
 		}
 	}
@@ -161,7 +166,11 @@ class AbsenceNotificationMailService
 			$subject,
 			$plainBody,
 			'sendSubstitutionRequestToSubstitute',
-			$substituteId
+			$substituteId,
+			$absence->getUserId(),
+			'user:' . $substituteId,
+			$this->absenceDedupeKey($absence, 'substitution_request'),
+			$absence->getId(),
 		);
 	}
 
@@ -209,7 +218,11 @@ class AbsenceNotificationMailService
 			$subject,
 			$plainBody,
 			'sendSubstituteApprovedToEmployee',
-			$absence->getUserId()
+			$absence->getUserId(),
+			$absence->getSubstituteUserId() ?? 'system',
+			'user:' . $absence->getUserId(),
+			$this->absenceDedupeKey($absence, 'substitute_approved_employee'),
+			$absence->getId(),
 		);
 	}
 
@@ -267,7 +280,11 @@ class AbsenceNotificationMailService
 				$subject,
 				$plainBody,
 				'sendSubstituteApprovedToManagers',
-				$managerId
+				$managerId,
+				$absence->getSubstituteUserId() ?? 'system',
+				'user:' . $managerId,
+				$this->absenceDedupeKey($absence, 'substitute_approved_manager'),
+				$absence->getId(),
 			);
 		}
 	}
@@ -278,10 +295,26 @@ class AbsenceNotificationMailService
 		string $subject,
 		string $plainBody,
 		string $logContext,
-		string $userId
+		string $userId,
+		string $actorUserId,
+		string $recipientKey,
+		string $dedupeKey,
+		?int $entityId = null,
 	): void {
 		$toEmail = trim($toEmail);
 		if ($toEmail === '' || !$this->mailer->validateMailAddress($toEmail)) {
+			return;
+		}
+
+		$reservation = $this->mailRateLimit->reserve(
+			'absence_workflow',
+			$actorUserId,
+			$recipientKey,
+			$dedupeKey,
+			'absence',
+			$entityId,
+		);
+		if ($reservation === null) {
 			return;
 		}
 
@@ -298,11 +331,24 @@ class AbsenceNotificationMailService
 
 			$this->mailer->send($message);
 		} catch (\Throwable $e) {
+			$this->mailRateLimit->release($reservation);
 			$this->logger?->warning(
 				'arbeitszeitcheck: Failed to send ' . $logContext . ' email to ' . $userId . ': ' . $e->getMessage(),
 				['app' => 'arbeitszeitcheck', 'exception' => $e]
 			);
 		}
+	}
+
+	private function absenceDedupeKey(Absence $absence, string $eventKey): string
+	{
+		return $eventKey . '|' . implode('|', [
+			(string)($absence->getId() ?? 0),
+			(string)$absence->getType(),
+			$absence->getStartDate()?->format('Y-m-d') ?? '',
+			$absence->getEndDate()?->format('Y-m-d') ?? '',
+			(string)($absence->getDays() ?? ''),
+			(string)($absence->getSubstituteUserId() ?? ''),
+		]);
 	}
 
 	private function setFrom(IMessage $message): void

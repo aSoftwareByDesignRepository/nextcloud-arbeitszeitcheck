@@ -6,6 +6,7 @@ namespace OCA\ArbeitszeitCheck\Tests\Unit\Service;
 
 use OCA\ArbeitszeitCheck\Db\Absence;
 use OCA\ArbeitszeitCheck\Service\AbsenceIcalMailService;
+use OCA\ArbeitszeitCheck\Service\OutboundMailRateLimitService;
 use OCA\ArbeitszeitCheck\Service\TeamResolverService;
 use OCP\IConfig;
 use OCP\IL10N;
@@ -65,8 +66,10 @@ final class AbsenceIcalMailServiceTest extends TestCase
 		});
 		$this->mailer->method('createAttachment')->willReturn($this->createMock(IAttachment::class));
 
+		$rateLimit = $this->createMock(OutboundMailRateLimitService::class);
+		$rateLimit->method('reserve')->willReturn('test-reservation');
 		$this->service = new AbsenceIcalMailService(
-			$this->mailer, $this->config, $l10n, $this->userManager, $this->teamResolver
+			$this->mailer, $this->config, $l10n, $this->userManager, $this->teamResolver, $rateLimit
 		);
 	}
 

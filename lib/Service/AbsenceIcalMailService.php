@@ -38,6 +38,7 @@ class AbsenceIcalMailService
 		private IL10N $l10n,
 		private IUserManager $userManager,
 		private TeamResolverService $teamResolver,
+		private OutboundMailRateLimitService $mailRateLimit,
 		private ?LoggerInterface $logger = null,
 	) {
 	}
@@ -165,6 +166,19 @@ class AbsenceIcalMailService
 			return;
 		}
 
+		$substituteId = (string)($absence->getSubstituteUserId() ?? '');
+		$reservation = $this->mailRateLimit->reserve(
+			'absence_ical',
+			$substituteId !== '' ? $substituteId : $absence->getUserId(),
+			'email:' . strtolower($email),
+			$this->icalDedupeKey($absence, 'substitute_approval'),
+			'absence',
+			$absence->getId(),
+		);
+		if ($reservation === null) {
+			return;
+		}
+
 		try {
 			$owner = $this->userManager->get($absence->getUserId());
 			$ownerName = $owner ? $owner->getDisplayName() : $absence->getUserId();
@@ -202,6 +216,7 @@ class AbsenceIcalMailService
 
 			$this->mailer->send($message);
 		} catch (\Throwable $e) {
+			$this->mailRateLimit->release($reservation);
 			$this->logger?->warning('Failed to send substitute-approval iCal to ' . $email . ': ' . $e->getMessage(), [
 				'app' => 'arbeitszeitcheck',
 				'exception' => $e,
@@ -217,6 +232,18 @@ class AbsenceIcalMailService
 	{
 		$email = $email !== null ? trim($email) : '';
 		if ($email === '' || !$this->mailer->validateMailAddress($email)) {
+			return;
+		}
+
+		$reservation = $this->mailRateLimit->reserve(
+			'absence_ical',
+			$absence->getUserId(),
+			'email:' . strtolower($email),
+			$this->icalDedupeKey($absence, $isSubstitute ? 'approved_coverage' : 'approved_employee'),
+			'absence',
+			$absence->getId(),
+		);
+		if ($reservation === null) {
 			return;
 		}
 
@@ -243,11 +270,23 @@ class AbsenceIcalMailService
 
 			$this->mailer->send($message);
 		} catch (\Throwable $e) {
+			$this->mailRateLimit->release($reservation);
 			$this->logger?->warning('Failed to send absence iCal email to ' . $email . ': ' . $e->getMessage(), [
 				'app' => 'arbeitszeitcheck',
 				'exception' => $e,
 			]);
 		}
+	}
+
+	private function icalDedupeKey(Absence $absence, string $eventKey): string
+	{
+		return $eventKey . '|' . implode('|', [
+			(string)($absence->getId() ?? 0),
+			(string)$absence->getType(),
+			$absence->getStartDate()?->format('Y-m-d') ?? '',
+			$absence->getEndDate()?->format('Y-m-d') ?? '',
+			(string)($absence->getSubstituteUserId() ?? ''),
+		]);
 	}
 
 	private function setFrom(IMessage $message): void

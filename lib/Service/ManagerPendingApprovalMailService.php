@@ -38,6 +38,7 @@ class ManagerPendingApprovalMailService
 		private TeamManagerMapper $teamManagerMapper,
 		private AbsenceMapper $absenceMapper,
 		private TimeEntryMapper $timeEntryMapper,
+		private OutboundMailRateLimitService $mailRateLimit,
 		private ?LoggerInterface $logger = null,
 	) {
 	}
@@ -93,8 +94,23 @@ class ManagerPendingApprovalMailService
 		$link = $this->urlGenerator->linkToRouteAbsolute('arbeitszeitcheck.manager.dashboard');
 		[$subject, $body] = $this->buildImmediateCopy($kind, $employeeName, $payload, $link);
 
+		$entityType = (string)($payload['entity_type'] ?? '');
+		$entityId = isset($payload['entity_id']) && is_numeric($payload['entity_id']) ? (int)$payload['entity_id'] : null;
+		$dedupePayload = $payload;
+		unset($dedupePayload['justification']);
+		$dedupeKey = $kind . '|' . $employeeUserId . '|' . $entityType . '|' . (string)($entityId ?? 0)
+			. '|' . hash('sha256', json_encode($dedupePayload) ?: '');
 		foreach (array_unique($managerIds) as $managerId) {
-			$this->sendToManager((string)$managerId, $subject, $body, 'notifyManagersOfPending:' . $kind);
+			$this->sendToManager(
+				(string)$managerId,
+				$subject,
+				$body,
+				'notifyManagersOfPending:' . $kind,
+				$employeeUserId,
+				$dedupeKey,
+				$entityType !== '' ? $entityType : 'approval',
+				$entityId,
+			);
 		}
 	}
 
@@ -176,7 +192,16 @@ class ManagerPendingApprovalMailService
 			$lines[] = $this->l10n->t('Open the manager dashboard: %s', [$link]);
 			$body = implode("\n", $lines);
 
-			if ($this->sendToManager($managerId, $subject, $body, 'sendDailyDigests')) {
+			if ($this->sendToManager(
+				$managerId,
+				$subject,
+				$body,
+				'sendDailyDigests',
+				'system',
+				'digest|' . gmdate('Y-m-d') . '|' . $managerId,
+				'manager_digest',
+				null,
+			)) {
 				$sent++;
 			}
 		}
@@ -202,6 +227,8 @@ class ManagerPendingApprovalMailService
 				'start' => $start ? $start->format('Y-m-d') : null,
 				'end' => $end ? $end->format('Y-m-d') : null,
 				'days' => $absence->getDays(),
+				'entity_type' => 'absence',
+				'entity_id' => $absence->getId(),
 			]
 		);
 	}
@@ -293,14 +320,34 @@ class ManagerPendingApprovalMailService
 		return [$subject, $body];
 	}
 
-	private function sendToManager(string $managerId, string $subject, string $plainBody, string $logContext): bool
-	{
+	private function sendToManager(
+		string $managerId,
+		string $subject,
+		string $plainBody,
+		string $logContext,
+		string $actorUserId,
+		string $dedupeKey,
+		string $entityType,
+		?int $entityId,
+	): bool {
 		$manager = $this->userManager->get($managerId);
 		if ($manager === null || !$manager->isEnabled()) {
 			return false;
 		}
 		$email = $manager->getEMailAddress();
 		if ($email === null || trim($email) === '' || !$this->mailer->validateMailAddress(trim($email))) {
+			return false;
+		}
+
+		$reservation = $this->mailRateLimit->reserve(
+			'manager_pending_approval',
+			$actorUserId,
+			'user:' . $managerId,
+			$dedupeKey,
+			$entityType,
+			$entityId,
+		);
+		if ($reservation === null) {
 			return false;
 		}
 
@@ -316,6 +363,7 @@ class ManagerPendingApprovalMailService
 			$this->mailer->send($message);
 			return true;
 		} catch (\Throwable $e) {
+			$this->mailRateLimit->release($reservation);
 			$this->logger?->warning(
 				'arbeitszeitcheck: Failed to send ' . $logContext . ' email to ' . $managerId . ': ' . $e->getMessage(),
 				['app' => 'arbeitszeitcheck', 'exception' => $e]

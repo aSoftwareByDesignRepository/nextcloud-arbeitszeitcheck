@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\ArbeitszeitCheck\Tests\Unit\Service;
 
 use OCA\ArbeitszeitCheck\Service\OvertimeNotificationMailService;
+use OCA\ArbeitszeitCheck\Service\OutboundMailRateLimitService;
 use OCP\IConfig;
 use OCP\IL10N;
 use OCP\IUser;
@@ -23,11 +24,14 @@ class OvertimeNotificationMailServiceTest extends TestCase
 		$l10n->method('t')->willReturnCallback(
 			static fn (string $t, $p = []) => is_array($p) && $p !== [] ? vsprintf($t, $p) : $t
 		);
+		$rateLimit = $this->createMock(OutboundMailRateLimitService::class);
+		$rateLimit->method('reserve')->willReturn('test-reservation');
 		return new OvertimeNotificationMailService(
 			$mailer,
 			$config ?? $this->createMock(IConfig::class),
 			$l10n,
 			$users ?? $this->createMock(IUserManager::class),
+			$rateLimit,
 			new NullLogger(),
 		);
 	}

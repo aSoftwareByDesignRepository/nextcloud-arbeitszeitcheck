@@ -471,14 +471,10 @@ final class OutlookIcalSubscriptionService
 	private function isManagerAllowedForTeamScope(string $managerUserId, int $teamId): bool
 	{
 		if (self::isOrgWideScope($teamId)) {
-			if ($this->permissionService->isAdmin($managerUserId)) {
-				return true;
-			}
-			if (!$this->teamResolver->useAppTeams()) {
-				return false;
-			}
-
-			return $this->teamResolver->getTeamMemberIds($managerUserId) !== [];
+			// Org-wide is a sentinel scope, not merely another team. Managing any
+			// team must never widen the principal into organisation-wide absence
+			// visibility; that inference was the Momos teamId=0 BOLA.
+			return $this->permissionService->isAdmin($managerUserId);
 		}
 
 		// Nextcloud/app admins can see everything.

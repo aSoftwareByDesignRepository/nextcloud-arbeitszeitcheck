@@ -20,6 +20,7 @@ class OvertimeNotificationMailService
 		private IConfig $config,
 		private IL10N $l10n,
 		private IUserManager $userManager,
+		private OutboundMailRateLimitService $mailRateLimit,
 		private ?LoggerInterface $logger = null,
 	) {
 	}
@@ -61,6 +62,22 @@ class OvertimeNotificationMailService
 			. $this->l10n->t('Balance: %1$s h', [number_format((float)($data['balance'] ?? 0.0), 2)]);
 
 		foreach (array_keys($normalized) as $email) {
+			$reservation = $this->mailRateLimit->reserve(
+				'overtime_traffic_light',
+				'system',
+				'email:' . $email,
+				'traffic|' . implode('|', [
+					$userId,
+					(string)($data['state'] ?? ''),
+					(string)($data['direction'] ?? ''),
+					(string)($data['level'] ?? ''),
+				]),
+				'overtime_traffic_light',
+				null,
+			);
+			if ($reservation === null) {
+				continue;
+			}
 			try {
 				$message = $this->mailer->createMessage();
 				$message->setSubject($subject);
@@ -69,6 +86,7 @@ class OvertimeNotificationMailService
 				$this->setFrom($message);
 				$this->mailer->send($message);
 			} catch (\Throwable $e) {
+				$this->mailRateLimit->release($reservation);
 				$this->logger?->warning('arbeitszeitcheck: Failed to send overtime traffic-light email', [
 					'app' => 'arbeitszeitcheck',
 					'email' => $email,

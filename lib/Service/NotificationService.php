@@ -636,6 +636,8 @@ class NotificationService
 		$this->managerPendingMail?->notifyManagersOfPending($kind, $userId, [
 			'justification' => $justification,
 			'date' => $timeEntryData['date'] ?? null,
+			'entity_type' => 'time_entry',
+			'entity_id' => isset($timeEntryData['id']) && is_numeric($timeEntryData['id']) ? (int)$timeEntryData['id'] : null,
 		]);
 	}
 

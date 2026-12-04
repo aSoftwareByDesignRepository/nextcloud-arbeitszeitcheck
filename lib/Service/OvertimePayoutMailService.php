@@ -21,6 +21,7 @@ class OvertimePayoutMailService
 		private readonly IMailer $mailer,
 		private readonly IConfig $config,
 		private readonly IL10N $l10n,
+		private readonly OutboundMailRateLimitService $mailRateLimit,
 		private readonly LoggerInterface $logger,
 	) {
 	}
@@ -61,6 +62,18 @@ class OvertimePayoutMailService
 			. $this->l10n->t('Record ID: %1$s', [(string)($payout['id'] ?? '')]) . "\n\n"
 			. $this->l10n->t('This message is for your records. If anything looks wrong, contact HR or payroll.');
 
+		$reservation = $this->mailRateLimit->reserve(
+			'overtime_payout',
+			$user->getUID(),
+			'email:' . strtolower(trim($email)),
+			'payout|' . (string)($payout['id'] ?? 'unknown'),
+			'overtime_payout',
+			isset($payout['id']) && is_numeric($payout['id']) ? (int)$payout['id'] : null,
+		);
+		if ($reservation === null) {
+			return false;
+		}
+
 		try {
 			$message = $this->mailer->createMessage();
 			$message->setSubject($subject);
@@ -71,6 +84,7 @@ class OvertimePayoutMailService
 
 			return true;
 		} catch (\Throwable $e) {
+			$this->mailRateLimit->release($reservation);
 			$this->logger->warning('arbeitszeitcheck: Failed to send overtime payout email', [
 				'app' => 'arbeitszeitcheck',
 				'user_id' => $user->getUID(),

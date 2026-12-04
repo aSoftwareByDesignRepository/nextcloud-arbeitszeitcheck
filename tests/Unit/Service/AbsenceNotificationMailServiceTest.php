@@ -7,6 +7,7 @@ namespace OCA\ArbeitszeitCheck\Tests\Unit\Service;
 use OCA\ArbeitszeitCheck\Constants;
 use OCA\ArbeitszeitCheck\Db\Absence;
 use OCA\ArbeitszeitCheck\Service\AbsenceNotificationMailService;
+use OCA\ArbeitszeitCheck\Service\OutboundMailRateLimitService;
 use OCA\ArbeitszeitCheck\Service\TeamResolverService;
 use OCP\IConfig;
 use OCP\IL10N;
@@ -74,7 +75,8 @@ class AbsenceNotificationMailServiceTest extends TestCase
 			$l10n,
 			$userManager,
 			$urlGenerator,
-			$teamResolver
+			$teamResolver,
+			$this->allowAllMailRateLimit()
 		);
 
 		$service->sendHrOfficeNotification($absence, 'request_created', 'manager1');
@@ -136,7 +138,8 @@ class AbsenceNotificationMailServiceTest extends TestCase
 			$l10n,
 			$userManager,
 			$urlGenerator,
-			$teamResolver
+			$teamResolver,
+			$this->allowAllMailRateLimit()
 		);
 
 		$service->sendHrOfficeNotification($absence, 'request_created', 'manager1');
@@ -185,13 +188,21 @@ class AbsenceNotificationMailServiceTest extends TestCase
 			$l10n,
 			$userManager,
 			$urlGenerator,
-			$teamResolver
+			$teamResolver,
+			$this->allowAllMailRateLimit()
 		);
 
 		$service->sendHrOfficeNotification($absence, 'request_created');
 	}
 
-	private function substituteFixture(array $configFlags = [], array $users = []): array
+	private function allowAllMailRateLimit(): OutboundMailRateLimitService
+	{
+		$rateLimit = $this->createMock(OutboundMailRateLimitService::class);
+		$rateLimit->method('reserve')->willReturn('test-reservation');
+		return $rateLimit;
+	}
+
+	private function substituteFixture(array $configFlags = [], array $users = [], ?OutboundMailRateLimitService $rateLimit = null): array
 	{
 		$mailer = $this->createMock(IMailer::class);
 		$mailer->method('validateMailAddress')->willReturnCallback(
@@ -215,7 +226,7 @@ class AbsenceNotificationMailServiceTest extends TestCase
 		$urlGenerator->method('linkToRouteAbsolute')->willReturn('https://x.test/l');
 		$teamResolver = $this->createMock(TeamResolverService::class);
 		$service = new AbsenceNotificationMailService(
-			$mailer, $config, $l10n, $userManager, $urlGenerator, $teamResolver
+			$mailer, $config, $l10n, $userManager, $urlGenerator, $teamResolver, $rateLimit ?? $this->allowAllMailRateLimit()
 		);
 		return [$service, $mailer, $teamResolver];
 	}
@@ -298,4 +309,31 @@ class AbsenceNotificationMailServiceTest extends TestCase
 		$mailer->expects($this->once())->method('send');
 		$service->sendSubstituteApprovedToManagers($this->mkAbsenceWithSubstitute());
 	}
+	public function testRepeatedRequestsAreCollapsedBeforeSendingMail(): void
+	{
+		$rateLimit = $this->createMock(OutboundMailRateLimitService::class);
+		$rateLimit->expects($this->exactly(2))
+			->method('reserve')
+			->with(
+				'absence_workflow',
+				'employee1',
+				'user:sub1',
+				$this->stringContains('substitution_request'),
+				'absence',
+				null,
+			)
+			->willReturnOnConsecutiveCalls('reservation-1', null);
+
+		[$service, $mailer] = $this->substituteFixture(
+			['send_email_substitution_request' => '1'],
+			['sub1' => $this->mkUser('sub@x.de'), 'employee1' => $this->mkUser('e@x.de')],
+			$rateLimit,
+		);
+		$mailer->expects($this->once())->method('send');
+
+		$absence = $this->mkAbsenceWithSubstitute();
+		$service->sendSubstitutionRequestToSubstitute($absence);
+		$service->sendSubstitutionRequestToSubstitute($absence);
+	}
+
 }

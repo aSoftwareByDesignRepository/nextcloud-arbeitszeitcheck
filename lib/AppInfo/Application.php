@@ -57,6 +57,7 @@ use OCA\ArbeitszeitCheck\Service\VacationRolloverService;
 use OCA\ArbeitszeitCheck\Service\AbsenceIcalMailService;
 use OCA\ArbeitszeitCheck\Service\AbsenceNotificationMailService;
 use OCA\ArbeitszeitCheck\Service\ManagerPendingApprovalMailService;
+use OCA\ArbeitszeitCheck\Service\OutboundMailRateLimitService;
 use OCA\ArbeitszeitCheck\Service\OvertimeService;
 use OCA\ArbeitszeitCheck\Service\PaidAbsencePlannedHoursCreditService;
 use OCA\ArbeitszeitCheck\Service\DatevExportService;
@@ -921,6 +922,15 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCP\IL10N::class),
 				$c->query(\OCP\IUserManager::class),
 				$c->query(TeamResolverService::class),
+				$c->query(OutboundMailRateLimitService::class),
+				$c->query(\Psr\Log\LoggerInterface::class)
+			);
+		});
+
+		$context->registerService(OutboundMailRateLimitService::class, function($c) {
+			return new OutboundMailRateLimitService(
+				$c->query(\OCP\IDBConnection::class),
+				$c->query(\OCP\AppFramework\Utility\ITimeFactory::class),
 				$c->query(\Psr\Log\LoggerInterface::class)
 			);
 		});
@@ -933,6 +943,7 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCP\IUserManager::class),
 				$c->query(\OCP\IURLGenerator::class),
 				$c->query(TeamResolverService::class),
+				$c->query(OutboundMailRateLimitService::class),
 				$c->query(\Psr\Log\LoggerInterface::class)
 			);
 		});
@@ -948,6 +959,7 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCA\ArbeitszeitCheck\Db\TeamManagerMapper::class),
 				$c->query(\OCA\ArbeitszeitCheck\Db\AbsenceMapper::class),
 				$c->query(\OCA\ArbeitszeitCheck\Db\TimeEntryMapper::class),
+				$c->query(OutboundMailRateLimitService::class),
 				$c->query(\Psr\Log\LoggerInterface::class),
 			);
 		});
@@ -1254,6 +1266,7 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCP\IConfig::class),
 				$c->query(\OCP\IL10N::class),
 				$c->query(\OCP\IUserManager::class),
+				$c->query(OutboundMailRateLimitService::class),
 				$c->query(\Psr\Log\LoggerInterface::class)
 			);
 		});
@@ -1370,6 +1383,7 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCP\Mail\IMailer::class),
 				$c->query(\OCP\IConfig::class),
 				$c->query(\OCP\IL10N::class),
+				$c->query(OutboundMailRateLimitService::class),
 				$c->query(\Psr\Log\LoggerInterface::class),
 			);
 		});

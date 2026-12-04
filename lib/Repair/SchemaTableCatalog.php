@@ -47,6 +47,8 @@ final class SchemaTableCatalog
 		'at_kiosk_sessions',
 		'at_kiosk_stamp_idem',
 		'at_kiosk_terminals',
+		'at_mail_budget',
+		'at_mail_events',
 		'at_mob_stamp_idem',
 		'at_model_vacation_defaults',
 		'at_models',

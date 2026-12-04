@@ -35,6 +35,7 @@ use OCA\ArbeitszeitCheck\Db\KioskStampIdempotencyMapper;
 use OCA\ArbeitszeitCheck\Db\MobileStampIdempotencyMapper;
 use OCA\ArbeitszeitCheck\Service\MonthClosureService;
 use OCA\ArbeitszeitCheck\Service\UpgradeBackupService;
+use OCA\ArbeitszeitCheck\Service\OutboundMailRateLimitService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
@@ -141,6 +142,7 @@ class UpgradeBackupSharedLockTest extends TestCase
 			$kiosk,
 			$logger,
 			$this->lockedProvider(),
+			$this->createMock(OutboundMailRateLimitService::class),
 		);
 		$this->invokeRun($job);
 	}

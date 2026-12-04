@@ -7,6 +7,7 @@ namespace OCA\ArbeitszeitCheck\BackgroundJob;
 use OCA\ArbeitszeitCheck\Db\KioskStampIdempotencyMapper;
 use OCA\ArbeitszeitCheck\Db\MobileStampIdempotencyMapper;
 use OCA\ArbeitszeitCheck\Service\DbLockGuard;
+use OCA\ArbeitszeitCheck\Service\OutboundMailRateLimitService;
 use OCA\ArbeitszeitCheck\Service\UpgradeBackupService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
@@ -31,6 +32,7 @@ class StampIdempotencyCleanupJob extends TimedJob
 		private readonly KioskStampIdempotencyMapper $kioskMapper,
 		private readonly LoggerInterface $logger,
 		private readonly ILockingProvider $locking,
+		private readonly OutboundMailRateLimitService $outboundMailRateLimit,
 	) {
 		parent::__construct($timeFactory);
 		$this->setInterval(24 * 3600);
@@ -68,10 +70,12 @@ class StampIdempotencyCleanupJob extends TimedJob
 		$cutoff = $this->time->getTime() - self::RETENTION_SECONDS;
 		$mobile = $this->mobileMapper->deleteOlderThan($cutoff);
 		$kiosk = $this->kioskMapper->deleteOlderThan($cutoff);
-		if ($mobile + $kiosk > 0) {
+		$mailRows = $this->outboundMailRateLimit->purgeExpiredRows();
+		if ($mobile + $kiosk + $mailRows > 0) {
 			$this->logger->info('Stamp idempotency cleanup: removed expired rows', [
 				'mobile' => $mobile,
 				'kiosk' => $kiosk,
+				'outbound_mail' => $mailRows,
 			]);
 		}
 	}

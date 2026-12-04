@@ -17,6 +17,7 @@ use OCA\ArbeitszeitCheck\Db\Team;
 use OCA\ArbeitszeitCheck\Db\TeamManagerMapper;
 use OCA\ArbeitszeitCheck\Db\TeamMapper;
 use OCA\ArbeitszeitCheck\Db\TeamMemberMapper;
+use OCA\ArbeitszeitCheck\Exception\OutlookIcalSubscriptionAuthException;
 use OCA\ArbeitszeitCheck\Exception\OutlookIcalSubscriptionBadRequestException;
 use OCP\IL10N;
 use OCA\ArbeitszeitCheck\Service\OutlookIcalSubscriptionFeedService;
@@ -783,4 +784,33 @@ final class OutlookIcalSubscriptionServiceTest extends TestCase
 		// unknown team cannot
 		$this->assertFalse($svc->managerCanAccessScope('mgr', 999));
 	}
+
+	public function testNonAdminTeamManagerCannotAccessOrgWideFeed(): void
+	{
+		$userManager = $this->createMock(IUserManager::class);
+		$userManager->method('get')->willReturnCallback(fn (string $uid) => $this->makeEnabledUser($uid));
+
+		$permissionService = $this->createMock(PermissionService::class);
+		$permissionService->method('isAdmin')->with('manager')->willReturn(false);
+		$permissionService->expects($this->never())->method('listAppAccessUserIds');
+
+		$teamResolver = $this->createMock(TeamResolverService::class);
+		$teamResolver->method('useAppTeams')->willReturn(true);
+		$teamResolver->method('getTeamMemberIds')->with('manager')->willReturn(['owned-member']);
+
+		$service = $this->makeService(
+			teamResolver: $teamResolver,
+			permissionService: $permissionService,
+			userManager: $userManager,
+		);
+
+		$this->expectException(OutlookIcalSubscriptionAuthException::class);
+		try {
+			$service->buildAuthenticatedFeed('manager', Constants::OUTLOOK_ICAL_ORG_WIDE_TEAM_ID, 'example.com');
+		} catch (OutlookIcalSubscriptionAuthException $e) {
+			self::assertSame(OutlookIcalSubscriptionAuthException::ERROR_FORBIDDEN, $e->errorCode);
+			throw $e;
+		}
+	}
+
 }

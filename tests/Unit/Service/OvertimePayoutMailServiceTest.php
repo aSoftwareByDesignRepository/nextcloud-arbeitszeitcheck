@@ -14,6 +14,7 @@ namespace OCA\ArbeitszeitCheck\Tests\Unit\Service;
 
 use OCA\ArbeitszeitCheck\Constants;
 use OCA\ArbeitszeitCheck\Service\OvertimePayoutMailService;
+use OCA\ArbeitszeitCheck\Service\OutboundMailRateLimitService;
 use OCP\IConfig;
 use OCP\IL10N;
 use OCP\IUser;
@@ -39,10 +40,13 @@ class OvertimePayoutMailServiceTest extends TestCase
 		$l10n->method('t')->willReturnCallback(
 			static fn (string $text, array $params = []): string => $params === [] ? $text : vsprintf(str_replace('%1$s', '%s', $text), $params)
 		);
+		$rateLimit = $this->createMock(OutboundMailRateLimitService::class);
+		$rateLimit->method('reserve')->willReturn('test-reservation');
 		return new OvertimePayoutMailService(
 			$mailer ?? $this->createMock(IMailer::class),
 			$config,
 			$l10n,
+			$rateLimit,
 			$this->createMock(LoggerInterface::class),
 		);
 	}

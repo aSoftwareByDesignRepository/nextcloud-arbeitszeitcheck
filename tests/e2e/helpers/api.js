@@ -48,6 +48,14 @@ export function traceApiExchange(method, fullUrl, status, ok) {
     .replace(/\/(e2e_employee|e2e_manager|e2e_substitute)(?=\/|$)/g, '/{userId}')
   fs.appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), method: upper, path, oraclePath, status, ok }) + '\n')
   fs.appendFileSync(file, `write_oracle.exchange method=${upper} path=${oraclePath} status=${status} ok=${ok}\n`)
+  const slug = oraclePath
+    .replace(/^\//, '')
+    .replace(/[{}]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase() || 'root'
+  const leg = upper === 'GET' ? 'reread' : 'exchange'
+  fs.appendFileSync(file, `write_oracle.${leg}.${upper.toLowerCase()}.${slug}.status_${status}\n`)
 }
 
 export async function api(page, method, url, { data } = {}) {

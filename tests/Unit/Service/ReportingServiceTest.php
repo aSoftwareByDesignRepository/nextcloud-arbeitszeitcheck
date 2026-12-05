@@ -78,6 +78,13 @@ class ReportingServiceTest extends TestCase
 		$overtimeBankService = $this->createMock(OvertimeBankService::class);
 		$overtimeBankService->method('isEnabled')->willReturn(false);
 		$overtimeBankService->method('getBankStatus')->willReturn(['enabled' => false]);
+		$overtimeBankService->method('getBankStatusForUsers')->willReturnCallback(static function (array $userIds): array {
+			$statuses = [];
+			foreach ($userIds as $userId) {
+				$statuses[$userId] = ['enabled' => false];
+			}
+			return $statuses;
+		});
 
 		$this->service = new ReportingService(
 			$this->timeEntryMapper,
@@ -699,7 +706,8 @@ class ReportingServiceTest extends TestCase
 			->willReturn([
 				'total_hours_worked' => 160.0,
 				'required_hours' => 160.0,
-				'overtime_hours' => 0.0
+				'overtime_hours' => 2.0,
+				'cumulative_balance_after' => 7.5,
 			]);
 
 		// Mock time entries
@@ -731,7 +739,7 @@ class ReportingServiceTest extends TestCase
 			->method('findByUserAndDateRange')
 			->willReturn([]);
 
-		$report = $this->service->generateTeamReport($userIds, $startDate, $endDate);
+		$report = $this->service->generateTeamReport($userIds, $startDate, $endDate, true);
 
 		$this->assertIsArray($report);
 		$this->assertEquals('team', $report['type']);
@@ -739,6 +747,13 @@ class ReportingServiceTest extends TestCase
 		$this->assertEquals(2, $report['active_members']);
 		$this->assertEquals(320.0, $report['total_hours']); // 160 + 160
 		$this->assertCount(2, $report['members']);
+		$this->assertFalse($report['bank_enabled']);
+		$this->assertSame(2.0, $report['members'][0]['period_overtime_hours']);
+		$this->assertSame(0.0, $report['members'][0]['period_undertime_hours']);
+		$this->assertSame(7.5, $report['members'][0]['cumulative_balance']);
+		$this->assertSame(7.5, $report['members'][0]['effective_balance']);
+		$this->assertArrayHasKey('banked_hours', $report['members'][0]);
+		$this->assertArrayHasKey('payout_eligible_hours', $report['members'][0]);
 	}
 
 	/**

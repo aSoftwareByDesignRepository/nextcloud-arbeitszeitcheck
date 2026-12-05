@@ -790,7 +790,7 @@ class ReportingService
 	 * @param \DateTime $endDate End date
 	 * @return array Report data
 	 */
-	public function generateTeamReport(array $userIds, \DateTime $startDate, \DateTime $endDate): array
+	public function generateTeamReport(array $userIds, \DateTime $startDate, \DateTime $endDate, bool $includeOvertimeDetails = false): array
 	{
 		// Public contract: inclusive calendar end date, matching the report UI.
 		// Time-entry and violation mappers use exclusive end bounds internally;
@@ -807,6 +807,7 @@ class ReportingService
 				'start' => $startDate->format('Y-m-d'),
 				'end' => $endDate->format('Y-m-d')
 			],
+			'bank_enabled' => $this->overtimeBankService->isEnabled(),
 			'team_size' => count($userIds),
 			'active_members' => 0,
 			'total_hours' => 0.0,
@@ -820,6 +821,9 @@ class ReportingService
 		$totalHours = 0.0;
 		$totalOvertime = 0.0;
 		$totalViolations = 0;
+		$bankStatuses = $includeOvertimeDetails
+			? $this->overtimeBankService->getBankStatusForUsers($userIds)
+			: [];
 
 		foreach ($userIds as $uid) {
 			$user = $this->userManager->get($uid);
@@ -862,7 +866,18 @@ class ReportingService
 			$memberCredit = (float)($overtimeData['absence_credit_hours'] ?? 0.0);
 			$memberReduction = (float)($overtimeData['soll_reduction_hours'] ?? 0.0);
 			$memberRequired = (float)($overtimeData['required_hours'] ?? 0.0);
-			$report['members'][] = [
+			$memberPeriodHours = (float)($overtimeData['overtime_hours'] ?? 0.0);
+			$memberBalanceFields = [
+				'cumulative_balance' => round((float)($overtimeData['cumulative_balance_after'] ?? 0), 2),
+			];
+			if ($includeOvertimeDetails) {
+				$memberBalanceFields = $this->buildOvertimeBalanceFields(
+					$uid,
+					$overtimeData,
+					$bankStatuses[$uid] ?? null
+				);
+			}
+			$report['members'][] = array_merge([
 				'user_id' => $uid,
 				'display_name' => $this->getDisplayName($uid),
 				'total_hours' => round($memberWorked, 2),
@@ -872,7 +887,9 @@ class ReportingService
 				'soll_reduction_error' => (bool)($overtimeData['soll_reduction_error'] ?? false),
 				'counted_hours' => round($memberWorked + $memberCredit, 2),
 				'required_hours_before_reduction' => round($memberRequired + $memberReduction, 2),
-				'period_delta_hours' => round((float)($overtimeData['overtime_hours'] ?? 0.0), 2),
+				'period_delta_hours' => round($memberPeriodHours, 2),
+				'period_overtime_hours' => round(max(0.0, $memberPeriodHours), 2),
+				'period_undertime_hours' => round(max(0.0, -$memberPeriodHours), 2),
 				'required_hours' => $overtimeData['required_hours'],
 				// 'on_demand'|'degraded'|... — additive so report surfaces can
 				// label intent-zero targets instead of showing a bare 0,0.
@@ -885,7 +902,7 @@ class ReportingService
 				'home_office_days' => $workLocationDays['home'],
 				'external_appointment_days' => $workLocationDays['external'],
 				'workLocation' => $this->workLocationReport($entries, new \DateTimeImmutable('now')),
-			];
+			], $memberBalanceFields);
 		}
 
 		$report['active_members'] = $activeCount;
@@ -1013,16 +1030,39 @@ class ReportingService
 	 * @param array<string, mixed> $overtimeData
 	 * @return array<string, mixed>
 	 */
+	private function buildOvertimeBalanceFields(string $userId, array $overtimeData, ?array $bank = null): array
+	{
+		$bank = $bank ?? $this->overtimeBankService->getBankStatus($userId);
+		$bankEnabled = (bool)($bank['enabled'] ?? false);
+		$cumulativeBalance = round((float)($overtimeData['cumulative_balance_after'] ?? 0), 2);
+
+		return [
+			'cumulative_balance' => $cumulativeBalance,
+			'bank_enabled' => $bankEnabled,
+			'effective_balance' => round(
+				$bankEnabled
+					? (float)($bank['effective_balance'] ?? 0)
+					: $cumulativeBalance,
+				2
+			),
+			'banked_hours' => $bankEnabled ? round((float)($bank['banked_hours'] ?? 0), 2) : null,
+			'payout_eligible_hours' => $bankEnabled ? round((float)($bank['payout_eligible_hours'] ?? 0), 2) : null,
+		];
+	}
+
+	/**
+	 * @param array<string, mixed> $overtimeData
+	 * @return array<string, mixed>
+	 */
 	private function buildOvertimeReportUserRow(string $userId, array $overtimeData): array
 	{
 		$periodHours = (float)($overtimeData['overtime_hours'] ?? 0.0);
-		$bank = $this->overtimeBankService->getBankStatus($userId);
 		$workedHours = (float)($overtimeData['total_hours_worked'] ?? 0.0);
 		$absenceCreditHours = (float)($overtimeData['absence_credit_hours'] ?? 0.0);
 		$sollReductionHours = (float)($overtimeData['soll_reduction_hours'] ?? 0.0);
 		$requiredHours = (float)($overtimeData['required_hours'] ?? 0.0);
 
-		return [
+		return array_merge([
 			'user_id' => $userId,
 			'display_name' => $this->getDisplayName($userId),
 			'total_hours_worked' => round($workedHours, 2),
@@ -1040,17 +1080,7 @@ class ReportingService
 			'overtime_hours' => round($periodHours, 2),
 			'period_overtime_hours' => round(max(0.0, $periodHours), 2),
 			'period_undertime_hours' => round(max(0.0, -$periodHours), 2),
-			'cumulative_balance' => round((float)($overtimeData['cumulative_balance_after'] ?? 0), 2),
-			'bank_enabled' => (bool)($bank['enabled'] ?? false),
-			'effective_balance' => round(
-				$bank['enabled']
-					? (float)($bank['effective_balance'] ?? 0)
-					: (float)($overtimeData['cumulative_balance_after'] ?? 0),
-				2
-			),
-			'banked_hours' => $bank['enabled'] ? round((float)($bank['banked_hours'] ?? 0), 2) : null,
-			'payout_eligible_hours' => $bank['enabled'] ? round((float)($bank['payout_eligible_hours'] ?? 0), 2) : null,
-		];
+		], $this->buildOvertimeBalanceFields($userId, $overtimeData));
 	}
 
 	/**

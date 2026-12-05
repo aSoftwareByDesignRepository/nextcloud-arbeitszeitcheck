@@ -617,11 +617,12 @@ class ReportControllerTest extends TestCase
 			->with(
 				$teamUserIds,
 				$this->isInstanceOf(\DateTime::class),
-				$this->isInstanceOf(\DateTime::class)
+				$this->isInstanceOf(\DateTime::class),
+				true
 			)
 			->willReturn($reportData);
 
-		$response = $this->controller->team(null, null, 'user1,user2,user3');
+		$response = $this->controller->team(null, null, 'user1,user2,user3', null, '1');
 		$data = $response->getData();
 
 		$this->assertTrue($data['success']);

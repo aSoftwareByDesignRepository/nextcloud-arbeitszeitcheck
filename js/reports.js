@@ -1004,6 +1004,7 @@
 							teamId,
 							startDate,
 							endDate,
+							...(reportType === 'overtime' ? { includeOvertimeDetails: '1' } : {}),
 						},
 					};
 				}
@@ -1019,6 +1020,7 @@
 						queryParams: {
 							startDate,
 							endDate,
+							...(reportType === 'overtime' ? { includeOvertimeDetails: '1' } : {}),
 						},
 					};
 				}
@@ -1032,6 +1034,7 @@
 							teamId,
 							startDate,
 							endDate,
+							...(reportType === 'overtime' ? { includeOvertimeDetails: '1' } : {}),
 						},
 					};
 				}
@@ -1253,6 +1256,11 @@
 									(A.l10n && A.l10n.teamDownloadPremiumOk) ||
 									'Team download for hour premiums includes one row per person and category.',
 								)}</p>`;
+							} else if (reportType === 'overtime') {
+								html += `<p class="report-info" role="status">${esc(
+									(A.l10n && A.l10n.teamDownloadOvertimeOk) ||
+									'Team overtime download includes one row per team member matching this preview.',
+								)}</p>`;
 							} else {
 								html += `<p class="report-info" role="status">${esc(
 									(A.l10n && A.l10n.teamDownloadOnlyWorkingTimeExport) ||
@@ -1260,7 +1268,7 @@
 								)}</p>`;
 							}
 						} else if (isOrganizationScope
-							&& ['monthly', 'premium', 'absence', 'compliance'].indexOf(reportType) === -1) {
+							&& ['monthly', 'premium', 'absence', 'compliance', 'overtime'].indexOf(reportType) === -1) {
 							html += `<p class="report-info" role="status">${esc(
 								(A.l10n && A.l10n.exportOrganizationScopeNotice) ||
 								'For this report type, organization scope is preview-only. The working time, absence, compliance and hour-premium exports can be downloaded.',
@@ -1329,15 +1337,33 @@
 
 		function downloadOvertimeExport(previewPayload, startIso, endIso, format) {
 			const report = previewPayload && previewPayload.report ? previewPayload.report : null;
-			if (!report || !Array.isArray(report.users)) {
+			const sourceUsers = report && Array.isArray(report.users)
+				? report.users
+				: (report && Array.isArray(report.members) ? report.members : []);
+			if (!report || sourceUsers.length === 0) {
+				showDownloadError((A.l10n && A.l10n.error) || 'An error occurred. Please try again.');
 				return;
 			}
-			const warnings = Array.isArray(report.warnings) ? report.warnings : [];
-			if (warnings.indexOf('absence_credit_unavailable') !== -1 || warnings.indexOf('soll_reduction_unavailable') !== -1) {
+			if (hasIncompleteOvertimeWarnings(report)) {
 				showDownloadError(blockedIncompleteOvertimeExportMessage());
 				return;
 			}
-			const bankOn = report.bank_enabled === true;
+			const users = sourceUsers.map((u) => {
+				const firstDefined = (primary, fallback) => primary !== undefined ? primary : fallback;
+				const periodDelta = firstDefined(u.period_delta_hours, firstDefined(u.overtime_hours, 0));
+				const cumulativeBalance = firstDefined(u.cumulative_balance, u.cumulative_balance_after);
+				const positivePart = (value) => value == null ? value : Math.max(0, Number(value) || 0);
+				const negativePart = (value) => value == null ? value : Math.max(0, -(Number(value) || 0));
+				return {
+					...u,
+					total_hours_worked: firstDefined(u.total_hours_worked, u.total_hours),
+					period_delta_hours: periodDelta,
+					period_overtime_hours: firstDefined(u.period_overtime_hours, positivePart(periodDelta)),
+					period_undertime_hours: firstDefined(u.period_undertime_hours, negativePart(periodDelta)),
+					effective_balance: firstDefined(u.effective_balance, cumulativeBalance),
+				};
+			});
+			const bankOn = report.bank_enabled === true || users.some((u) => u && u.bank_enabled === true);
 			if (format === 'json') {
 				downloadBlob(JSON.stringify(report, null, 2), 'application/json', 'overtime-report-' + startIso + '_' + endIso + '.json');
 				return;
@@ -1374,7 +1400,7 @@
 				'period_delta_h',
 			);
 			const rows = [headers.join(';')];
-			report.users.forEach((u) => {
+			users.forEach((u) => {
 				const cols = [
 					csvCell(u.user_id),
 					csvCell(u.display_name),
@@ -1549,6 +1575,11 @@
 				return;
 			}
 
+			if (reportType === 'overtime') {
+				downloadOvertimeExport(previewPayload, startIso, endIso, format);
+				return;
+			}
+
 			// Organization-wide download is supported for working-time exports via team endpoint.
 			if (scope === 'organization') {
 				if (reportType !== 'monthly') {
@@ -1622,7 +1653,7 @@
 			if (teamScopes.includes(scope) && reportType !== 'monthly') {
 				const msg =
 					(A.l10n && A.l10n.teamDownloadWorkingTimeOnly) ||
-					'Team download is only available for the working time export. Switch to personal scope to download absence or compliance data.';
+					'Team download is not available for this export type. Choose a supported export type or adjust the report scope.';
 				showDownloadError(msg);
 				return;
 			}
@@ -1681,11 +1712,6 @@
 				} catch (e) {
 					// If URL construction fails, silently skip download to avoid breaking preview
 				}
-				return;
-			}
-
-			if (reportType === 'overtime') {
-				downloadOvertimeExport(previewPayload, startIso, endIso, format);
 				return;
 			}
 

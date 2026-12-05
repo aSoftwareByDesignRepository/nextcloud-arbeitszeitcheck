@@ -696,6 +696,7 @@ class ReportController extends Controller
 	 * @param string|null $endDate End date (Y-m-d format)
 	 * @param string|null $userIds Comma-separated user IDs (optional if teamId or manager scope)
 	 * @param string|null $teamId Team ID for app-owned teams (optional)
+	 * @param string|null $includeOvertimeDetails Set to 1 for payroll-grade overtime balance fields (optional)
 	 * @return JSONResponse|DataDownloadResponse
 	 */
 	#[NoAdminRequired]
@@ -704,7 +705,8 @@ class ReportController extends Controller
 		?string $startDate = null,
 		?string $endDate = null,
 		?string $userIds = null,
-		?string $teamId = null
+		?string $teamId = null,
+		?string $includeOvertimeDetails = null
 	): JSONResponse|DataDownloadResponse {
 		try {
 			$start = $this->parseDateYmd($startDate, 'start_date') ?? (new \DateTime())->modify('-30 days');
@@ -755,7 +757,12 @@ class ReportController extends Controller
 				}
 			}
 
-		$report = $this->reportingService->generateTeamReport($teamUserIds, $start, $end);
+		$report = $this->reportingService->generateTeamReport(
+			$teamUserIds,
+			$start,
+			$end,
+			$includeOvertimeDetails === '1'
+		);
 
 		// Payroll handoff: personalnummer identity field per member — same key
 		// in JSON and CSV (right after display_name in the CSV builder).

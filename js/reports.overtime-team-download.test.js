@@ -203,7 +203,7 @@ describe('reports overtime team-scope download', () => {
 
 	it('keeps incomplete team overtime data blocked before download with the payroll-specific error', async () => {
 		await boot(teamReportPayload({
-			warnings: ['soll_reduction_unavailable'],
+			warnings: [],
 			members: [{
 				...teamReportPayload().report.members[0],
 				soll_reduction_error: true,

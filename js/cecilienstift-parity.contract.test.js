@@ -39,8 +39,8 @@ describe('absence export type/status filters', () => {
 		expect(reportsJs).toContain("searchParams.set('statuses', statuses)")
 		expect(reportsJs).toContain('data-absence-type')
 		expect(reportsJs).toContain('data-absence-status')
-		// Grouped sections stay on — reason-separated output is the ask.
-		expect(reportsJs).toContain("searchParams.set('sort', 'type')")
+		// Payroll export uses deterministic surname ordering; within-user type ordering is server-side.
+		expect(reportsJs).toContain("searchParams.set('sort', 'name')")
 	})
 
 	it('server parses and validates the plural filter params', () => {

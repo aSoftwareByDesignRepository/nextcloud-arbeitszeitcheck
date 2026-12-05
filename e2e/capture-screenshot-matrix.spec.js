@@ -24,6 +24,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { login, credsFromEnv, hasCreds } from '../tests/e2e/helpers/auth.js';
@@ -33,6 +34,65 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const MANIFEST = JSON.parse(readFileSync(join(HERE, 'screenshot-matrix.json'), 'utf8'));
 const OUT = resolve(HERE, '../../../../.cursor/atlas-farm-v3/artifacts/arbeitszeitcheck', MANIFEST.outDir);
 const APP = '/apps/arbeitszeitcheck';
+const COMPOSE_CWD = resolve(HERE, '../../..');
+const MATRIX_TS = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '') + 'Z';
+const MATRIX_RUN_ID = `AZCDS-${MATRIX_TS}-${process.pid}`;
+const MATRIX_FIXTURES = {
+	timeEntryIds: [],
+	absences: [],
+	emptyUsers: [],
+};
+
+function composeExec(args, env = {}) {
+	const envArgs = [];
+	for (const [key, value] of Object.entries(env)) {
+		envArgs.push('-e', `${key}=${value}`);
+	}
+	return execFileSync('docker', [
+		'compose', 'exec', '-T', ...envArgs, ...args,
+	], { cwd: COMPOSE_CWD, encoding: 'utf8', timeout: 60_000 });
+}
+
+function matrixSql(sql) {
+	return composeExec([
+		'mariadb', 'mariadb', '-u', 'nextcloud', '-pnextcloud_password', 'nextcloud', '-N', '-B', '-e', sql,
+	]).trim();
+}
+
+function createEmptyPeopleFixture() {
+	const uid = `azcds${Date.now().toString(36)}${process.pid.toString(36)}`.slice(0, 60);
+	composeExec([
+		'-u', 'www-data', 'nextcloud', 'php', 'occ', 'user:add',
+		'--generate-password', `--display-name=AZCDS empty ${uid}`, uid,
+	]);
+	const fixture = { uid, teamId: null };
+	MATRIX_FIXTURES.emptyUsers.push(fixture);
+	const managerUid = process.env.NC_MANAGER_USER || 'e2e_manager';
+	const teamId = matrixSql(`SELECT team_id FROM oc_at_team_managers WHERE user_id = '${managerUid.replace(/'/g, "''")}' ORDER BY team_id LIMIT 1`).split(/\s+/)[0];
+	if (!/^\d+$/.test(teamId)) {
+		throw new Error(`no manager team available for matrix empty fixture (teamId=${teamId})`);
+	}
+	matrixSql(`INSERT INTO oc_at_team_members (team_id, user_id) VALUES (${Number(teamId)}, '${uid.replace(/'/g, "''")}')`);
+	fixture.teamId = Number(teamId);
+	return uid;
+}
+
+function cleanupEmptyPeopleFixtures() {
+	const outcomes = [];
+	while (MATRIX_FIXTURES.emptyUsers.length > 0) {
+		const fixture = MATRIX_FIXTURES.emptyUsers.shift();
+		try {
+			if (fixture.teamId) {
+				matrixSql(`DELETE FROM oc_at_team_members WHERE team_id = ${Number(fixture.teamId)} AND user_id = '${fixture.uid.replace(/'/g, "''")}'`);
+			}
+			composeExec(['-u', 'www-data', 'nextcloud', 'php', 'occ', 'user:delete', fixture.uid]);
+			outcomes.push(`${fixture.uid}:deleted`);
+		} catch (error) {
+			outcomes.push(`${fixture.uid}:cleanup_failed:${String(error?.message ?? error).slice(0, 120)}`);
+		}
+	}
+	return outcomes;
+}
 
 /**
  * Apply a user theme client-side (theme--* / data-theme-* / data-themes) —
@@ -127,15 +187,18 @@ const STATE_PRODUCERS = {
 		},
 		'manager-time-entries': async (page) => {
 			const yesterday = new Date(Date.now() - 86400000);
-			await apiAllowFailure(page, 'POST', `${APP}/api/manager/employee-time-entries`, {
+			const seeded = await apiAllowFailure(page, 'POST', `${APP}/api/manager/employee-time-entries`, {
 				data: {
 					userId: SEED_EMP(),
 					date: fmtDE(yesterday),
 					startTime: '08:00',
 					endTime: '12:00',
-					reason: 'matrix-populated seed',
+					reason: `${MATRIX_RUN_ID} populated time entry`,
 				},
 			});
+			if (seeded.ok && seeded.json?.entry?.id) {
+				MATRIX_FIXTURES.timeEntryIds.push(Number(seeded.json.entry.id));
+			}
 			await fillRangeAndShow(page, '#start-date-filter', '#end-date-filter', '#employee-time-entries-submit', 60);
 			await expect(page.locator('.manager-scope-page__results-table tbody tr').first()).toBeVisible({ timeout: 30_000 });
 		},
@@ -153,10 +216,15 @@ const STATE_PRODUCERS = {
 						type: 'special_leave',
 						startDate: fmtISO(sd),
 						endDate: fmtISO(ed),
-						reason: 'matrix-populated seed',
+						reason: `${MATRIX_RUN_ID} populated absence`,
 					},
 				});
-				if (res.ok) { seededSd = sd; }
+				if (res.ok) {
+					seededSd = sd;
+					if (res.json?.absence?.id) {
+						MATRIX_FIXTURES.absences.push({ id: Number(res.json.absence.id), updatedAt: res.json.absence.updatedAt || '' });
+					}
+				}
 			}
 			// Default to a wide window when no fresh seed landed — ambient rows
 			// may still exist inside it.
@@ -173,14 +241,13 @@ const STATE_PRODUCERS = {
 	},
 	empty: {
 		'manager-people': async (page) => {
-			// Pick a real scoped member through the combobox, then apply the
-			// pending-requests quick filter. The manager fixture account is a
-			// team member but is not itself used as an absence-request target,
-			// so this exercises a real server-filtered empty list rather than a
-			// validation error or a mocked empty response.
-			const managerUid = process.env.NC_MANAGER_USER || 'e2e_manager';
-			await page.locator('#manager-people-employee-filter-search').fill(managerUid);
-			await page.locator(`#manager-people-employee-filter-listbox .user-picker__item[data-user-id="${managerUid}"]`).click();
+			// Pick a freshly provisioned scoped member through the combobox,
+			// then apply the pending-requests quick filter. The unique account
+			// has no workload rows, so this exercises a real server-filtered
+			// empty list rather than a validation error or a mocked response.
+			const emptyUid = createEmptyPeopleFixture();
+			await page.locator('#manager-people-employee-filter-search').fill(emptyUid);
+			await page.locator(`#manager-people-employee-filter-listbox .user-picker__item[data-user-id="${emptyUid}"]`).click();
 			await page.locator('#manager-people-quick-filters [data-value="pending_absences"]').click();
 			await expect(page.locator('#manager-people-filter-error')).toBeHidden({ timeout: 30_000 });
 			await expect(page.locator('#manager-people-empty')).toBeVisible({ timeout: 30_000 });
@@ -212,6 +279,52 @@ test.describe('SCREENSHOT_MATRIX capture', () => {
 	// needs ~20-30 min; 600s repeatedly timed out mid-sweep (2026-10-22).
 	test.setTimeout(1_800_000);
 	test.skip(!process.env.AZC_MATRIX, 'Opt-in capture — run with AZC_MATRIX=1 --project=screenshot-matrix');
+
+	test.afterEach(async ({ browser }) => {
+		const timeEntryIds = MATRIX_FIXTURES.timeEntryIds.splice(0);
+		const absences = MATRIX_FIXTURES.absences.splice(0);
+		const outcome = { timeEntries: [], absences: [], emptyUsers: [] };
+		if (timeEntryIds.length > 0) {
+			let ctx = null;
+			try {
+				ctx = await browser.newContext();
+				const page = await ctx.newPage();
+				await login(page, credsFromEnv('EMPLOYEE'));
+				await page.goto(`${APP}/time-entries`);
+				for (const id of timeEntryIds) {
+					const res = await apiAllowFailure(page, 'DELETE', `${APP}/api/time-entries/${id}`, {});
+					outcome.timeEntries.push({ id, status: res.status, ok: res.ok });
+				}
+			} catch (error) {
+				outcome.timeEntries.push({ error: String(error?.message ?? error).slice(0, 160) });
+			} finally {
+				if (ctx) await ctx.close().catch(() => {});
+			}
+		}
+		if (absences.length > 0) {
+			let ctx = null;
+			try {
+				ctx = await browser.newContext();
+				const page = await ctx.newPage();
+				await login(page, credsFromEnv('MANAGER'));
+				await page.goto(`${APP}/manager/absences`);
+				for (const absence of absences) {
+					const res = await apiAllowFailure(page, 'POST', `${APP}/api/manager/employee-absences/${absence.id}/cancel`, {
+						data: { expectedUpdatedAt: absence.updatedAt, reason: `${MATRIX_RUN_ID} teardown` },
+					});
+					outcome.absences.push({ id: absence.id, status: res.status, ok: res.ok });
+				}
+			} catch (error) {
+				outcome.absences.push({ error: String(error?.message ?? error).slice(0, 160) });
+			} finally {
+				if (ctx) await ctx.close().catch(() => {});
+			}
+		}
+		outcome.emptyUsers = cleanupEmptyPeopleFixtures();
+		if (outcome.timeEntries.length || outcome.absences.length || outcome.emptyUsers.length) {
+			console.log(`[matrix] teardown ${JSON.stringify(outcome)}`);
+		}
+	});
 
 	for (const role of ROLES) {
 		test(`captures every manifest cell as ${role}`, async ({ page }) => {

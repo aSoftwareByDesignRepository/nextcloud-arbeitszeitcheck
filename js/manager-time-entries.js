@@ -871,7 +871,11 @@
 			}
 			previewSequence += 1;
 			if (dialog.open) {
-				dialog.close();
+				if (typeof dialog.close === 'function') {
+					dialog.close();
+				} else {
+					dialog.removeAttribute('open');
+				}
 			}
 			dialog.remove();
 		};
@@ -981,6 +985,13 @@
 		};
 
 		cancelBtn?.addEventListener('click', closeDialog);
+		dialog.addEventListener('keydown', (event) => {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				event.stopPropagation();
+				closeDialog();
+			}
+		});
 		dialog.addEventListener('cancel', () => {
 			previewSequence += 1;
 		});

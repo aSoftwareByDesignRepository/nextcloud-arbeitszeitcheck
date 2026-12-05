@@ -93,6 +93,16 @@ function stubGlobals() {
 			return { valid: true }
 		},
 	}
+	window.ArbeitszeitCheckManagerCorrection = {
+		parseEntrySummary: (raw) => {
+			try {
+				return JSON.parse(raw)
+			} catch (_e) {
+				return null
+			}
+		},
+		open: vi.fn(),
+	}
 	window.AzcTablePager = { SIZES: [10, 25, 50, 100], update: pagerUpdate }
 	window.AzcCatalog = { render: () => '<svg></svg>' }
 }
@@ -300,6 +310,47 @@ describe('manager time entries reset', () => {
 		document.getElementById('employee-time-entries-clear').click()
 		expect(startEl.value).toBe(before)
 		expect(ajax).toHaveBeenCalledTimes(1)
+	})
+})
+
+describe('manager clock-out dialog keyboard dismissal', () => {
+	const openEntry = () => ({
+		...ENTRY,
+		id: 8,
+		status: 'active',
+		endTime: null,
+		suggestedClockOut: '2026-02-10T16:30:00Z',
+	})
+
+	it('closes on dialog-targeted Escape without submitting a mutation', async () => {
+		await boot()
+		respond(0, OK([openEntry()], 1))
+		await flush()
+		document.querySelector('.btn-manager-clockout').click()
+		const dialog = document.getElementById('manager-clockout-entry-8')
+		expect(dialog).not.toBeNull()
+		expect(dialog.open).toBe(true)
+
+		dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+
+		expect(dialog.open).toBe(false)
+		expect(document.getElementById('manager-clockout-entry-8')).toBeNull()
+		expect(pendingResponses.some((call) => call.url.includes('/clock-out'))).toBe(false)
+	})
+
+	it('keeps the cancel button closing the dialog without submitting a mutation', async () => {
+		await boot()
+		respond(0, OK([openEntry()], 1))
+		await flush()
+		document.querySelector('.btn-manager-clockout').click()
+		const dialog = document.getElementById('manager-clockout-entry-8')
+		expect(dialog).not.toBeNull()
+
+		dialog.querySelector('.btn-mgr-clockout-cancel').click()
+
+		expect(dialog.open).toBe(false)
+		expect(document.getElementById('manager-clockout-entry-8')).toBeNull()
+		expect(pendingResponses.some((call) => call.url.includes('/clock-out'))).toBe(false)
 	})
 })
 

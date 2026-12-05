@@ -1340,7 +1340,8 @@
 			const sourceUsers = report && Array.isArray(report.users)
 				? report.users
 				: (report && Array.isArray(report.members) ? report.members : []);
-			if (!report || sourceUsers.length === 0) {
+			const hasUserRowsArray = report && (Array.isArray(report.users) || Array.isArray(report.members));
+			if (!report || !hasUserRowsArray) {
 				showDownloadError((A.l10n && A.l10n.error) || 'An error occurred. Please try again.');
 				return;
 			}

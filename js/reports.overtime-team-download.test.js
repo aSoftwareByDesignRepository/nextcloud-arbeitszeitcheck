@@ -93,16 +93,26 @@ async function flush(turns = 8) {
 }
 
 describe('reports overtime team-scope download', () => {
+	const originalDocumentAddEventListener = document.addEventListener
 	let blobParts = []
 	let anchorClicks = null
 	let anchorHrefs = []
 	let teamReportUrls = []
+	let domReadyHandler = null
 
 	beforeEach(() => {
 		vi.resetModules()
 		blobParts = []
 		teamReportUrls = []
 		anchorHrefs = []
+		domReadyHandler = null
+		document.addEventListener = vi.fn((type, handler, ...args) => {
+			if (type === 'DOMContentLoaded') {
+				domReadyHandler = handler
+				return
+			}
+			return originalDocumentAddEventListener.call(document, type, handler, ...args)
+		})
 		stageReportsDom()
 		anchorClicks = vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(function () { anchorHrefs.push(this.href) })
 		window.HTMLElement.prototype.scrollIntoView = vi.fn()
@@ -139,6 +149,7 @@ describe('reports overtime team-scope download', () => {
 	})
 
 	afterEach(() => {
+		document.addEventListener = originalDocumentAddEventListener
 		anchorClicks.mockRestore()
 		vi.unstubAllGlobals()
 	})
@@ -158,7 +169,8 @@ describe('reports overtime team-scope download', () => {
 			return jsonResponse({ success: false, error: `unexpected fetch ${url}` })
 		})
 		await import('./reports.js')
-		document.dispatchEvent(new Event('DOMContentLoaded'))
+		expect(domReadyHandler).toBeTypeOf('function')
+		domReadyHandler()
 		await flush()
 		document.querySelector(`.report-type-card[data-report="${reportType}"]`).click()
 		document.getElementById('report-form').requestSubmit()
@@ -177,6 +189,16 @@ describe('reports overtime team-scope download', () => {
 		expect(blobParts[0]).toContain('fixed')
 		expect(document.querySelector('#report-preview-content .report-error')).toBeNull()
 		expect(document.getElementById('report-preview-content').textContent).not.toContain('Switch to personal scope')
+	})
+
+	it('still exports a truthful header-only CSV for an empty team overtime report', async () => {
+		await boot(teamReportPayload({ members: [] }))
+
+		expect(blobParts.length).toBe(1)
+		expect(anchorClicks).toHaveBeenCalledTimes(1)
+		expect(blobParts[0]).toContain('user_id;display_name;worked_h;required_h')
+		expect(blobParts[0]).not.toContain('e2e_employee')
+		expect(document.querySelector('#report-preview-content .report-error')).toBeNull()
 	})
 
 	it('keeps incomplete team overtime data blocked before download with the payroll-specific error', async () => {

@@ -1,7 +1,10 @@
 // @ts-check
 import { test, expect } from '@playwright/test'
 import { login, credsFromEnv, skipIfMissingCreds } from './helpers/auth.js'
-import { api, apiAllowFailure } from './helpers/api.js'
+import { api, apiAllowFailure, traceApiExchange } from './helpers/api.js'
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /**
  * FM runtime UI verification — customer findings pack 2026-12-05.
@@ -13,6 +16,36 @@ import { api, apiAllowFailure } from './helpers/api.js'
  */
 
 const APP = '/apps/arbeitszeitcheck'
+const EMP = process.env.NC_EMPLOYEE_USER || 'e2e_employee'
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+// tests/e2e → apps dir; docker compose resolves the project from parents.
+const COMPOSE_CWD = path.resolve(__dirname, '../../..')
+
+/**
+ * Backdate the freshly clocked-in fixture row a few minutes. Test setup only:
+ * the UI's minute-precision time input cannot represent a session started in
+ * the current minute, so without this the success path is wall-clock flaky.
+ */
+function dbBackdateOpenEntry(entryId, minutes = 7) {
+	const id = Number(entryId)
+	if (!Number.isInteger(id) || id <= 0) return
+	const sql = `UPDATE oc_at_entries SET start_time = start_time - INTERVAL ${minutes} MINUTE WHERE id = ${id} AND end_time IS NULL`
+	try {
+		execFileSync('docker', [
+			'compose', 'exec', '-T', 'mariadb', 'mariadb',
+			'-u', 'nextcloud', '-pnextcloud_password', 'nextcloud', '-e', sql,
+		], { cwd: COMPOSE_CWD, encoding: 'utf8', timeout: 60_000 })
+	} catch {
+		/* best-effort fixture setup — the API re-read below remains the oracle */
+	}
+}
+
+async function mailhogMessagesFor(page, email) {
+	const res = await page.request.get('http://127.0.0.1:8028/api/v2/messages?limit=100')
+	if (!res.ok()) return []
+	const data = await res.json().catch(() => null)
+	return (data?.items ?? []).filter((item) => (item.To ?? []).some((to) => `${to.Mailbox}@${to.Domain}`.toLowerCase() === email))
+}
 
 test.use({ trace: 'off' })
 test.describe.configure({ mode: 'serial' })
@@ -56,6 +89,45 @@ test.describe('FM runtime UI verification', () => {
 		await page.locator('input[name^="matrix["]:checked').first().click().catch(() => {})
 		// (re-click preset afterwards to leave a sane state)
 		await preset.first().click().catch(() => {})
+
+		// Durable negative oracle: enabled + recipient + zero matrix is rejected
+		// with a field-level matrix error and changes no persisted settings.
+		const settings0 = (await api(page, 'GET', `${APP}/api/admin/notifications/settings`)).settings
+		expect(settings0).toBeTruthy()
+		const zeroMatrixSave = await apiAllowFailure(page, 'POST', `${APP}/api/admin/notifications/settings`, {
+			data: {
+				hrNotificationsEnabled: true,
+				enabled: true,
+				recipients: ['fm05-negative@example.invalid'],
+				matrix: {},
+				hrNotificationRevision: settings0.hrNotificationRevision,
+			},
+		})
+		expect(zeroMatrixSave.status).toBe(400)
+		expect(zeroMatrixSave.json?.fields?.matrix || '').toBeTruthy()
+		const settings1 = (await api(page, 'GET', `${APP}/api/admin/notifications/settings`)).settings
+		expect(settings1.enabled).toBe(settings0.enabled)
+		expect(settings1.recipients).toBe(settings0.recipients)
+		expect(JSON.stringify(settings1.matrix)).toBe(JSON.stringify(settings0.matrix))
+
+		// Runtime test-mail proof against the dev MailHog sink: exactly one new
+		// employee-data-free message for a unique recipient.
+		const recipient = `fm05-${Date.now().toString(36)}@mailtest.de`
+		const testMail = await apiAllowFailure(page, 'POST', `${APP}/api/admin/notifications/test-email`, {
+			data: { recipient },
+		})
+		expect(testMail.status, JSON.stringify(testMail.json)).toBe(200)
+		expect(testMail.json?.success).toBe(true)
+		let mails = []
+		for (let i = 0; i < 20 && mails.length === 0; i++) {
+			mails = await mailhogMessagesFor(page, recipient)
+			if (mails.length === 0) await page.waitForTimeout(250)
+		}
+		expect(mails.length).toBe(1)
+		const mailWire = JSON.stringify(mails[0])
+		expect(mailWire).toMatch(/test email|Test email|HR notification/i)
+		expect(mailWire).not.toContain(EMP)
+		expect(mailWire).not.toContain('e2e_manager')
 	})
 
 	test('FM-04 manager clock-out: row action, dialog validation, successful close', async ({ browser, page }) => {
@@ -72,6 +144,9 @@ test.describe('FM runtime UI verification', () => {
 			await empCtx.close()
 			test.skip(true, `cannot seed employee session: ${String(JSON.stringify(clockIn.json ?? null)).slice(0, 120)}`)
 		}
+		const seededStatus = await apiAllowFailure(empPage, 'GET', `${APP}/api/clock/status`)
+		const seededEntryId = seededStatus.json?.status?.current_entry?.id
+		dbBackdateOpenEntry(seededEntryId)
 		await empCtx.close()
 
 		await login(page, credsFromEnv('MANAGER'))
@@ -80,6 +155,49 @@ test.describe('FM runtime UI verification', () => {
 
 		const clockOutBtn = page.locator('[class*="btn-manager-clockout"], button.btn-manager-clockout').first()
 		await expect(clockOutBtn).toBeVisible({ timeout: 15000 })
+		const entryId = await clockOutBtn.getAttribute('data-entry-id')
+		const expectedUpdatedAt = await clockOutBtn.getAttribute('data-entry-updated')
+		expect(entryId).toBeTruthy()
+		expect(expectedUpdatedAt).toBeTruthy()
+		const summaryAttr = await clockOutBtn.getAttribute('data-entry-summary')
+		const entrySummary = JSON.parse(summaryAttr || '{}')
+		const entryDate = String(entrySummary.startTime || '').slice(0, 10)
+		expect(entryDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+		const readEntry = async () => {
+			const list = await api(page, 'GET', `${APP}/api/manager/employee-time-entries?employeeId=${encodeURIComponent(EMP)}&startDate=${entryDate}&endDate=${entryDate}&limit=100`)
+			return (list.entries ?? []).find((entry) => String(entry.id) === String(entryId)) ?? null
+		}
+		const beforeRow = await readEntry()
+		expect(beforeRow, 'seeded open entry must be visible through the manager API').toBeTruthy()
+		expect(['active', 'break', 'paused']).toContain(beforeRow.status)
+
+		// Durable negative oracles against the real API before the UI success
+		// path: invalid input and stale CAS both fail without mutating the row;
+		// nonexistent ids stay uniform-404.
+		const endNow = await page.evaluate(() => {
+			const d = new Date()
+			const pad = (n) => String(n).padStart(2, '0')
+			return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }
+		})
+		const invalidReason = await apiAllowFailure(page, 'POST', `${APP}/api/manager/time-entries/${entryId}/clock-out`, {
+			data: { date: entryDate, endTime: endNow.time, reason: 'short', expectedUpdatedAt },
+		})
+		expect(invalidReason.status).toBe(400)
+		expect(invalidReason.json?.error_code).toBe('invalid_reason')
+		const staleCas = await apiAllowFailure(page, 'POST', `${APP}/api/manager/time-entries/${entryId}/clock-out`, {
+			data: { date: entryDate, endTime: endNow.time, reason: 'Durable stale-CAS probe.', expectedUpdatedAt: '1999-01-01T00:00:00+00:00' },
+		})
+		expect(staleCas.status).toBe(409)
+		expect(staleCas.json?.error_code).toBe('entry_modified')
+		const missing = await apiAllowFailure(page, 'POST', `${APP}/api/manager/time-entries/999999999/clock-out`, {
+			data: { date: entryDate, endTime: endNow.time, reason: 'Uniform missing-row probe.' },
+		})
+		expect(missing.status).toBe(404)
+		const afterNegativeRow = await readEntry()
+		expect(afterNegativeRow?.status).toBe(beforeRow.status)
+		expect(afterNegativeRow?.endTime ?? null).toBe(beforeRow.endTime ?? null)
+		expect(afterNegativeRow?.updatedAt).toBe(beforeRow.updatedAt)
+
 		// The row actions sit below the fold on short viewports; center-scroll
 		// first so sticky table chrome cannot overlap the click point — this
 		// mirrors how a real user scrolls the row fully into view.
@@ -107,10 +225,26 @@ test.describe('FM runtime UI verification', () => {
 		// Successful close with valid input.
 		await reason.fill('Shift ended — employee forgot to clock out.')
 		const submitBtn = dialog.locator('.btn-mgr-clockout-submit, button[type="submit"], .btn--primary').first()
+		const clockOutResponse = page.waitForResponse((response) => (
+			response.request().method() === 'POST'
+			&& response.url().includes(`/api/manager/time-entries/${entryId}/clock-out`)
+		), { timeout: 45000 })
 		await submitBtn.click()
+		const uiMutationResponse = await clockOutResponse
+		traceApiExchange('POST', uiMutationResponse.url(), uiMutationResponse.status(), uiMutationResponse.ok())
+		expect(uiMutationResponse.status()).toBe(200)
 		// Dialog closes on success; a success toast/message may appear.
 		// Shared-instance tolerance: the POST + re-render can queue behind other suites.
 		await expect(dialog).toBeHidden({ timeout: 45000 })
+
+		// Durable mutation oracle: the same row is complete on API re-read with
+		// the manual-close provenance persisted, not merely a closed dialog.
+		const afterCloseRow = await readEntry()
+		expect(afterCloseRow, 'closed entry must persist on manager API re-read').toBeTruthy()
+		expect(afterCloseRow.status).toBe('completed')
+		expect(afterCloseRow.endTime).toBeTruthy()
+		expect(afterCloseRow.endedReason).toBe('manual_clock_out')
+		expect(afterCloseRow.policyApplied).toBe('manager_clock_out')
 	})
 
 	test('FM-02 employee overtime report renders reconciliation formula', async ({ page }) => {
@@ -129,7 +263,7 @@ test.describe('FM runtime UI verification', () => {
 		)
 		const bodyText = (await page.textContent('#azc-main-content')) || ''
 		// Spec-exact reconciliation fragments (any locale: structural characters survive).
-		expect(bodyText).toMatch(/[+\−-].*=/)
+		expect(bodyText).toMatch(/[+−-].*=/)
 	})
 
 	test('FM-06 absence form exposes half-day hint element', async ({ page }) => {
@@ -140,12 +274,22 @@ test.describe('FM runtime UI verification', () => {
 		const createBtn = page.getByRole('button', { name: /new|request|neu|beantragen/i }).first()
 		if (await createBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
 			await createBtn.click().catch(() => {})
-			// Wait for the hint element itself to appear in the DOM.
-			await page.waitForSelector('#absence-halfday-disabled-hint', { timeout: 10000 })
 		}
+		// The hint is intentionally hidden for enabled types; attached is the
+		// correct first assertion, then type selection proves the live toggle.
+		await page.waitForSelector('#absence-halfday-disabled-hint', { state: 'attached', timeout: 10000 })
 		const hint = page.locator('#absence-halfday-disabled-hint')
 		await expect(hint).toHaveCount(1)
 		// role=status contract for screen readers.
 		await expect(hint).toHaveAttribute('role', 'status')
+		await page.selectOption('#absence-type', 'sick_leave')
+		const enabledTypes = JSON.parse((await page.locator('#absence-day-fraction-group').getAttribute('data-enabled-types')) || '[]')
+		if (enabledTypes.includes('sick_leave')) {
+			await expect(hint).toBeHidden()
+		} else {
+			await expect(hint).toBeVisible()
+			// Non-admin fixture users must not receive a dead-end admin link.
+			await expect(hint.locator('a')).toHaveCount(0)
+		}
 	})
 })

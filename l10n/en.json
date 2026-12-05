@@ -2994,7 +2994,7 @@
         "Leave employee empty to see everyone in your scope, or search and select one person.": "Leave employee empty to see everyone in your scope, or search and select one person.",
         "Leave empty for \"until further notice\". You can always supersede a row by adding a newer one.": "Leave empty for \"until further notice\". You can always supersede a row by adding a newer one.",
         "Leave empty for an open-ended policy.": "Leave empty for an open-ended policy.",
-        "Leave empty for legacy calculation from 1 January. When set, year-to-date overtime counts only from this date.": "Leave empty for legacy calculation from 1 January. When set, year-to-date overtime counts only from this date.",
+        "The opening balance applies at the start of the overtime tracking date (00:00). That day itself then counts in full: worked and credited hours minus required hours.": "The opening balance applies at the start of the overtime tracking date (00:00). That day itself then counts in full: worked and credited hours minus required hours.",
         "Leave empty if the assignment has no end date": "Leave empty if the assignment has no end date",
         "Leave empty to allow all users (default behavior). If one or more groups are selected, only members of these groups can use this app. Administrators are always allowed.": "Leave empty to allow all users (default behavior). If one or more groups are selected, only members of these groups can use this app. Administrators are always allowed.",
         "Leave empty to create a matching custom absence type automatically. Only existing active custom types can be linked.": "Leave empty to create a matching custom absence type automatically. Only existing active custom types can be linked.",

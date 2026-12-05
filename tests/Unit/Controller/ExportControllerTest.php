@@ -89,6 +89,9 @@ class ExportControllerTest extends TestCase
 	/** @var array<string,bool> uid => true when the account must look deleted */
 	private array $missingUsers = [];
 
+	/** @var array<string,string> uid => display name override for export identity tests */
+	private array $displayNames = [];
+
 	protected function setUp(): void
 	{
 		parent::setUp();
@@ -131,7 +134,7 @@ class ExportControllerTest extends TestCase
 			$stub = $this->createMock(IUser::class);
 			$stub->method('getUID')->willReturn($uid);
 			$stub->method('isEnabled')->willReturn(true);
-			$stub->method('getDisplayName')->willReturn($uid);
+			$stub->method('getDisplayName')->willReturn($this->displayNames[$uid] ?? $uid);
 			return $stub;
 		});
 		$this->teamResolver = $this->createMock(\OCA\ArbeitszeitCheck\Service\TeamResolverService::class);
@@ -1549,6 +1552,83 @@ class ExportControllerTest extends TestCase
 		$content = (string)$response->render();
 		$this->assertStringContainsString('personalnummer', $content);
 		$this->assertStringContainsString('employee1', $content);
+	}
+
+	public function testAbsencesScopedExportSortNameProducesFlatPayrollRows(): void
+	{
+		$this->asUser('manager1');
+		$this->permissionService->method('canAccessManagerDashboard')->with('manager1')->willReturn(true);
+		$this->teamResolver->method('getTeamMemberIds')->with('manager1')->willReturn(['u_zed', 'u_adams']);
+		$this->displayNames = [
+			'u_zed' => 'Aaron Zed',
+			'u_adams' => 'Zora Adams',
+		];
+
+		$zedVacation = $this->makeScopedAbsence('u_zed');
+		$zedVacation->setId(1);
+		$zedVacation->setStartDate(new \DateTime('2024-06-03'));
+		$zedVacation->setEndDate(new \DateTime('2024-06-03'));
+		$zedVacation->setDays(1.0);
+
+		$adamsSick = $this->makeScopedAbsence('u_adams');
+		$adamsSick->setId(2);
+		$adamsSick->setType(Absence::TYPE_SICK_LEAVE);
+		$adamsSick->setStartDate(new \DateTime('2024-06-05'));
+		$adamsSick->setEndDate(new \DateTime('2024-06-05'));
+		$adamsSick->setDays(1.0);
+
+		$adamsHalfVacation = $this->makeScopedAbsence('u_adams');
+		$adamsHalfVacation->setId(3);
+		$adamsHalfVacation->setStartDate(new \DateTime('2024-06-10'));
+		$adamsHalfVacation->setEndDate(new \DateTime('2024-06-10'));
+		$adamsHalfVacation->setDays(0.5);
+		$adamsHalfVacation->setStatus(Absence::STATUS_PENDING);
+
+		// Deliberately return the wrong payroll order: Zed first and the newer
+		// Adams vacation before the Adams sickness row. sort=name must invert by
+		// surname, then order type/start deterministically inside Adams.
+		$this->absenceMapper->method('countByUsersAndDateRange')->willReturn(3);
+		$this->absenceMapper->expects($this->once())
+			->method('findByUsersAndDateRange')
+			->with(
+				['u_zed', 'u_adams'],
+				$this->anything(),
+				$this->anything(),
+				[Absence::STATUS_APPROVED, Absence::STATUS_PENDING],
+				[Absence::TYPE_VACATION, Absence::TYPE_SICK_LEAVE]
+			)
+			->willReturn([$zedVacation, $adamsHalfVacation, $adamsSick]);
+
+		$response = $this->controller->absences(
+			'csv', '2024-06-01', '2024-06-30', 'name', null, null, null, 'managed',
+			null, null, 'approved,pending', 'vacation,sick_leave'
+		);
+		$this->assertInstanceOf(DataDownloadResponse::class, $response);
+		$content = (string)$response->render();
+
+		$records = [];
+		foreach (explode("\n", str_replace("\r\n", "\n", $content)) as $line) {
+			if ($line === '' || str_starts_with($line, '#') || str_starts_with($line, '"#')) {
+				continue;
+			}
+			$records[] = str_getcsv($line);
+		}
+		$this->assertCount(4, $records, 'header plus exactly one flat row per absence');
+		$header = $records[0];
+		$pos = array_flip($header);
+		foreach (['user_id', 'display_name', 'personalnummer', 'type', 'start_date', 'end_date', 'days', 'status'] as $column) {
+			$this->assertArrayHasKey($column, $pos);
+		}
+		$rows = array_slice($records, 1);
+		$this->assertSame(['u_adams', 'u_adams', 'u_zed'], array_column($rows, $pos['user_id']));
+		$this->assertSame(['sick_leave', 'vacation', 'vacation'], array_column($rows, $pos['type']));
+		$this->assertSame('Zora Adams', $rows[0][$pos['display_name']]);
+		$this->assertSame('2024-06-05', $rows[0][$pos['start_date']]);
+		$this->assertSame('2024-06-05', $rows[0][$pos['end_date']]);
+		$this->assertSame('1', $rows[0][$pos['days']]);
+		$this->assertSame('approved', $rows[0][$pos['status']]);
+		$this->assertSame('0.5', $rows[1][$pos['days']], 'half-day precision survives the payroll CSV');
+		$this->assertSame('pending', $rows[1][$pos['status']]);
 	}
 
 	public function testAbsencesSelfExportHasNoPersonalnummerColumn(): void

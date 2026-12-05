@@ -360,10 +360,23 @@ class ManagerControllerTest extends TestCase
 		$this->complianceService->method('getComplianceStatusForUsers')
 			->willReturn([$teamMemberId => ['compliant' => true]]);
 
-		$this->overtimeService->method('calculateOvertime')->willReturn([
-			'total_hours_worked' => 40.0,
-			'overtime_hours' => 0.0,
-		]);
+		$this->overtimeService->expects($this->once())
+			->method('calculateOvertime')
+			->with(
+				$teamMemberId,
+				$this->callback(static function (\DateTime $start): bool {
+					return $start->format('w') === '0' && $start->format('H:i:s') === '00:00:00';
+				}),
+				$this->callback(static function (\DateTime $end): bool {
+					// Inclusive week end: Saturday midnight of the same displayed
+					// week. Passing the DB-exclusive Sunday bound would leak one day.
+					return $end->format('w') === '6' && $end->format('H:i:s') === '00:00:00';
+				})
+			)
+			->willReturn([
+				'total_hours_worked' => 40.0,
+				'overtime_hours' => 0.0,
+			]);
 		$this->overtimeService->method('getDailyOvertime')->willReturn([
 			'overtime_hours' => 0.0
 		]);

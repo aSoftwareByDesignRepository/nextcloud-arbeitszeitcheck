@@ -2994,7 +2994,7 @@
   "Leave employee empty to see everyone in your scope, or search and select one person.": "員工留空可檢視授權範圍內所有人，或搜尋並選擇一人。",
   "Leave empty for \"until further notice\". You can always supersede a row by adding a newer one.": "留空表示“直至另行通知”。隨時可新增更新的一行來取代它。",
   "Leave empty for an open-ended policy.": "留空表示無限期策略。",
-  "Leave empty for legacy calculation from 1 January. When set, year-to-date overtime counts only from this date.": "留空則按舊版從 1 月 1 日起算。設定後，年初至今的加班只從該日期起計。",
+  "The opening balance applies at the start of the overtime tracking date (00:00). That day itself then counts in full: worked and credited hours minus required hours.": "期初餘額在加班追蹤日期開始時（00:00）生效。該日期本身隨後全額計入：已工作與已計入的工時減去規定工時。",
   "Leave empty if the assignment has no end date": "分配無結束日期則留空",
   "Leave empty to allow all users (default behavior). If one or more groups are selected, only members of these groups can use this app. Administrators are always allowed.": "留空則允許所有使用者（預設行為）。選擇一個或多個群組後，僅群組成員可使用本應用。管理員始終允許。",
   "Leave empty to create a matching custom absence type automatically. Only existing active custom types can be linked.": "留空則自動建立對應的自訂請假型別。只能關聯已存在的活躍自訂型別。",

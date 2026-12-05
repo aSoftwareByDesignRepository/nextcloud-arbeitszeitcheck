@@ -4704,7 +4704,8 @@ class AdminController extends Controller
 	public function sendHrTestEmail(): JSONResponse
 	{
 		try {
-			if (!$this->permissionService->canViewAdminSettings($this->userId ?? '')) {
+			$actorUserId = (string)($this->userSession->getUser()?->getUID() ?? '');
+			if (!$this->permissionService->isAdmin($actorUserId)) {
 				return new JSONResponse(['success' => false, 'error' => $this->l10n->t('Not found')], Http::STATUS_NOT_FOUND);
 			}
 			$recipient = strtolower(trim((string)($this->request->getParam('recipient') ?? '')));
@@ -4723,11 +4724,11 @@ class AdminController extends Controller
 			}
 
 			$service = $this->absenceNotificationMailService ?? \OCP\Server::get(\OCA\ArbeitszeitCheck\Service\AbsenceNotificationMailService::class);
-			$ok = $service->sendHrTestEmail($recipient, (string)$this->userId);
+			$ok = $service->sendHrTestEmail($recipient, $actorUserId);
 
 			try {
 				$this->auditLogMapper->logAction(
-					(string)$this->userId,
+					$actorUserId,
 					'hr_test_email_sent',
 					'admin_settings',
 					null,
@@ -4737,7 +4738,7 @@ class AdminController extends Controller
 						'recipientCount' => 1,
 						'outcome' => $ok ? 'sent' : 'failed',
 					],
-					(string)$this->userId,
+					$actorUserId,
 				);
 			} catch (\Throwable $auditError) {
 				// Audit failure must never block diagnostics.

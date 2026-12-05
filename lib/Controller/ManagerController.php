@@ -1233,8 +1233,10 @@ class ManagerController extends Controller
 			$weekEnd = clone $weekStart;
 			$weekEnd->modify('+6 days');
 			$weekEnd->setTime(0, 0, 0);
-			$weekEndExclusive = (clone $weekEnd)->modify('+1 day');
-			$weekOvertime = $this->overtimeService->calculateOvertime($userId, $weekStart, $weekEndExclusive);
+			// calculateOvertime() is inclusive-end: pass the displayed week's
+			// final calendar day unchanged. An exclusive DB-style end here would
+			// count eight days into the dashboard KPI.
+			$weekOvertime = $this->overtimeService->calculateOvertime($userId, $weekStart, $weekEnd);
 				$weekHours = $weekOvertime['total_hours_worked'];
 
 				// Get current status

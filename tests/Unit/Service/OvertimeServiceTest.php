@@ -1311,6 +1311,61 @@ class OvertimeServiceTest extends TestCase
 	}
 
 	/**
+	 * Opening balance is a boundary balance, not per-period overtime: once the
+	 * anchor is reached it appears exactly once in cumulative balance, while
+	 * later reports receive it once plus the end-exclusive carry-in delta.
+	 */
+	public function testOpeningBalanceAppearsExactlyOnceAcrossReportStarts(): void
+	{
+		$userId = 'openinguser';
+		$overtimeSettings = $this->createMock(UserOvertimeSettingsService::class);
+		$overtimeSettings->method('getTrackingFrom')->willReturn(new \DateTimeImmutable('2026-10-01'));
+		$overtimeSettings->method('getOpeningBalanceHours')->willReturn(-3.0);
+		$overtimeSettings->method('resolveEffectiveYearStart')->willReturn(new \DateTime('2026-10-01 00:00:00'));
+		$holiday = $this->createMock(HolidayService::class);
+		$holiday->method('computeWorkingDaysForUser')->willReturnCallback(
+			static function (string $_uid, \DateTime $start, \DateTime $end): float {
+				return $start->format('Y-m-d') === '2026-10-01' ? 1.0 : 0.0;
+			}
+		);
+		$service = new OvertimeService(
+			$this->timeEntryMapper,
+			$this->workingTimeModelMapper,
+			$this->userWorkingTimeModelMapper,
+			$this->l10n,
+			$holiday,
+			$overtimeSettings,
+			null,
+			null,
+			$this->assignmentResolver,
+		);
+		$this->userWorkingTimeModelMapper->method('findByUser')->willReturn([]);
+
+		$entry = new TimeEntry();
+		$entry->setUserId($userId);
+		$entry->setStatus(TimeEntry::STATUS_COMPLETED);
+		$entry->setStartTime(new \DateTime('2026-10-01 08:00:00'));
+		$entry->setEndTime(new \DateTime('2026-10-01 17:00:00'));
+		$entry->setBreaks(json_encode([]));
+		$this->timeEntryMapper->method('findByUserAndDateRange')->willReturnCallback(
+			static function (string $_uid, \DateTime $from, \DateTime $to) use ($entry): array {
+				$start = $entry->getStartTime();
+				return $start !== null && $start >= $from && $start <= $to ? [$entry] : [];
+			}
+		);
+
+		// Anchor-including report: opening once before the visible period.
+		$anchorReport = $service->calculateOvertime($userId, new \DateTime('2026-10-01'), new \DateTime('2026-10-31'));
+		$this->assertSame(-3.0, $anchorReport['cumulative_balance_before']);
+		$this->assertSame(-2.0, $anchorReport['cumulative_balance_after']);
+
+		// Later report: opening once plus the +1 h end-exclusive carry-in from
+		// the anchor day. Double-including opening would produce -5.0 here.
+		$laterReport = $service->calculateOvertime($userId, new \DateTime('2026-11-01'), new \DateTime('2026-11-30'));
+		$this->assertSame(-2.0, $laterReport['cumulative_balance_before']);
+	}
+
+	/**
 	 * Anchor day under rotation uses the roster target source exactly like
 	 * any other day — no anchor-specific substitute target exists.
 	 */

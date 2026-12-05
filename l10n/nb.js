@@ -2995,7 +2995,7 @@
 	"Leave employee empty to see everyone in your scope, or search and select one person." : "La medarbeider stå tom for å se alle i ditt omfang, eller søk og velg én person.",
 	"Leave empty for \"until further notice\". You can always supersede a row by adding a newer one." : "La stå tomt for \"til videre\". Du kan alltid erstatte en rad ved at legge til en nyere.",
 	"Leave empty for an open-ended policy." : "La feltet stå tomt for en policy uten sluttdato.",
-	"Leave empty for legacy calculation from 1 January. When set, year-to-date overtime counts only from this date." : "La stå tomt for å arve beregning fra 1. januar. Når det er satt, teller år-til-dato-overtid kun fra denne datoen.",
+	"The opening balance applies at the start of the overtime tracking date (00:00). That day itself then counts in full: worked and credited hours minus required hours." : "Åpningsbalansen gjelder fra starten av overtidens spore-dato (00:00). Selve datoen teller deretter fullt: arbeidede og godskrevne timer minus nødvendige timer.",
 	"Leave empty if the assignment has no end date" : "La stå tomt hvis tildelingen ikke har noen sluttdato",
 	"Leave empty to allow all users (default behavior). If one or more groups are selected, only members of these groups can use this app. Administrators are always allowed." : "La stå tom for å tillate alle brukere (standardatferd). Hvis en eller flere grupper er valgt, kan bare medlemmer av disse gruppene bruke appen. Administratorer har alltid tilgang.",
 	"Leave empty to create a matching custom absence type automatically. Only existing active custom types can be linked." : "La feltet stå tomt for å automatisk opprette en tilpasset egendefinert fraværstype. Bare eksisterende aktive egendefinerte typer kan kobles.",

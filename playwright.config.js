@@ -194,6 +194,9 @@ const STATEFUL_SPECS = [
   // Residual exact-oracle probes flip org feature flags and write direct
   // fixture rows/shared absences — same serialized shared-state class.
   /write-oracle-residual\.spec\.js/,
+  // FM runtime verification exercises the shared admin notification test-mail
+  // surface and drives the shared employee clock session through manual clock-out.
+  /fm-runtime-verification\.spec\.js/,
 ]
 
 export default defineConfig({

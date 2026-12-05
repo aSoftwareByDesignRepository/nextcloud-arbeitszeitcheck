@@ -225,6 +225,29 @@ $useAppTeams = $config->getAppValue('arbeitszeitcheck', 'use_app_teams', '0') ==
                         class="report-type-card btn-select-report"
                         role="radio"
                         aria-checked="false"
+                        data-report="overtime"
+                        data-report-type="overtime"
+                        data-label-select="<?php p($l->t('Select')); ?>"
+                        data-label-selected="<?php p($l->t('Selected')); ?>"
+                    >
+                        <span class="report-type-card__icon" aria-hidden="true">
+                            <?php print_unescaped(IconCatalog::render('activity', 'report-type-card__icon-svg', 2.5)); ?>
+                        </span>
+                        <span class="report-type-card__body">
+                            <span class="report-type-card__title"><?php p($l->t('Overtime Report')); ?></span>
+                            <span class="report-type-card__desc"><?php p($l->t('Overtime is calculated as counted hours minus reduced target. Counted hours are worked hours plus paid absence credit.')); ?></span>
+                        </span>
+                        <span class="report-type-card__action" aria-hidden="true">
+                            <span class="report-type-card__action-mark"></span>
+                            <span class="report-type-card__action-label"><?php p($l->t('Select')); ?></span>
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="report-type-card btn-select-report"
+                        role="radio"
+                        aria-checked="false"
                         data-report="absence"
                         data-report-type="absence"
                         data-label-select="<?php p($l->t('Select')); ?>"

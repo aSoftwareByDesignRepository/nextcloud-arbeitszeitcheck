@@ -20,6 +20,14 @@ const EMP = process.env.NC_EMPLOYEE_USER || 'e2e_employee'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // tests/e2e → apps dir; docker compose resolves the project from parents.
 const COMPOSE_CWD = path.resolve(__dirname, '../../..')
+const OCC_CWD = COMPOSE_CWD
+
+function occUserSetting(user, key, value) {
+	execFileSync('docker', [
+		'compose', 'exec', '-T', '-u', 'www-data', 'nextcloud',
+		'php', 'occ', 'user:setting', user, key, value,
+	], { cwd: OCC_CWD, encoding: 'utf8', timeout: 60_000 })
+}
 
 /**
  * Backdate the freshly clocked-in fixture row a few minutes. Test setup only:
@@ -248,22 +256,30 @@ test.describe('FM runtime UI verification', () => {
 	})
 
 	test('FM-02 employee overtime report renders reconciliation formula', async ({ page }) => {
-		await login(page, credsFromEnv('EMPLOYEE'))
-		await page.goto(`${APP}/reports`)
-		await page.waitForSelector('#azc-main-content', { timeout: 30000 })
-		// Select overtime report if a type picker exists.
-		const overtimeTab = page.getByText(/overtime|überstunden/i).first()
-		if (await overtimeTab.isVisible({ timeout: 3000 }).catch(() => false)) {
-			await overtimeTab.click().catch(() => {})
+		// The customer proof is explicitly German rendered copy. Keep the shared
+		// fixture deterministic even after another locale spec has exercised it.
+		occUserSetting(EMP, 'core', 'lang', 'de')
+		try {
+			await login(page, credsFromEnv('EMPLOYEE'))
+			await page.goto(`${APP}/reports`)
+			await page.waitForSelector('#azc-main-content', { timeout: 30000 })
+			// Select overtime report if a type picker exists.
+			const overtimeTab = page.locator('.report-type-card[data-report="overtime"]').first()
+			if (await overtimeTab.isVisible({ timeout: 3000 }).catch(() => false)) {
+				await overtimeTab.click().catch(() => {})
+			}
+			// Wait for the reconciliation content itself, never a fixed sleep.
+			await page.waitForFunction(
+				() => /[+\u2212-].*=/.test(document.querySelector('#azc-main-content')?.textContent || ''),
+				{ timeout: 15000 },
+			)
+			const bodyText = (await page.textContent('#azc-main-content')) || ''
+			// Spec-exact reconciliation fragments (German fixture locale; structural
+			// characters stay locale-independent).
+			expect(bodyText).toMatch(/[+−-].*=/)
+		} finally {
+			occUserSetting(EMP, 'core', 'lang', 'en')
 		}
-		// Wait for the reconciliation content itself, never a fixed sleep.
-		await page.waitForFunction(
-			() => /[+\u2212-].*=/.test(document.querySelector('#azc-main-content')?.textContent || ''),
-			{ timeout: 15000 },
-		)
-		const bodyText = (await page.textContent('#azc-main-content')) || ''
-		// Spec-exact reconciliation fragments (any locale: structural characters survive).
-		expect(bodyText).toMatch(/[+−-].*=/)
 	})
 
 	test('FM-06 absence form exposes half-day hint element', async ({ page }) => {
@@ -271,7 +287,7 @@ test.describe('FM runtime UI verification', () => {
 		await page.goto(`${APP}/absences`)
 		await page.waitForSelector('#azc-main-content', { timeout: 30000 })
 		// Open the create form if needed.
-		const createBtn = page.getByRole('button', { name: /new|request|neu|beantragen/i }).first()
+		const createBtn = page.locator('#btn-request-absence, #btn-request-first-absence').first()
 		if (await createBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
 			await createBtn.click().catch(() => {})
 		}

@@ -14,6 +14,7 @@ const dir = dirname(fileURLToPath(import.meta.url))
 const read = (rel) => readFileSync(join(dir, rel), 'utf8')
 
 const reportsJs = read('reports.js')
+const reportsTpl = read('../templates/reports.php')
 const adminNotificationsJs = read('admin-notifications.js')
 const adminSettingsJs = read('admin-settings.js')
 const absencesTpl = read('../templates/absences.php')
@@ -38,6 +39,10 @@ describe('FM-02-CSV — exact spec column names in overtime CSV export', () => {
 })
 
 describe('FM-02-UI — reconciliation formula and help line', () => {
+	it('exposes the overtime report as a selectable structural report type', () => {
+		expect(reportsTpl).toContain('data-report="overtime"')
+		expect(reportsTpl).toContain('data-report-type="overtime"')
+	})
 	it('renders worked + absence credit − (required before reduction − soll reduction) = delta', () => {
 		// The formula must use worked + credit on the left side, spec AC wording.
 		expect(reportsJs).toContain('${esc(worked)} + ${esc(credit)} − (${esc(beforeReduction)} − ${esc(reduction)}) = ${esc(delta)}')

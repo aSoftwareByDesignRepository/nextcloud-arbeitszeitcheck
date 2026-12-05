@@ -312,7 +312,7 @@ window.ArbeitszeitCheck = window.ArbeitszeitCheck || {};
 
     window.ArbeitszeitCheck.l10n.overtimeSettings = <?php echo json_encode($l->t('Overtime balance'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     window.ArbeitszeitCheck.l10n.overtimeTrackingFrom = <?php echo json_encode($l->t('Overtime tracking from (Stichtag)'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
-    window.ArbeitszeitCheck.l10n.overtimeTrackingFromHelp = <?php echo json_encode($l->t('The opening balance applies at the start of the overtime tracking date (00:00). That day itself then counts in full: worked and credited hours minus required hours.'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.ArbeitszeitCheck.l10n.overtimeTrackingFromHelp = <?php echo json_encode($l->t('Leave empty for legacy calculation from 1 January. When set, year-to-date overtime counts only from this date.'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     window.ArbeitszeitCheck.l10n.overtimeOpeningBalance = <?php echo json_encode($l->t('Opening overtime balance (hours)'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     window.ArbeitszeitCheck.l10n.overtimeOpeningBalanceHelp = <?php echo json_encode($l->t('Eröffnungssaldo in hours for the selected year (can be negative).'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     window.ArbeitszeitCheck.l10n.overtimeOpeningBalanceYear = <?php echo json_encode($l->t('Year for opening balance'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;

@@ -131,6 +131,8 @@ class MultiProjectClockAndOpaque400MutationTest extends TestCase
 		$apiJs = file_get_contents(__DIR__ . '/../../js/common/api.js');
 		$this->assertNotFalse($apiJs);
 		$this->assertStringContainsString('isUnsafeApiErrorText', $apiJs);
+		$this->assertStringContainsString('isUnsafeUserFacingErrorText', $apiJs);
+		$this->assertStringContainsString('isUnsafeTransportErrorText', $apiJs);
 		$this->assertStringContainsString('httpTransportFallbackMessage', $apiJs);
 		$this->assertStringContainsString('empty-content|guest-box|body-login', $apiJs);
 
@@ -144,6 +146,7 @@ class MultiProjectClockAndOpaque400MutationTest extends TestCase
 		$this->assertStringContainsString("'Accept': 'application/json'", $mainJs);
 		$this->assertStringContainsString('resolveTransportError', $mainJs);
 		$this->assertStringContainsString('isUnsafeApiErrorText', $mainJs);
+		$this->assertStringContainsString('mapApiError(result, response.status)', $mainJs);
 	}
 
 	public function testDashboardHelpDocumentsAttendanceVsProjectCheck(): void

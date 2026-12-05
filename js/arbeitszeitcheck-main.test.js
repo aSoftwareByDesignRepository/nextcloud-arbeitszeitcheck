@@ -463,3 +463,138 @@ describe('dashboard punch button labels', () => {
     expect(startBreak.hasAttribute('aria-busy')).toBe(false)
   })
 })
+
+describe('callApi structured error envelopes', () => {
+  const longRestMessage = 'Mindestens 11 Stunden Ruhezeit zwischen Schichten erforderlich (ArbZG §5). Ihre letzte Schicht endete am 04.12.2026 um 23:30. Sie können nach 05.12.2026 10:30 wieder einstempeln (in 0.5 Stunden). Für eine kurze Unterbrechung in derselben Sitzung nutzen Sie Pause statt Ausstempeln. Vormittags- und Nachmittagsblöcke am selben Kalendertag (geteilte Arbeitszeit) sind erlaubt, wenn der vorherige Block nicht über Mitternacht lief. Dieses gesetzliche Minimum gilt immer — es lässt sich in den Einstellungen nicht ausschalten.'
+  let originalWindowOC
+  let originalWindowT
+
+  beforeEach(async () => {
+    originalWindowOC = globalThis.window.OC
+    originalWindowT = globalThis.window.t
+    globalThis.window.OC = { requestToken: 'tok', L10N: {} }
+    globalThis.window.t = (_app, msgid) => msgid
+    delete globalThis.window.AzcApi
+    await import('./common/api.js')
+  })
+
+  afterEach(() => {
+    delete globalThis.window.AzcApi
+    if (originalWindowOC === undefined) {
+      delete globalThis.window.OC
+    } else {
+      globalThis.window.OC = originalWindowOC
+    }
+    if (originalWindowT === undefined) {
+      delete globalThis.window.t
+    } else {
+      globalThis.window.t = originalWindowT
+    }
+    vi.unstubAllGlobals()
+  })
+
+  it('surfaces a long localized business-rule message instead of the HTTP fallback', async () => {
+    expect(longRestMessage.length).toBeGreaterThan(500)
+    const payload = {
+      success: false,
+      error: longRestMessage,
+      message: longRestMessage,
+      error_code: 'rest_period_required',
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      headers: {
+        get: (name) => String(name).toLowerCase() === 'content-type' ? 'application/json' : null,
+      },
+      json: async () => payload,
+    }))
+
+    const app = globalThis.window.ArbeitszeitCheckApp
+    const error = await app.callApi('/apps/arbeitszeitcheck/api/clock/in', 'POST', {}, false)
+      .catch((e) => e)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toBe(longRestMessage)
+    expect(error.response.error).toBe(longRestMessage)
+  })
+
+  it('keeps opaque HTML proxy bodies behind the localized HTTP fallback', async () => {
+    const html = '<html><body class="guest-box"><div class="empty-content">400</div></body></html>'
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      headers: {
+        get: (name) => String(name).toLowerCase() === 'content-type' ? 'text/html' : null,
+      },
+      text: async () => html,
+    }))
+
+    const app = globalThis.window.ArbeitszeitCheckApp
+    const error = await app.callApi('/apps/arbeitszeitcheck/api/clock/in', 'POST', {}, false)
+      .catch((e) => e)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toContain('HTTP 400')
+    expect(error.message).not.toContain('<html')
+    expect(error.message).not.toContain('guest-box')
+  })
+
+  it('maps malformed JSON error bodies to the transport fallback', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      headers: {
+        get: (name) => String(name).toLowerCase() === 'content-type' ? 'application/json' : null,
+      },
+      json: async () => {
+        throw new SyntaxError('Unexpected token in JSON')
+      },
+    }))
+
+    const app = globalThis.window.ArbeitszeitCheckApp
+    const error = await app.callApi('/apps/arbeitszeitcheck/api/clock/in', 'POST', {}, false)
+      .catch((e) => e)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toContain('HTTP 400')
+    expect(error.message).not.toContain('Unexpected token')
+  })
+
+  it('maps scalar JSON success bodies to a controlled failure instead of a TypeError', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: {
+        get: (name) => String(name).toLowerCase() === 'content-type' ? 'application/json' : null,
+      },
+      json: async () => null,
+    }))
+
+    const app = globalThis.window.ArbeitszeitCheckApp
+    const error = await app.callApi('/apps/arbeitszeitcheck/api/time/entries', 'GET', null, false)
+      .catch((e) => e)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toContain('unexpected error')
+    expect(error.message).not.toContain('Cannot create property')
+  })
+
+  it('maps scalar JSON error bodies to the transport fallback', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      headers: {
+        get: (name) => String(name).toLowerCase() === 'content-type' ? 'application/json' : null,
+      },
+      json: async () => null,
+    }))
+
+    const app = globalThis.window.ArbeitszeitCheckApp
+    const error = await app.callApi('/apps/arbeitszeitcheck/api/clock/in', 'POST', {}, false)
+      .catch((e) => e)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toContain('HTTP 400')
+  })
+})

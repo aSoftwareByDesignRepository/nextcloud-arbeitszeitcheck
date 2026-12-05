@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
  */
 
 describe('AzcApi mapApiError transport hygiene', () => {
+	const longRestMessage = 'Mindestens 11 Stunden Ruhezeit zwischen Schichten erforderlich (ArbZG §5). Ihre letzte Schicht endete am 04.12.2026 um 23:30. Sie können nach 05.12.2026 10:30 wieder einstempeln (in 0.5 Stunden). Für eine kurze Unterbrechung in derselben Sitzung nutzen Sie Pause statt Ausstempeln. Vormittags- und Nachmittagsblöcke am selben Kalendertag (geteilte Arbeitszeit) sind erlaubt, wenn der vorherige Block nicht über Mitternacht lief. Dieses gesetzliche Minimum gilt immer — es lässt sich in den Einstellungen nicht ausschalten.'
+
 	beforeEach(async () => {
 		vi.resetModules()
 		delete globalThis.window.AzcApi
@@ -16,6 +18,7 @@ describe('AzcApi mapApiError transport hygiene', () => {
 
 	afterEach(() => {
 		vi.restoreAllMocks()
+		vi.unstubAllGlobals()
 		delete globalThis.window.AzcApi
 		delete globalThis.window.t
 	})
@@ -46,5 +49,62 @@ describe('AzcApi mapApiError transport hygiene', () => {
 			error_code: 'already_clocked_in',
 		}, 400)
 		expect(msg).toBe('User is already clocked in')
+	})
+
+	it('returns long structured business-rule JSON messages verbatim', () => {
+		const api = window.AzcApi
+		expect(longRestMessage.length).toBeGreaterThan(500)
+		const msg = api.mapApiError({
+			success: false,
+			error: longRestMessage,
+			message: longRestMessage,
+			error_code: 'rest_period_required',
+		}, 400)
+		expect(msg).toBe(longRestMessage)
+	})
+
+	it('fetch surfaces the same long business-rule message to desklet clients', async () => {
+		const api = window.AzcApi
+		const payload = {
+			success: false,
+			error: longRestMessage,
+			message: longRestMessage,
+			error_code: 'rest_period_required',
+		}
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+			ok: false,
+			status: 400,
+			headers: {
+				get: (name) => String(name).toLowerCase() === 'content-type' ? 'application/json' : null,
+			},
+			json: async () => payload,
+		}))
+
+		const result = await api.fetch('/apps/arbeitszeitcheck/api/dashboard-widget/clock/in', {
+			method: 'POST',
+			json: {},
+			silent: true,
+		})
+
+		expect(result.ok).toBe(false)
+		expect(result.status).toBe(400)
+		expect(result.error).toBe(longRestMessage)
+	})
+
+	it('does not surface overlong raw transport text as a user message', () => {
+		const api = window.AzcApi
+		const msg = api.mapApiError(`proxy noise ${'x'.repeat(600)}`, 400)
+		expect(msg).toContain('HTTP 400')
+		expect(msg).not.toContain('proxy noise')
+	})
+
+	it('still rejects HTML-looking structured error payloads', () => {
+		const api = window.AzcApi
+		const msg = api.mapApiError({
+			success: false,
+			error: '<html><body class="guest-box">400</body></html>',
+		}, 400)
+		expect(msg).toContain('HTTP 400')
+		expect(msg).not.toContain('<html')
 	})
 })

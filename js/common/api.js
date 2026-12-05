@@ -26,6 +26,14 @@
 		return canUseAppTranslations() ? window.t('arbeitszeitcheck', msgid) : msgid;
 	}
 
+	function hasApiErrorNoiseMarkers(t) {
+		return t.charAt(0) === '<'
+			|| /^<!DOCTYPE/i.test(t)
+			|| /^\d{3}$/.test(t)
+			|| /^HTTP\s*\d{3}\b/i.test(t)
+			|| /empty-content|guest-box|body-login|<\/?(html|body|head|script|style)\b/i.test(t);
+	}
+
 	const AzcApi = {
 		getRequestToken() {
 			if (window.OC?.requestToken) {
@@ -163,6 +171,23 @@
 			return translate(msgid);
 		},
 
+		isUnsafeUserFacingErrorText(value) {
+			if (typeof value !== 'string') {
+				return true;
+			}
+			const t = value.trim();
+			return t === '' || hasApiErrorNoiseMarkers(t);
+		},
+
+		isUnsafeTransportErrorText(value) {
+			if (typeof value !== 'string') {
+				return true;
+			}
+			const t = value.trim();
+			// Cap absurd payloads (full HTML error documents).
+			return t === '' || hasApiErrorNoiseMarkers(t) || t.length > 500;
+		},
+
 		/**
 		 * True when a string looks like HTML, a bare HTTP status, or other
 		 * non-user-facing proxy/gateway noise that must never be shown as-is.
@@ -171,27 +196,7 @@
 		 * @returns {boolean}
 		 */
 		isUnsafeApiErrorText(value) {
-			if (typeof value !== 'string') {
-				return true;
-			}
-			const t = value.trim();
-			if (t === '') {
-				return true;
-			}
-			if (t.charAt(0) === '<' || /^<!DOCTYPE/i.test(t)) {
-				return true;
-			}
-			if (/^\d{3}$/.test(t) || /^HTTP\s*\d{3}\b/i.test(t)) {
-				return true;
-			}
-			if (/empty-content|guest-box|body-login|<\/?(html|body|head|script|style)\b/i.test(t)) {
-				return true;
-			}
-			// Cap absurd payloads (full HTML error documents).
-			if (t.length > 500) {
-				return true;
-			}
-			return false;
+			return this.isUnsafeTransportErrorText(value);
 		},
 
 		/**
@@ -215,15 +220,15 @@
 		mapApiError(data, status) {
 			if (data && typeof data === 'object') {
 				if (typeof data.error === 'string' && data.error !== '' && !this.isMachineErrorCode(data.error)
-					&& !this.isUnsafeApiErrorText(data.error)) {
+					&& !this.isUnsafeUserFacingErrorText(data.error)) {
 					return data.error;
 				}
 				if (data.error && typeof data.error.message === 'string'
-					&& !this.isUnsafeApiErrorText(data.error.message)) {
+					&& !this.isUnsafeUserFacingErrorText(data.error.message)) {
 					return data.error.message;
 				}
 				if (typeof data.message === 'string' && data.message !== '' && !this.isMachineErrorCode(data.message)
-					&& !this.isUnsafeApiErrorText(data.message)) {
+					&& !this.isUnsafeUserFacingErrorText(data.message)) {
 					return data.message;
 				}
 				const code = (typeof data.code === 'string' && data.code)

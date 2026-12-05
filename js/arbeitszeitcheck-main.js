@@ -2005,7 +2005,14 @@
                     let result;
 
                     if (contentType.includes('application/json')) {
-                        result = await response.json();
+                        try {
+                            result = await response.json();
+                        } catch (e) {
+                            result = {
+                                success: false,
+                                error: resolveTransportError(response.status, ''),
+                            };
+                        }
                     } else {
                         const text = await response.text();
                         try {
@@ -2027,24 +2034,27 @@
                         }
                     }
 
+                    if (!result || typeof result !== 'object') {
+                        result = {
+                            success: false,
+                            error: resolveTransportError(response.status, ''),
+                        };
+                    }
+
                     // Check if HTTP response indicates error
                     if (!response.ok) {
                         if (result && typeof result === 'object') {
-                            const rawErr = typeof result.error === 'string' ? result.error
-                                : (typeof result.message === 'string' ? result.message : '');
-                            const unsafe = window.AzcApi
-                                && typeof window.AzcApi.isUnsafeApiErrorText === 'function'
-                                && window.AzcApi.isUnsafeApiErrorText(rawErr);
-                            if (!rawErr || unsafe) {
-                                result.error = resolveTransportError(response.status, rawErr);
-                                if (typeof result.message === 'string'
-                                    && window.AzcApi
-                                    && typeof window.AzcApi.isUnsafeApiErrorText === 'function'
-                                    && window.AzcApi.isUnsafeApiErrorText(result.message)) {
-                                    result.message = result.error;
+                            if (window.AzcApi && typeof window.AzcApi.mapApiError === 'function') {
+                                result.error = window.AzcApi.mapApiError(result, response.status);
+                            } else {
+                                const rawErr = typeof result.error === 'string' ? result.error
+                                    : (typeof result.message === 'string' ? result.message : '');
+                                const unsafe = rawErr === '' || rawErr.charAt(0) === '<' || /^\d{3}$/.test(rawErr);
+                                if (!rawErr || unsafe) {
+                                    result.error = resolveTransportError(response.status, rawErr);
+                                } else if (!result.error) {
+                                    result.error = result.message || resolveTransportError(response.status, '');
                                 }
-                            } else if (!result.error) {
-                                result.error = result.message || resolveTransportError(response.status, '');
                             }
                             result.success = false;
                         } else {

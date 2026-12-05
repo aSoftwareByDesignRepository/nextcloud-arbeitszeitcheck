@@ -3,7 +3,6 @@
 
 	const Utils = window.ArbeitszeitCheckUtils || {};
 	const Messaging = window.ArbeitszeitCheckMessaging || {};
-	const Components = window.ArbeitszeitCheckComponents || {};
 	const state = {
 		limit: 25,
 		offset: 0,
@@ -792,7 +791,7 @@
 	}
 
 	function openClockOutDialog(button) {
-		if (!Components.createModal || !Utils.ajax) {
+		if (!Utils.ajax) {
 			Messaging?.showError?.(t('clockOutFailed', 'The session could not be closed.'));
 			return;
 		}
@@ -802,6 +801,10 @@
 		const summary = MgrCorrection ? MgrCorrection.parseEntrySummary(button.getAttribute('data-entry-summary')) : null;
 		if (!entryId || !summary) {
 			Messaging?.showError?.(t('correctionErrorLoadEntry', 'Could not load the stored times for this entry. Please reload the page and try again.'));
+			return;
+		}
+		if (!updatedAt) {
+			Messaging?.showError?.(t('clockOutMissingVersion', 'The current entry version is missing. Reload the list and try again.'));
 			return;
 		}
 		const suggested = button.getAttribute('data-suggested-clockout') || '';
@@ -815,8 +818,19 @@
 		const employee = button.closest('tr')?.querySelector('td')?.textContent || summary.userId || '';
 		const dateLabel = formatDateTime(summary.startTime, 'date');
 		const statusLabel = summary.status || '';
-		const content = [
+		const suggestionNote = suggestedPast
+			? t('clockOutSuggestedEnd', 'The end time is a suggestion. Correct it if it does not match the real end of work.')
+			: t('clockOutNoSuggestedEnd', 'No reliable end-time suggestion is available. Enter the real end of work.');
+		const titleId = modalId + '-title';
+		const dialog = document.createElement('dialog');
+		dialog.id = modalId;
+		dialog.className = 'azc-dialog modal--md manager-clockout-dialog';
+		dialog.setAttribute('aria-labelledby', titleId);
+		dialog.innerHTML = [
+			`<h2 id="${esc(titleId)}" class="azc-dialog__title">${esc(t('clockOutSessionTitle', 'Clock out open session'))}</h2>`,
+			'<div class="azc-dialog__body">',
 			`<p class="form-help">${esc(t('clockOutSessionIntro', 'Close the forgotten session at the truthful end time. The employee is notified and the reason is written to the audit log.'))}</p>`,
+			`<p class="form-help">${esc(suggestionNote)}</p>`,
 			'<dl class="manager-clockout-dialog__meta">',
 			`<dt>${esc(t('clockOutEmployee', 'Employee'))}</dt><dd>${esc(employee)}</dd>`,
 			`<dt>${esc(t('Date', 'Date'))}</dt><dd>${esc(dateLabel)}</dd>`,
@@ -824,31 +838,174 @@
 			'</dl>',
 			`<div class="azc-filter-field"><label class="azc-filter-field__label" for="mgr-clockout-date-${esc(entryId)}">${esc(t('clockOutDate', 'End date'))}</label><div class="azc-filter-field__control"><input id="mgr-clockout-date-${esc(entryId)}" class="form-input" type="date" value="${esc(initialDate)}" required></div></div>`,
 			`<div class="azc-filter-field"><label class="azc-filter-field__label" for="mgr-clockout-time-${esc(entryId)}">${esc(t('clockOutTime', 'End time'))}</label><div class="azc-filter-field__control"><input id="mgr-clockout-time-${esc(entryId)}" class="form-input" type="time" value="${esc(initialTime)}" required></div></div>`,
+			`<div class="manager-clockout-preview" id="mgr-clockout-preview-${esc(entryId)}" aria-live="polite"></div>`,
 			`<div class="azc-filter-field"><label class="azc-filter-field__label" for="mgr-clockout-reason-${esc(entryId)}">${esc(t('clockOutReason', 'Reason (min. 10 characters)'))}</label><div class="azc-filter-field__control"><textarea id="mgr-clockout-reason-${esc(entryId)}" class="form-input" rows="4" minlength="10" maxlength="2000" required></textarea><p class="azc-field-error" id="mgr-clockout-error-${esc(entryId)}" role="alert" hidden></p></div></div>`,
-			'<div class="reject-modal-actions modal-footer">',
-			`<button type="button" class="btn btn--secondary btn-mgr-clockout-cancel">${esc(t('Cancel', 'Cancel'))}</button>`,
-			`<button type="button" class="btn btn--primary btn-mgr-clockout-submit">${esc(t('clockOutSubmit', 'Clock out session'))}</button>`,
 			'</div>',
+			'<footer class="azc-dialog__actions">',
+			`<button type="button" class="azc-btn azc-btn--secondary btn-mgr-clockout-cancel">${esc(t('Cancel', 'Cancel'))}</button>`,
+			`<button type="button" class="azc-btn azc-btn--primary btn-mgr-clockout-submit">${esc(t('clockOutSubmit', 'Clock out session'))}</button>`,
+			'</footer>',
 		].join('');
-		const modal = Components.createModal({
-			id: modalId,
-			title: t('clockOutSessionTitle', 'Clock out open session'),
-			content,
-			size: 'md',
+		document.body.appendChild(dialog);
+
+		const cancelBtn = dialog.querySelector('.btn-mgr-clockout-cancel');
+		const submitBtn = dialog.querySelector('.btn-mgr-clockout-submit');
+		const errorEl = dialog.querySelector('#mgr-clockout-error-' + entryId);
+		const previewEl = dialog.querySelector('#mgr-clockout-preview-' + entryId);
+		const dateEl = dialog.querySelector('#mgr-clockout-date-' + entryId);
+		const timeEl = dialog.querySelector('#mgr-clockout-time-' + entryId);
+		const reasonEl = dialog.querySelector('#mgr-clockout-reason-' + entryId);
+		let previewSequence = 0;
+		let previewTimer = null;
+		let previewValid = false;
+
+		const formatHours = (hours) => {
+			if (!Number.isFinite(hours)) {
+				return '—';
+			}
+			return hours.toFixed(2) + ' h';
+		};
+		const closeDialog = () => {
+			if (previewTimer) {
+				clearTimeout(previewTimer);
+			}
+			previewSequence += 1;
+			if (dialog.open) {
+				dialog.close();
+			}
+			dialog.remove();
+		};
+		const localEndIso = () => `${dateEl.value}T${timeEl.value}:00`;
+		const renderClientPreview = () => {
+			previewValid = false;
+			if (!previewEl || !dateEl.value || !timeEl.value) {
+				if (previewEl) {
+					previewEl.textContent = t('clockOutPreviewWaiting', 'Enter an end date and time to check the consequences.');
+				}
+				return false;
+			}
+			const start = new Date(summary.startTime);
+			const end = new Date(localEndIso());
+			if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end.getTime() <= start.getTime()) {
+				previewEl.innerHTML = `<div class="azc-callout azc-callout--warning">${esc(t('clockOutPreviewInvalid', 'The end must be after the start of the session.'))}</div>`;
+				return false;
+			}
+			const grossHours = (end.getTime() - start.getTime()) / 3600000;
+			let breakHours = 0;
+			if (Array.isArray(summary.breaks)) {
+				summary.breaks.forEach((breakPart) => {
+					const bs = new Date(breakPart.start || '');
+					const be = new Date(breakPart.end || '');
+					if (Number.isFinite(bs.getTime()) && Number.isFinite(be.getTime()) && be > bs) {
+						breakHours += (be.getTime() - bs.getTime()) / 3600000;
+					}
+				});
+			}
+			const netHours = Math.max(0, grossHours - breakHours);
+			const padDate = (n) => String(n).padStart(2, '0');
+			const startLocalDate = `${start.getFullYear()}-${padDate(start.getMonth() + 1)}-${padDate(start.getDate())}`;
+			const crossesMidnight = startLocalDate !== dateEl.value;
+			const midnightWarning = crossesMidnight
+				? `<p class="form-help"><strong>${esc(t('clockOutCrossesMidnight', 'This close crosses midnight. Check the date carefully.'))}</strong></p>`
+				: '';
+			previewEl.innerHTML = [
+				'<div class="azc-callout azc-callout--info">',
+				`<p><strong>${esc(t('clockOutPreviewTitle', 'Consequence preview'))}</strong></p>`,
+				`<p data-clockout-duration>${esc(t('clockOutPreviewDuration', 'Duration before automatic break adjustments: {gross} gross, {net} counted after recorded breaks.').replace('{gross}', formatHours(grossHours)).replace('{net}', formatHours(netHours)))}</p>`,
+				midnightWarning,
+				`<p class="form-help" data-clockout-server-state>${esc(t('clockOutPreviewChecking', 'Checking server-side constraints…'))}</p>`,
+				'</div>',
+			].join('');
+			return true;
+		};
+		const refreshServerPreview = () => {
+			const sequence = ++previewSequence;
+			if (!renderClientPreview()) {
+				return;
+			}
+			Utils.ajax('/apps/arbeitszeitcheck/api/manager/time-entries/' + entryId + '/clock-out', {
+				method: 'POST',
+				data: {
+					endTime: localEndIso(),
+					dryRun: '1',
+					expectedUpdatedAt: updatedAt,
+				},
+				onSuccess: (data) => {
+					if (sequence !== previewSequence || !document.body.contains(dialog)) {
+						return;
+					}
+					if (data && data.success && data.preview) {
+						previewValid = true;
+						const durationEl = previewEl.querySelector('[data-clockout-duration]');
+						if (durationEl) {
+							durationEl.textContent = t('clockOutPreviewDuration', 'Duration before automatic break adjustments: {gross} gross, {net} counted after recorded breaks.')
+								.replace('{gross}', formatHours(Number(data.preview.gross_hours)))
+								.replace('{net}', formatHours(Number(data.preview.net_before_automatic_break_hours)));
+						}
+						const stateEl = previewEl.querySelector('[data-clockout-server-state]');
+						if (stateEl) {
+							stateEl.textContent = t('clockOutPreviewServerOk', 'Server check passed. Automatic break rules may still adjust the final counted duration.');
+						}
+						if (data.preview.crosses_midnight && !previewEl.textContent.includes(t('clockOutCrossesMidnight', 'This close crosses midnight. Check the date carefully.'))) {
+							const warning = document.createElement('p');
+							warning.className = 'form-help';
+							const strong = document.createElement('strong');
+							strong.textContent = t('clockOutCrossesMidnight', 'This close crosses midnight. Check the date carefully.');
+							warning.appendChild(strong);
+							previewEl.querySelector('.azc-callout')?.appendChild(warning);
+						}
+					} else {
+						const stateEl = previewEl.querySelector('[data-clockout-server-state]');
+						if (stateEl) {
+							stateEl.textContent = (data && data.error) || t('clockOutFailed', 'The session could not be closed.');
+						}
+					}
+				},
+				onError: (err) => {
+					if (sequence !== previewSequence || !document.body.contains(dialog)) {
+						return;
+					}
+					const stateEl = previewEl.querySelector('[data-clockout-server-state]');
+					if (stateEl) {
+						stateEl.textContent = err?.error || err?.data?.error || t('clockOutFailed', 'The session could not be closed.');
+					}
+				},
+			});
+		};
+		const schedulePreview = () => {
+			previewValid = false;
+			if (previewTimer) {
+				clearTimeout(previewTimer);
+			}
+			previewTimer = setTimeout(refreshServerPreview, 350);
+		};
+
+		cancelBtn?.addEventListener('click', closeDialog);
+		dialog.addEventListener('cancel', () => {
+			previewSequence += 1;
 		});
-		const cancelBtn = modal.querySelector('.btn-mgr-clockout-cancel');
-		const submitBtn = modal.querySelector('.btn-mgr-clockout-submit');
-		const errorEl = modal.querySelector('#mgr-clockout-error-' + entryId);
-		cancelBtn?.addEventListener('click', () => Components.closeModal(modal));
+		dateEl?.addEventListener('input', schedulePreview);
+		timeEl?.addEventListener('input', schedulePreview);
+		dateEl?.addEventListener('change', schedulePreview);
+		timeEl?.addEventListener('change', schedulePreview);
+
 		submitBtn?.addEventListener('click', () => {
-			const date = modal.querySelector('#mgr-clockout-date-' + entryId)?.value || '';
-			const time = modal.querySelector('#mgr-clockout-time-' + entryId)?.value || '';
-			const reason = (modal.querySelector('#mgr-clockout-reason-' + entryId)?.value || '').trim();
+			const date = dateEl?.value || '';
+			const time = timeEl?.value || '';
+			const reason = (reasonEl?.value || '').trim();
 			if (!date || !time || reason.length < 10 || reason.length > 2000) {
 				if (errorEl) {
 					errorEl.textContent = t('clockOutInvalid', 'Please enter date, time, and a reason of at least 10 characters.');
 					errorEl.hidden = false;
 				}
+				return;
+			}
+			if (!previewValid) {
+				if (errorEl) {
+					errorEl.textContent = t('clockOutPreviewRequired', 'Wait until the consequence preview has passed the server check.');
+					errorEl.hidden = false;
+				}
+				schedulePreview();
 				return;
 			}
 			if (errorEl) {
@@ -860,37 +1017,43 @@
 				method: 'POST',
 				data: {
 					date,
-					endTime: time,
+					endTime: localEndIso(),
 					reason,
-					expectedUpdatedAt: updatedAt || undefined,
+					expectedUpdatedAt: updatedAt,
 				},
 				onSuccess: (data) => {
 					if (data && data.success) {
-						Components.closeModal(modal);
+						closeDialog();
 						Messaging?.showSuccess?.(data.message || t('clockOutSuccess', 'Session closed. The employee was notified.'));
 						document.dispatchEvent(new CustomEvent('arbeitszeitcheck:manager-entry-corrected'));
 					} else {
+						previewValid = false;
 						Messaging?.showError?.((data && data.error) || t('clockOutFailed', 'The session could not be closed.'));
 					}
 				},
 				onError: (err) => {
 					const code = err?.data?.error_code;
-					if (code === 'entry_modified') {
-						Components.closeModal(modal);
+					if (code === 'entry_modified' || code === 'missing_expected_updated_at') {
+						closeDialog();
 						document.dispatchEvent(new CustomEvent('arbeitszeitcheck:manager-entry-corrected'));
 					}
+					previewValid = false;
 					Messaging?.showError?.(err?.error || err?.data?.error || t('clockOutFailed', 'The session could not be closed.'));
 				},
 			}).finally(() => {
-				if (document.body.contains(modal)) {
+				if (document.body.contains(dialog)) {
 					submitBtn.disabled = false;
 					submitBtn.removeAttribute('aria-busy');
 				}
 			});
 		});
-		Components.openModal(modalId);
-		const firstInput = modal.querySelector('#mgr-clockout-time-' + entryId);
-		firstInput?.focus();
+		if (typeof dialog.showModal === 'function') {
+			dialog.showModal();
+		} else {
+			dialog.setAttribute('open', 'open');
+		}
+		timeEl?.focus();
+		schedulePreview();
 	}
 
 	function initManagerCorrectDelegation() {

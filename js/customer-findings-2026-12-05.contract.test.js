@@ -21,6 +21,7 @@ const absencesTpl = read('../templates/absences.php')
 const hrOfficeTpl = read('../templates/partials/admin-policy-hr-office.php')
 const complianceTpl = read('../templates/partials/admin-settings/compliance.php')
 const managerTimeEntriesJs = read('manager-time-entries.js')
+const overtimeServicePhp = read('../lib/Service/OvertimeService.php')
 
 describe('FM-02-CSV — exact spec column names in overtime CSV export', () => {
 	it('uses the spec-exact additive headers, not the longer JSON names', () => {
@@ -57,6 +58,22 @@ describe('FM-02-UI — reconciliation formula and help line', () => {
 describe('FM-02-WARN — absence-credit failure surfaces a visible warning', () => {
 	it('overtime rendering handles report warnings instead of silent zeros', () => {
 		expect(reportsJs).toMatch(/report\.warnings|warnings\b/)
+	})
+})
+
+
+describe('FM-01-ARCH — carry-in uses the dedicated half-open range helper', () => {
+	it('does not re-enter the public inclusive-end calculateOvertime API', () => {
+		expect(overtimeServicePhp).toContain('calculateOvertimeForHalfOpenRange($userId, $fromCopy, $toCopy, false)')
+		expect(overtimeServicePhp).not.toContain('calculateOvertime($userId, $fromCopy, $inclusiveEnd, false)')
+	})
+})
+
+describe('FM-02-WARN — reduction failure surfaces and blocks overtime export', () => {
+	it('propagates the reduction warning in preview and export logic', () => {
+		expect(reportsJs).toContain('soll_reduction_unavailable')
+		expect(reportsJs).toContain('overtimeIncompleteExportError')
+		expect(reportsTpl).toContain('overtimeReductionWarning')
 	})
 })
 
@@ -135,8 +152,18 @@ describe('FM-04-UI — manager clock-out dialog contract', () => {
 		expect(managerTimeEntriesJs).toContain('maxlength="2000"')
 	})
 
-	it('posts reason/endTime/expectedUpdatedAt to the clock-out endpoint', () => {
+	it('uses a native dialog with consequence preview and server dry-run', () => {
+		expect(managerTimeEntriesJs).toContain("document.createElement('dialog')")
+		expect(managerTimeEntriesJs).toContain('mgr-clockout-preview-')
+		expect(managerTimeEntriesJs).toContain('clockOutPreviewTitle')
+		expect(managerTimeEntriesJs).toContain('clockOutCrossesMidnight')
+		expect(managerTimeEntriesJs).toContain('dryRun')
+	})
+
+	it('posts reason/endTime/mandatory expectedUpdatedAt to the clock-out endpoint', () => {
 		expect(managerTimeEntriesJs).toContain('/clock-out')
 		expect(managerTimeEntriesJs).toContain('expectedUpdatedAt')
+		expect(managerTimeEntriesJs).toContain('expectedUpdatedAt: updatedAt')
+		expect(managerTimeEntriesJs).toContain('clockOutMissingVersion')
 	})
 })

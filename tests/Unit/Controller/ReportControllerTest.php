@@ -908,6 +908,41 @@ class ReportControllerTest extends TestCase
 		$this->assertStringContainsString('userA,"User A"', $csv);
 	}
 
+
+	public function testTeamReportSummaryDownloadBlockedWhenSollReductionIncomplete(): void
+	{
+		$userId = 'manager1';
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn($userId);
+		$this->userSession->method('getUser')->willReturn($user);
+		$this->permissionService->method('canAccessManagerDashboard')->with($userId)->willReturn(true);
+		$this->teamResolver->method('getTeamMemberIds')->with($userId)->willReturn(['userA']);
+		$this->canViewUserReportHook = static fn ($cur, $uid) => $uid === 'userA' || $cur === $uid;
+		$this->paramOverrides = [
+			'download' => '1',
+			'format' => 'csv',
+			'variant' => 'summary',
+			'layout' => 'long',
+		];
+
+		$this->reportingService->expects($this->once())
+			->method('generateTeamReport')
+			->willReturn([
+				'type' => 'team',
+				'members' => [[
+					'user_id' => 'userA',
+					'display_name' => 'User A',
+					'soll_reduction_error' => true,
+				]],
+			]);
+
+		$response = $this->controller->team('2024-01-01', '2024-01-31');
+		$this->assertInstanceOf(JSONResponse::class, $response);
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertSame('overtime_incomplete', $response->getData()['error_code']);
+		$this->assertContains('soll_reduction_unavailable', $response->getData()['warnings']);
+	}
+
 	/**
 	 * Team download with variant time_entries and no rows yields empty CSV message.
 	 */

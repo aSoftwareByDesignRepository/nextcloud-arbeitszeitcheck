@@ -516,6 +516,34 @@ class ReportingServiceTest extends TestCase
 		$this->assertEquals(-10.0, $report['users'][0]['overtime_hours']);
 	}
 
+
+	public function testGenerateOvertimeReportPropagatesSollReductionWarning(): void
+	{
+		$userId = 'testuser';
+		$startDate = new \DateTime('2024-01-01');
+		$endDate = new \DateTime('2024-01-31');
+
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn($userId);
+		$user->method('getDisplayName')->willReturn('Test User');
+		$user->method('isEnabled')->willReturn(true);
+		$this->userManager->method('get')->willReturn($user);
+
+		$this->overtimeService->method('calculateOvertime')->willReturn([
+			'total_hours_worked' => 150.0,
+			'required_hours' => 160.0,
+			'overtime_hours' => -10.0,
+			'cumulative_balance_after' => -10.0,
+			'soll_reduction_hours' => 0.0,
+			'soll_reduction_error' => true,
+		]);
+
+		$report = $this->service->generateOvertimeReport($startDate, $endDate, $userId);
+
+		$this->assertTrue($report['users'][0]['soll_reduction_error']);
+		$this->assertContains('soll_reduction_unavailable', $report['warnings']);
+	}
+
 	/**
 	 * Test generating absence report
 	 */
@@ -909,7 +937,7 @@ class ReportingServiceTest extends TestCase
 			$this->assertArrayHasKey($field, $row, 'details row missing ' . $field);
 		}
 		$this->assertSame('Adams Zora Adams', $row['sort_name']);
-		$this->assertArrayHasKey('personalnummer', $row, 'scoped reports carry personalnummer key');
+		$this->assertArrayNotHasKey('personalnummer', $row, 'browser report previews must not expose the payroll personalnummer key');
 
 		// Type filter applies identically to users[] and details[].
 		$filtered = $this->service->generateAbsenceReport(

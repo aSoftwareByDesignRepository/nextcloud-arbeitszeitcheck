@@ -182,11 +182,11 @@ test.describe('FM runtime UI verification', () => {
 		// Durable negative oracles against the real API before the UI success
 		// path: invalid input and stale CAS both fail without mutating the row;
 		// nonexistent ids stay uniform-404.
-		const endNow = await page.evaluate(() => {
-			const d = new Date()
+		const endNow = await page.evaluate((startIso) => {
+			const d = new Date(new Date(startIso).getTime() + (2 * 60 * 1000))
 			const pad = (n) => String(n).padStart(2, '0')
 			return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }
-		})
+		}, entrySummary.startTime)
 		const invalidReason = await apiAllowFailure(page, 'POST', `${APP}/api/manager/time-entries/${entryId}/clock-out`, {
 			data: { date: entryDate, endTime: endNow.time, reason: 'short', expectedUpdatedAt },
 		})
@@ -197,6 +197,11 @@ test.describe('FM runtime UI verification', () => {
 		})
 		expect(staleCas.status).toBe(409)
 		expect(staleCas.json?.error_code).toBe('entry_modified')
+		const missingCas = await apiAllowFailure(page, 'POST', `${APP}/api/manager/time-entries/${entryId}/clock-out`, {
+			data: { date: entryDate, endTime: endNow.time, reason: 'Durable missing-CAS probe.' },
+		})
+		expect(missingCas.status).toBe(409)
+		expect(missingCas.json?.error_code).toBe('missing_expected_updated_at')
 		const missing = await apiAllowFailure(page, 'POST', `${APP}/api/manager/time-entries/999999999/clock-out`, {
 			data: { date: entryDate, endTime: endNow.time, reason: 'Uniform missing-row probe.' },
 		})
@@ -219,11 +224,25 @@ test.describe('FM runtime UI verification', () => {
 		await expect(clockOutBtn).toBeVisible({ timeout: 5000 })
 		await clockOutBtn.click()
 
-		// App shared modal (div.modal in .modal-backdrop) with date/time/reason renders.
-		const dialog = page.locator('.modal-backdrop .modal:visible').first()
+		// Native design-system dialog with date/time/reason and consequence preview renders.
+		const dialog = page.locator('dialog.azc-dialog:visible').first()
 		await expect(dialog).toBeVisible({ timeout: 5000 })
 		const reason = dialog.locator('textarea[id^="mgr-clockout-reason-"]')
 		await expect(reason).toBeVisible()
+		const preview = dialog.locator('[id^="mgr-clockout-preview-"]')
+		await expect(preview).toBeVisible()
+		await expect(preview).toContainText(/Consequence preview|Vorschau der Auswirkungen/i, { timeout: 10000 })
+		// Move the default "now" end into the short fixture window before waiting
+		// for the validating dry-run. The debounce means this listener cannot miss
+		// the response, unlike a listener installed only after the initial preview.
+		await dialog.locator(`#mgr-clockout-date-${entryId}`).fill(endNow.date)
+		await dialog.locator(`#mgr-clockout-time-${entryId}`).fill(endNow.time)
+		const dryRunResponse = await page.waitForResponse((response) => (
+			response.request().method() === 'POST'
+			&& response.url().includes(`/api/manager/time-entries/${entryId}/clock-out`)
+			&& (response.request().postData() || '').includes('dryRun')
+		), { timeout: 15000 })
+		expect(dryRunResponse.status()).toBe(200)
 
 		// Validation: short reason rejected client-side (minlength 10).
 		await reason.fill('short')
@@ -236,6 +255,7 @@ test.describe('FM runtime UI verification', () => {
 		const clockOutResponse = page.waitForResponse((response) => (
 			response.request().method() === 'POST'
 			&& response.url().includes(`/api/manager/time-entries/${entryId}/clock-out`)
+			&& !(response.request().postData() || '').includes('dryRun')
 		), { timeout: 45000 })
 		await submitBtn.click()
 		const uiMutationResponse = await clockOutResponse

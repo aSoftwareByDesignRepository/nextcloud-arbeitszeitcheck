@@ -1112,6 +1112,7 @@ class OvertimeServiceTest extends TestCase
 		// computeWorkingDaysForUser is mocked to 5 → base 40 h; 8 h suspended ⇒ 32 h.
 		$this->assertSame(32.0, $result['required_hours']);
 		$this->assertSame(8.0, $result['soll_reduction_hours']);
+		$this->assertFalse($result['soll_reduction_error']);
 		$this->assertSame(-32.0, $result['overtime_hours']);
 	}
 
@@ -1152,6 +1153,7 @@ class OvertimeServiceTest extends TestCase
 
 		$this->assertSame(40.0, $result['required_hours']);
 		$this->assertSame(0.0, $result['soll_reduction_hours']);
+		$this->assertTrue($result['soll_reduction_error']);
 	}
 
 	/**

@@ -559,6 +559,12 @@ class ReportingService
 				break;
 			}
 		}
+		foreach ($report['users'] as $row) {
+			if ((bool)($row['soll_reduction_error'] ?? false)) {
+				$warnings[] = 'soll_reduction_unavailable';
+				break;
+			}
+		}
 		if ($warnings !== []) {
 			$report['warnings'] = $warnings;
 		}
@@ -633,14 +639,9 @@ class ReportingService
 			\OCP\Log\logger('arbeitszeitcheck')->info('absence report attribution skipped: ' . $e->getMessage());
 		}
 
-		$personalnummerByUid = [];
-		if ($userIds !== null) {
-			try {
-				$personalnummerByUid = \OCA\ArbeitszeitCheck\Support\Personalnummer::mapForUsers(\OCP\Server::get(\OCP\IConfig::class), $userIds);
-			} catch (\Throwable $e) {
-				$personalnummerByUid = [];
-			}
-		}
+		// Data minimisation: the browser preview never needs the payroll
+		// personalnummer join key. Dedicated export paths add it only for
+		// authorised payroll exports; do not expose it in report API payloads.
 		$details = [];
 
 		foreach ($absences as $absence) {
@@ -706,9 +707,6 @@ class ReportingService
 				'display_name' => $displayName,
 				'sort_name' => self::sortNameForDisplay($displayName !== '' ? $displayName : $uid),
 			] + $absenceRow;
-			if ($userIds !== null) {
-				$detailRow['personalnummer'] = $personalnummerByUid[$uid] ?? '';
-			}
 			$details[] = $detailRow;
 
 			$userAbsences[$uid]['total_days'] += $days;
@@ -871,6 +869,7 @@ class ReportingService
 				'absence_credit_hours' => round($memberCredit, 2),
 				'absence_credit_error' => (bool)($overtimeData['absence_credit_error'] ?? false),
 				'soll_reduction_hours' => round($memberReduction, 2),
+				'soll_reduction_error' => (bool)($overtimeData['soll_reduction_error'] ?? false),
 				'counted_hours' => round($memberWorked + $memberCredit, 2),
 				'required_hours_before_reduction' => round($memberRequired + $memberReduction, 2),
 				'period_delta_hours' => round((float)($overtimeData['overtime_hours'] ?? 0.0), 2),
@@ -1030,6 +1029,7 @@ class ReportingService
 			'absence_credit_hours' => round($absenceCreditHours, 2),
 			'absence_credit_error' => (bool)($overtimeData['absence_credit_error'] ?? false),
 			'soll_reduction_hours' => round($sollReductionHours, 2),
+			'soll_reduction_error' => (bool)($overtimeData['soll_reduction_error'] ?? false),
 			'counted_hours' => round($workedHours + $absenceCreditHours, 2),
 			'required_hours_before_reduction' => round($requiredHours + $sollReductionHours, 2),
 			'period_delta_hours' => round($periodHours, 2),

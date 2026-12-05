@@ -78,9 +78,30 @@ class OvertimeService
 	 */
 	public function calculateOvertime(string $userId, \DateTime $startDate, \DateTime $endDate, bool $calculateCumulative = true): array
 	{
+		// Public contract: inclusive calendar dates. Convert once at this
+		// service boundary to the internal half-open day range [start, end).
+		$startDay = clone $startDate;
+		$startDay->setTime(0, 0, 0);
+		$endExclusive = clone $endDate;
+		$endExclusive->setTime(0, 0, 0);
+		$endExclusive->modify('+1 day');
+
+		return $this->calculateOvertimeForHalfOpenRange($userId, $startDay, $endExclusive, $calculateCumulative);
+	}
+
+	/**
+	 * Internal accounting contract: half-open calendar-day range
+	 * [$startDate, $endExclusive). Inclusive-end dependencies are converted
+	 * exactly once here; callers must not pre-adjust dates.
+	 */
+	private function calculateOvertimeForHalfOpenRange(string $userId, \DateTime $startDate, \DateTime $endExclusive, bool $calculateCumulative): array
+	{
 		$startDate = clone $startDate;
-		$endDate = clone $endDate;
+		$endExclusive = clone $endExclusive;
 		$startDate->setTime(0, 0, 0);
+		$endExclusive->setTime(0, 0, 0);
+		$endDate = clone $endExclusive;
+		$endDate->modify('-1 day');
 		$endDate->setTime(23, 59, 59);
 
 		$yearOfStart = (int)$startDate->format('Y');
@@ -137,6 +158,7 @@ class OvertimeService
 				'absence_credit_hours' => 0.0,
 				'absence_credit_error' => false,
 				'soll_reduction_hours' => 0.0,
+				'soll_reduction_error' => false,
 				'required_hours' => 0.0,
 				'overtime_hours' => 0.0,
 				'cumulative_balance_before' => round($balanceBefore, 2),
@@ -181,11 +203,14 @@ class OvertimeService
 		// Segmented Soll: every assignment window in the range contributes its
 		// own contract — a mid-period model change no longer stretches today's
 		// model retroactively over the whole range (the core feature).
+		$sollReductionError = false;
 		if ($rotationHours !== null) {
-			$suspensionReduction = $this->suspensionReductionHours($userId, $periodStart, $endDate);
+			$reductionResult = $this->suspensionReductionResult($userId, $periodStart, $endDate);
+			$suspensionReduction = $reductionResult['hours'];
+			$sollReductionError = $reductionResult['error'];
 			$requiredHours = max(0.0, $rotationHours - $suspensionReduction);
 		} else {
-			[$requiredHours, $resolvedSegments, $sollSegments, $suspensionReduction] = $this->segmentedRequiredHours(
+			[$requiredHours, $resolvedSegments, $sollSegments, $suspensionReduction, $sollReductionError] = $this->segmentedRequiredHours(
 				$userId,
 				$periodStartDay,
 				$periodEndDay
@@ -225,6 +250,7 @@ class OvertimeService
 			'absence_credit_hours' => round($absenceCreditHours, 2),
 			'absence_credit_error' => $absenceCreditError,
 			'soll_reduction_hours' => round($suspensionReduction, 2),
+			'soll_reduction_error' => $sollReductionError,
 			'required_hours' => round($requiredHours, 2),
 			'overtime_hours' => round($overtimeHours, 2),
 			'cumulative_balance_before' => round($balanceBefore, 2),
@@ -326,12 +352,10 @@ class OvertimeService
 			return 0.0;
 		}
 
-		// calculateOvertime() is inclusive-end by contract while this helper is
-		// end-exclusive at the day boundary. Convert exactly once here; callers
-		// must never pre-add a day at controller/report boundaries.
-		$inclusiveEnd = clone $toCopy;
-		$inclusiveEnd->modify('-1 day');
-		$overtimeData = $this->calculateOvertime($userId, $fromCopy, $inclusiveEnd, false);
+		// Dedicated end-exclusive carry-in path: sum the half-open day range
+		// directly through the internal accounting contract. Do not re-enter
+		// the public inclusive-end calculateOvertime() API here.
+		$overtimeData = $this->calculateOvertimeForHalfOpenRange($userId, $fromCopy, $toCopy, false);
 
 		return $overtimeData['overtime_hours'];
 	}
@@ -353,15 +377,16 @@ class OvertimeService
 	 * segment they fall into (never leaking into a neighbouring window or an
 	 * unassigned gap, whose Soll is already 0).
 	 *
-	 * @return array{0: float, 1: list<\OCA\ArbeitszeitCheck\Support\AssignmentSegment>, 2: list<array<string, mixed>>, 3: float}
+	 * @return array{0: float, 1: list<\OCA\ArbeitszeitCheck\Support\AssignmentSegment>, 2: list<array<string, mixed>>, 3: float, 4: bool}
 	 *   [total required hours, resolved segments, wire-shaped soll_segments,
-	 *   total suspension reduction]
+	 *   total suspension reduction, reduction lookup failure flag]
 	 */
 	private function segmentedRequiredHours(string $userId, \DateTime $startDay, \DateTime $endDay): array
 	{
 		$segments = $this->assignmentResolver()->resolveRange($userId, $startDay, $endDay);
 		$total = 0.0;
 		$reduction = 0.0;
+		$reductionError = false;
 		$wire = [];
 		foreach ($segments as $seg) {
 			$contract = $seg->contract;
@@ -378,7 +403,9 @@ class OvertimeService
 				// on_demand / unassigned_gap: contractually no Soll.
 				$base = 0.0;
 			}
-			$segReduction = $this->suspensionReductionHours($userId, $seg->start, $seg->end);
+			$segReductionResult = $this->suspensionReductionResult($userId, $seg->start, $seg->end);
+			$segReduction = $segReductionResult['hours'];
+			$reductionError = $reductionError || $segReductionResult['error'];
 			$reduction += $segReduction;
 			$segSoll = max(0.0, $base - $segReduction);
 			$total += $segSoll;
@@ -394,25 +421,28 @@ class OvertimeService
 				'hours' => round($segSoll, 2),
 			];
 		}
-		return [$total, $segments, $wire, $reduction];
+		return [$total, $segments, $wire, $reduction, $reductionError];
 	}
 
 	/**
 	 * Planned Soll removed by approved suspension absences in the range.
-	 * Fails soft to 0 — a reduction outage must never inflate required hours
-	 * past what the employee would have owed before the matrix shipped.
+	 * A lookup failure keeps the legacy full-Soll fallback for compatibility,
+	 * but is explicit so reports can warn/block instead of presenting partial
+	 * arithmetic as payroll truth.
+	 *
+	 * @return array{hours: float, error: bool}
 	 */
-	private function suspensionReductionHours(string $userId, \DateTime $startDate, \DateTime $endDate): float
+	private function suspensionReductionResult(string $userId, \DateTime $startDate, \DateTime $endDate): array
 	{
 		if ($this->paidAbsenceCreditService === null) {
-			return 0.0;
+			return ['hours' => 0.0, 'error' => false];
 		}
 		try {
 			$result = $this->paidAbsenceCreditService->sollReductionHoursForRange($userId, $startDate, $endDate);
-			return max(0.0, (float)($result['hours'] ?? 0.0));
+			return ['hours' => max(0.0, (float)($result['hours'] ?? 0.0)), 'error' => false];
 		} catch (\Throwable $e) {
 			\OCP\Log\logger('arbeitszeitcheck')->error('Absence Soll reduction failed: ' . $e->getMessage());
-			return 0.0;
+			return ['hours' => 0.0, 'error' => true];
 		}
 	}
 

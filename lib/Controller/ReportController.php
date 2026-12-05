@@ -769,11 +769,35 @@ class ReportController extends Controller
 			unset($member);
 		}
 
+		$reportWarnings = [];
+		foreach (($report['members'] ?? []) as $member) {
+			if (!is_array($member)) {
+				continue;
+			}
+			if ((bool)($member['absence_credit_error'] ?? false) && !in_array('absence_credit_unavailable', $reportWarnings, true)) {
+				$reportWarnings[] = 'absence_credit_unavailable';
+			}
+			if ((bool)($member['soll_reduction_error'] ?? false) && !in_array('soll_reduction_unavailable', $reportWarnings, true)) {
+				$reportWarnings[] = 'soll_reduction_unavailable';
+			}
+		}
+		if ($reportWarnings !== []) {
+			$report['warnings'] = $reportWarnings;
+		}
+
 		$download = (string)$this->request->getParam('download', '0') === '1';
 		if ($download) {
 			$format = (string)$this->request->getParam('format', 'csv');
 			$variantParam = (string)$this->request->getParam('variant', 'summary');
 			$variant = in_array($variantParam, ['summary', 'time_entries'], true) ? $variantParam : 'summary';
+			if ($variant === 'summary' && $reportWarnings !== []) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('The overtime calculation is incomplete because absence data could not be loaded. The export is blocked to prevent incorrect payroll data.'),
+					'error_code' => 'overtime_incomplete',
+					'warnings' => $reportWarnings,
+				], Http::STATUS_CONFLICT);
+			}
 			$layoutParam = (string)$this->request->getParam('layout', 'long');
 			$layout = in_array($layoutParam, ['long', 'wide'], true) ? $layoutParam : 'long';
 			// `segments=rows`: split entries emit one row per partial-service

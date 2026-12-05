@@ -766,10 +766,12 @@
 				if (Array.isArray(report.warnings) && report.warnings.indexOf('absence_credit_unavailable') !== -1) {
 					html += `<div class="azc-callout azc-callout--warning" role="alert">${esc(L.overtimeCreditWarning || 'Absence credits could not be loaded for at least one employee. The shown overtime may be too low.')}</div>`;
 				}
+				if (Array.isArray(report.warnings) && report.warnings.indexOf('soll_reduction_unavailable') !== -1) {
+					html += `<div class="azc-callout azc-callout--warning" role="alert">${esc(L.overtimeReductionWarning || 'Target-hour reductions could not be loaded for at least one employee. The shown overtime balance may be wrong.')}</div>`;
+				}
 				html += `<p class="report-meta form-help">${esc(L.overtimeReconciliationHelp || 'Overtime is calculated as counted hours minus reduced target.')}</p>`;
 				html += `<div class="report-reconciliation form-help" aria-label="${esc(L.overtimeReconciliationFormula || 'Counted − reduced target = period delta')}">`;
 				report.users.forEach((u) => {
-					const counted = u.counted_hours != null ? u.counted_hours : ((Number(u.total_hours_worked) || 0) + (Number(u.absence_credit_hours) || 0));
 					const beforeReduction = u.required_hours_before_reduction != null ? u.required_hours_before_reduction : u.required_hours;
 					const reduction = u.soll_reduction_hours != null ? u.soll_reduction_hours : 0;
 					const delta = u.period_delta_hours != null ? u.period_delta_hours : u.overtime_hours;
@@ -1330,6 +1332,11 @@
 			if (!report || !Array.isArray(report.users)) {
 				return;
 			}
+			const warnings = Array.isArray(report.warnings) ? report.warnings : [];
+			if (warnings.indexOf('absence_credit_unavailable') !== -1 || warnings.indexOf('soll_reduction_unavailable') !== -1) {
+				showDownloadError(blockedIncompleteOvertimeExportMessage());
+				return;
+			}
 			const bankOn = report.bank_enabled === true;
 			if (format === 'json') {
 				downloadBlob(JSON.stringify(report, null, 2), 'application/json', 'overtime-report-' + startIso + '_' + endIso + '.json');
@@ -1395,6 +1402,23 @@
 		}
 
 		// Trigger a real file download using the export endpoints
+		function hasIncompleteOvertimeWarnings(report) {
+			if (!report) {
+				return false;
+			}
+			const warnings = Array.isArray(report.warnings) ? report.warnings : [];
+			if (warnings.indexOf('absence_credit_unavailable') !== -1 || warnings.indexOf('soll_reduction_unavailable') !== -1) {
+				return true;
+			}
+			const rows = Array.isArray(report.members) ? report.members : (Array.isArray(report.users) ? report.users : []);
+			return rows.some((row) => row && (row.absence_credit_error === true || row.soll_reduction_error === true));
+		}
+
+		function blockedIncompleteOvertimeExportMessage() {
+			const l10n = (window.ArbeitszeitCheck && window.ArbeitszeitCheck.l10n) || {};
+			return l10n.overtimeIncompleteExportError || 'The overtime calculation is incomplete because absence data could not be loaded. The export is blocked to prevent incorrect payroll data.';
+		}
+
 		function downloadReport(previewPayload) {
 			const reportType = reportTypeInput ? reportTypeInput.value : '';
 			if (!reportType || !startDateInput || !endDateInput) {
@@ -1555,6 +1579,11 @@
 				if (!teamApi) {
 					return;
 				}
+				const orgTeamVar = teamVariantSelect ? teamVariantSelect.value : 'summary';
+				if (orgTeamVar === 'summary' && hasIncompleteOvertimeWarnings(report)) {
+					showDownloadError(blockedIncompleteOvertimeExportMessage());
+					return;
+				}
 				try {
 					const urlObj = new URL(toDownloadHref(teamApi));
 					urlObj.searchParams.set('startDate', startIso);
@@ -1618,6 +1647,11 @@
 					}
 					const teamVar =
 						reportType === 'monthly' && teamVariantSelect ? teamVariantSelect.value : 'summary';
+					const teamPreviewReport = previewPayload && previewPayload.report ? previewPayload.report : null;
+					if (teamVar === 'summary' && hasIncompleteOvertimeWarnings(teamPreviewReport)) {
+						showDownloadError(blockedIncompleteOvertimeExportMessage());
+						return;
+					}
 					if (teamVar) {
 						urlObj.searchParams.set('variant', teamVar);
 					}

@@ -2376,7 +2376,7 @@ class ManagerControllerTest extends TestCase
 			'userId' => 'emp1',
 			'reason' => 'Retroactive entry after shift.',
 			'startTime' => '2026-03-10T08:00:00',
-			'endTime' => '2026-03-10T12:00:00',
+			'endTime' => '2026-03-10T12:00:00+00:00',
 			'projectCheckProjectId' => '42',
 		]);
 
@@ -3606,6 +3606,7 @@ class ManagerControllerTest extends TestCase
 		return array_merge([
 			'endTime' => '2026-03-10T12:00:00',
 			'reason' => 'Employee forgot to clock out.',
+			'expectedUpdatedAt' => '2026-03-10T08:05:00+00:00',
 		], $override);
 	}
 
@@ -3702,6 +3703,45 @@ class ManagerControllerTest extends TestCase
 		$r = $this->controller->clockOutEmployeeTimeEntry(77);
 		$this->assertSame(Http::STATUS_CONFLICT, $r->getStatus());
 		$this->assertSame('entry_modified', $r->getData()['error_code']);
+	}
+
+
+	public function testClockOutEmployeeTimeEntryMissingCasTokenConflict(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry();
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+		$this->request->method('getParams')->willReturn($this->fm04Params(['expectedUpdatedAt' => '']));
+
+		$this->timeTrackingService->expects($this->never())->method('clockOutAt');
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertSame(Http::STATUS_CONFLICT, $r->getStatus());
+		$this->assertSame('missing_expected_updated_at', $r->getData()['error_code']);
+	}
+
+	public function testClockOutEmployeeTimeEntryDryRunPreflightsWithoutWriteOrReason(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry();
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->timeEntryMapper->method('findOverlapping')->willReturn([]);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+		$this->request->method('getParams')->willReturn($this->fm04Params([
+			'dryRun' => '1',
+			'reason' => '',
+		]));
+
+		$this->timeTrackingService->expects($this->never())->method('clockOutAt');
+		$this->timeTrackingService->expects($this->never())->method('completePausedEntry');
+		$this->notificationService->expects($this->never())->method('notifyTimeEntryManagerClockOut');
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$d = $r->getData();
+		$this->assertTrue($d['success']);
+		$this->assertTrue($d['dryRun']);
+		$this->assertGreaterThan(0.0, $d['preview']['gross_hours']);
+		$this->assertSame('before_automatic_break_adjustments', $d['preview']['estimate_note']);
 	}
 
 	public function testClockOutEmployeeTimeEntryRejectsFutureEnd(): void

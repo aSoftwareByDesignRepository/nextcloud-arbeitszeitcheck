@@ -250,7 +250,6 @@ progress {
 .azc-visually-hidden {
 	position: absolute !important;
 	width: 1px; height: 1px;
-	clip: rect(0 0 0 0);
 	overflow: hidden;
 	white-space: nowrap;
 }

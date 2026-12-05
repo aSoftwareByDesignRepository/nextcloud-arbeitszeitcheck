@@ -3157,9 +3157,11 @@ class ManagerController extends Controller
 			}
 
 			$params = $this->request->getParams();
+			$dryRunRaw = $params['dryRun'] ?? false;
+			$dryRun = $dryRunRaw === true || $dryRunRaw === 1 || $dryRunRaw === '1' || $dryRunRaw === 'true';
 			$reason = trim($this->requestParamString($params, 'reason'));
 			$reasonLength = function_exists('mb_strlen') ? mb_strlen($reason) : strlen($reason);
-			if ($reasonLength < 10 || $reasonLength > 2000) {
+			if (!$dryRun && ($reasonLength < 10 || $reasonLength > 2000)) {
 				return new JSONResponse([
 					'success' => false,
 					'error' => $this->l10n->t('Please enter a reason between 10 and 2000 characters.'),
@@ -3191,15 +3193,21 @@ class ManagerController extends Controller
 			}
 
 			$expectedUpdatedAt = trim($this->requestParamString($params, 'expectedUpdatedAt'));
-			if ($expectedUpdatedAt !== '') {
-				$currentUpdatedAt = $entry->getUpdatedAt()?->format('c') ?? '';
-				if (!hash_equals($currentUpdatedAt, $expectedUpdatedAt)) {
-					return new JSONResponse([
-						'success' => false,
-						'error' => $this->l10n->t('This entry was changed in the meantime. Reload it and try again.'),
-						'error_code' => 'entry_modified',
-					], Http::STATUS_CONFLICT);
-				}
+			if ($expectedUpdatedAt === '') {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('The current entry version is required. Reload the list and try again.'),
+					'error_code' => 'missing_expected_updated_at',
+					'fields' => ['expectedUpdatedAt' => $this->l10n->t('The current entry version is required.')],
+				], Http::STATUS_CONFLICT);
+			}
+			$currentUpdatedAt = $entry->getUpdatedAt()?->format('c') ?? '';
+			if ($currentUpdatedAt === '' || !hash_equals($currentUpdatedAt, $expectedUpdatedAt)) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('This entry was changed in the meantime. Reload it and try again.'),
+					'error_code' => 'entry_modified',
+				], Http::STATUS_CONFLICT);
 			}
 
 			$rawEnd = trim($this->requestParamString($params, 'endTime'));
@@ -3251,6 +3259,50 @@ class ManagerController extends Controller
 					'error_code' => 'invalid_end_time',
 					'fields' => ['endTime' => $this->l10n->t('The clock-out time cannot be in the future.')],
 				], Http::STATUS_BAD_REQUEST);
+			}
+
+			if ($dryRun) {
+				if ($startAt === null) {
+					return new JSONResponse([
+						'success' => false,
+						'error' => $this->l10n->t('Time entry has no start time'),
+						'error_code' => 'invalid_end_time',
+					], Http::STATUS_CONFLICT);
+				}
+
+				// Read-only preflight of the same hard rejections the write path
+				// enforces: finalized month range and overlapping completed rows.
+				$this->monthClosureGuard->assertRangeMutable($targetUserId, $startAt, $endAt);
+				$overlapping = $this->timeEntryMapper->findOverlapping($targetUserId, $startAt, $endAt, $timeEntryId);
+				if ($overlapping !== []) {
+					$details = [];
+					foreach ($overlapping as $overlapEntry) {
+						$details[] = ($overlapEntry->getStartTime()?->format('Y-m-d H:i') ?? '?')
+							. ' - ' . ($overlapEntry->getEndTime()?->format('Y-m-d H:i') ?? '?');
+					}
+					return new JSONResponse([
+						'success' => false,
+						'error' => $this->l10n->t('This time entry overlaps with existing entries: %s', [implode(', ', $details)]),
+						'error_code' => \OCA\ArbeitszeitCheck\BusinessRuleCode::OVERLAP_CONFLICT,
+					], Http::STATUS_CONFLICT);
+				}
+
+				$grossSeconds = max(0, $endAt->getTimestamp() - $startAt->getTimestamp());
+				$recordedBreakHours = max(0.0, (float)$entry->getBreakDurationHours());
+				$netBeforeAutomaticBreakHours = max(0.0, ($grossSeconds / 3600) - $recordedBreakHours);
+				return new JSONResponse([
+					'success' => true,
+					'dryRun' => true,
+					'preview' => [
+						'start_time' => $startAt->format('c'),
+						'end_time' => $endAt->format('c'),
+						'gross_hours' => round($grossSeconds / 3600, 2),
+						'recorded_break_hours' => round($recordedBreakHours, 2),
+						'net_before_automatic_break_hours' => round($netBeforeAutomaticBreakHours, 2),
+						'crosses_midnight' => $startAt->format('Y-m-d') !== $endAt->format('Y-m-d'),
+						'estimate_note' => 'before_automatic_break_adjustments',
+					],
+				]);
 			}
 
 			$auditMetadata = [

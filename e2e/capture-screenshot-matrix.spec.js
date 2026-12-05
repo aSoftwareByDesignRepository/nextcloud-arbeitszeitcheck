@@ -10,8 +10,8 @@
  *
  * States:
  *   populated — seeded fixture data visible (manager scope lists, admin users)
- *   empty     — deterministic empty render: a search query that matches
- *               nothing (list can't rely on DB state)
+ *   empty     — deterministic empty render: select the manager member with
+ *               no seeded subordinate workload, then apply a real quick filter
  *   current   — state-invariant chrome (dashboard, settings, get-the-app) or
  *               surfaces whose population depends on fixture data we do not
  *               control here
@@ -33,7 +33,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const MANIFEST = JSON.parse(readFileSync(join(HERE, 'screenshot-matrix.json'), 'utf8'));
 const OUT = resolve(HERE, '../../../../.cursor/atlas-farm-v3/artifacts/arbeitszeitcheck', MANIFEST.outDir);
 const APP = '/apps/arbeitszeitcheck';
-const NO_MATCH = 'zz-nomatch-9x7q';
 
 /**
  * Apply a user theme client-side (theme--* / data-theme-* / data-themes) —
@@ -174,13 +173,16 @@ const STATE_PRODUCERS = {
 	},
 	empty: {
 		'manager-people': async (page) => {
-			// The current manager-scope picker deliberately rejects free text that
-			// was not chosen from the scoped results. Submitting that state is the
-			// deterministic no-results render available without depending on
-			// ambient team/violation fixture data.
-			await page.locator('#manager-people-employee-filter-search').fill(NO_MATCH);
-			await page.locator('#manager-people-filter-form').evaluate((f) => f.requestSubmit());
-			await expect(page.locator('#manager-people-filter-error')).toBeVisible({ timeout: 30_000 });
+			// Pick a real scoped member through the combobox, then apply the
+			// pending-requests quick filter. The manager fixture account is a
+			// team member but is not itself used as an absence-request target,
+			// so this exercises a real server-filtered empty list rather than a
+			// validation error or a mocked empty response.
+			const managerUid = process.env.NC_MANAGER_USER || 'e2e_manager';
+			await page.locator('#manager-people-employee-filter-search').fill(managerUid);
+			await page.locator(`#manager-people-employee-filter-listbox .user-picker__item[data-user-id="${managerUid}"]`).click();
+			await page.locator('#manager-people-quick-filters [data-value="pending_absences"]').click();
+			await expect(page.locator('#manager-people-filter-error')).toBeHidden({ timeout: 30_000 });
 			await expect(page.locator('#manager-people-empty')).toBeVisible({ timeout: 30_000 });
 		},
 	},

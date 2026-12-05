@@ -315,6 +315,18 @@ class AbsenceNotificationMailService
 			$entityId,
 		);
 		if ($reservation === null) {
+			// FM-05: suppressed mail must be diagnosable — structured log with
+			// event key (logContext), absence id and the rate-limit outcome.
+			$this->logger?->warning(
+				'arbeitszeitcheck: outbound mail suppressed before send',
+				[
+					'app' => 'arbeitszeitcheck',
+					'eventKey' => $logContext,
+					'absenceId' => $entityId,
+					'recipientCount' => 1,
+					'rateLimitOutcome' => 'suppressed_or_duplicate',
+				]
+			);
 			return;
 		}
 
@@ -334,7 +346,14 @@ class AbsenceNotificationMailService
 			$this->mailRateLimit->release($reservation);
 			$this->logger?->warning(
 				'arbeitszeitcheck: Failed to send ' . $logContext . ' email to ' . $userId . ': ' . $e->getMessage(),
-				['app' => 'arbeitszeitcheck', 'exception' => $e]
+				[
+					'app' => 'arbeitszeitcheck',
+					'exception' => $e,
+					'eventKey' => $logContext,
+					'absenceId' => $entityId,
+					'recipientCount' => 1,
+					'rateLimitOutcome' => 'sent_attempt_failed',
+				]
 			);
 		}
 	}
@@ -359,6 +378,66 @@ class AbsenceNotificationMailService
 			$from = $fromAddress . '@' . $fromDomain;
 			$fromName = (string)$this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck');
 			$message->setFrom([$from => $fromName]);
+		}
+	}
+
+	/**
+	 * FM-05 diagnostics: send one employee-data-free test email to a configured
+	 * or explicitly chosen valid recipient. Returns true only when the SMTP
+	 * send did not throw; the exact exception stays in the log, never in the
+	 * browser response.
+	 */
+	public function sendHrTestEmail(string $recipientEmail, string $actorUserId): bool
+	{
+		$email = strtolower(trim($recipientEmail));
+		if ($email === '' || !$this->mailer->validateMailAddress($email)) {
+			return false;
+		}
+
+		// Unique dedupe edge per attempt: tests are intentionally repeatable,
+		// but every attempt still consumes the durable actor/recipient budget.
+		$dedupeKey = 'hr-test:' . bin2hex(random_bytes(8)) . ':' . $actorUserId;
+		$reservation = $this->mailRateLimit->reserve(
+			'absence_workflow',
+			$actorUserId,
+			'email:' . $email,
+			$dedupeKey,
+			'',
+			null,
+		);
+		if ($reservation === null) {
+			$this->logger?->warning('arbeitszeitcheck: HR test email suppressed by rate limit', [
+				'app' => 'arbeitszeitcheck',
+				'eventKey' => 'hr_test_email',
+				'rateLimitOutcome' => 'suppressed',
+			]);
+			return false;
+		}
+
+		try {
+			$subject = $this->l10n->t('ArbeitszeitCheck: HR notification test email');
+			$body = $this->l10n->t(
+				'This is a test email from the ArbeitszeitCheck HR notification settings. It contains no employee data. If you received it, the mail configuration for HR office notifications is working.'
+			);
+			$message = $this->mailer->createMessage();
+			$message->setSubject($subject);
+			$message->setPlainBody($body);
+			$message->setTo([$email => $email]);
+			$this->setFrom($message);
+			if (method_exists($message, 'setAutoSubmitted')) {
+				$message->setAutoSubmitted(\OCP\Mail\Headers\AutoSubmitted::VALUE_AUTO_GENERATED);
+			}
+			$this->mailer->send($message);
+			return true;
+		} catch (\Throwable $e) {
+			$this->mailRateLimit->release($reservation);
+			$this->logger?->warning('arbeitszeitcheck: HR test email send failed: ' . $e->getMessage(), [
+				'app' => 'arbeitszeitcheck',
+				'exception' => $e,
+				'eventKey' => 'hr_test_email',
+				'rateLimitOutcome' => 'sent_attempt_failed',
+			]);
+			return false;
 		}
 	}
 

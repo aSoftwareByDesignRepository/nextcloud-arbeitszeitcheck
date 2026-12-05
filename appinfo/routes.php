@@ -150,6 +150,7 @@ return [
 		['name' => 'manager#getScopedEmployees', 'url' => '/api/manager/scoped-employees', 'verb' => 'GET'],
 		['name' => 'manager#getEmployeeTimeEntries', 'url' => '/api/manager/employee-time-entries', 'verb' => 'GET'],
 		['name' => 'manager#createEmployeeTimeEntry', 'url' => '/api/manager/employee-time-entries', 'verb' => 'POST'],
+		['name' => 'manager#clockOutEmployeeTimeEntry', 'url' => '/api/manager/time-entries/{timeEntryId}/clock-out', 'verb' => 'POST', 'requirements' => ['timeEntryId' => '\d+']],
 		['name' => 'manager#getManagerAssignableProjectcheckProjects', 'url' => '/api/manager/employees/{employeeUid}/projectcheck-assignable-projects', 'verb' => 'GET'],
 		['name' => 'manager#getEmployeeAbsences', 'url' => '/api/manager/employee-absences', 'verb' => 'GET'],
 		['name' => 'manager#estimateEmployeeVacationHours', 'url' => '/api/manager/employee-absences/estimate-hours', 'verb' => 'GET'],
@@ -366,6 +367,7 @@ return [
 		['name' => 'admin#updateAdminSettings', 'url' => '/api/admin/settings', 'verb' => 'POST'],
 		['name' => 'admin#getNotificationSettings', 'url' => '/api/admin/notifications/settings', 'verb' => 'GET'],
 		['name' => 'admin#updateNotificationSettings', 'url' => '/api/admin/notifications/settings', 'verb' => 'POST'],
+		['name' => 'admin#sendHrTestEmail', 'url' => '/api/admin/notifications/test-email', 'verb' => 'POST'],
 		// ── Config & data transfer (test → production) ──────────────────
 		['name' => 'transfer_api#status', 'url' => '/api/admin/transfer/status', 'verb' => 'GET'],
 		['name' => 'transfer_api#export', 'url' => '/api/admin/transfer/export', 'verb' => 'POST'],

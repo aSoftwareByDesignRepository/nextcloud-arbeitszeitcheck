@@ -3144,8 +3144,9 @@ class TimeEntryController extends Controller
 			$workingDays = $this->calculateWorkingDays($start, $end);
 			$averageHoursPerDay = $workingDays > 0 ? $totalHours / $workingDays : 0;
 
-			// Calculate overtime using injected OvertimeService
-			$overtimeData = $this->overtimeService->calculateOvertime($userId, $start, $endExclusive);
+			// calculateOvertime() is inclusive-end; the mapper-only exclusive
+			// upper bound must never leak into the overtime calendar-day contract.
+			$overtimeData = $this->overtimeService->calculateOvertime($userId, $start, $end);
 
 			return new JSONResponse([
 				'success' => true,
@@ -3879,8 +3880,7 @@ class TimeEntryController extends Controller
 		if ($start > $end) {
 			throw new \Exception($this->l10n->t('Start date cannot be after end date'));
 		}
-		$endExclusive = (clone $end)->modify('+1 day');
-		return $overtimeService->calculateOvertime($userId, $start, $endExclusive);
+		return $overtimeService->calculateOvertime($userId, $start, $end);
 	}
 
 	/**

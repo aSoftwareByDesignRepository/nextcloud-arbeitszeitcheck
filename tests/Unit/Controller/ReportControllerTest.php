@@ -502,10 +502,11 @@ class ReportControllerTest extends TestCase
 				$this->callback(function ($date) {
 					return $date instanceof \DateTime && $date->format('Y-m-d') === '2024-06-01';
 				}),
-				// Controller passes an exclusive upper bound: midnight of the day after the
-				// requested end date, so that DB queries using strict < include all of June 30.
+				// FM-01: overtime arithmetic is inclusive-end — the controller passes the
+				// requested end date itself (midnight), never end+1. DB-exclusive bounds are
+				// derived inside the service layer, not by inflating the inclusive input.
 				$this->callback(function ($date) {
-					return $date instanceof \DateTime && $date->format('Y-m-d') === '2024-07-01';
+					return $date instanceof \DateTime && $date->format('Y-m-d') === '2024-06-30';
 				}),
 				$userId
 			)
@@ -1504,4 +1505,71 @@ class ReportControllerTest extends TestCase
 		$d = $this->controller->absence('2026-01-01', '2026-01-31', '')->getData();
 		$this->assertTrue($d['success']);
 	}
+
+	/**
+	 * FM-03-FILTER: invalid absence type filter values are rejected with a
+	 * field-level 400 before any report generation runs.
+	 */
+	public function testAbsenceReportRejectsInvalidTypeFilter(): void
+	{
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('testuser');
+		$this->userSession->method('getUser')->willReturn($user);
+		$this->reportingService->expects($this->never())->method('generateAbsenceReport');
+
+		$response = $this->controller->absence('2024-06-01', '2024-06-30', null, 'date', null, null, null, 'nonsense_type');
+		$data = $response->getData();
+		$this->assertSame(400, $response->getStatus());
+		$this->assertFalse($data['success']);
+		$this->assertArrayHasKey('types', $data['fields'] ?? []);
+	}
+
+	/**
+	 * FM-03-FILTER: invalid status filter values are rejected with a
+	 * field-level 400.
+	 */
+	public function testAbsenceReportRejectsInvalidStatusFilter(): void
+	{
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('testuser');
+		$this->userSession->method('getUser')->willReturn($user);
+		$this->reportingService->expects($this->never())->method('generateAbsenceReport');
+
+		$response = $this->controller->absence('2024-06-01', '2024-06-30', null, 'date', null, null, null, null, 'bogus_status');
+		$data = $response->getData();
+		$this->assertSame(400, $response->getStatus());
+		$this->assertArrayHasKey('statuses', $data['fields'] ?? []);
+	}
+
+	/**
+	 * FM-03-FILTER: valid filter values are parsed into arrays and forwarded
+	 * to the service — preview and CSV share this exact path.
+	 */
+	public function testAbsenceReportForwardsValidFiltersToService(): void
+	{
+		$userId = 'testuser';
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn($userId);
+		$this->userSession->method('getUser')->willReturn($user);
+
+		$this->reportingService->expects($this->once())
+			->method('generateAbsenceReport')
+			->with(
+				$this->anything(),
+				$this->anything(),
+				$userId,
+				'name',
+				$this->anything(),
+				['vacation', 'sick_leave'],
+				['approved']
+			)
+			->willReturn(['details' => [], 'users' => [], 'total_days' => 0]);
+
+		$response = $this->controller->absence(
+			'2024-06-01', '2024-06-30', null, 'name', null, null, null,
+			'vacation,sick_leave', 'approved'
+		);
+		$this->assertTrue($response->getData()['success']);
+	}
 }
+

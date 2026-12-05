@@ -552,6 +552,17 @@ class ReportingService
 			$report['average_overtime'] = $overtimeCount > 0 ? round($overtimeSum / $overtimeCount, 2) : 0.0;
 		}
 
+		$warnings = [];
+		foreach ($report['users'] as $row) {
+			if ((bool)($row['absence_credit_error'] ?? false)) {
+				$warnings[] = 'absence_credit_unavailable';
+				break;
+			}
+		}
+		if ($warnings !== []) {
+			$report['warnings'] = $warnings;
+		}
+
 		return $report;
 	}
 
@@ -573,7 +584,9 @@ class ReportingService
 		\DateTime $endDate,
 		?string $userId = null,
 		string $sort = 'date',
-		?array $userIds = null
+		?array $userIds = null,
+		?array $typeFilter = null,
+		?array $statusFilter = null,
 	): array {
 		$absences = $userIds !== null
 			? $this->absenceMapper->findByUsersAndDateRange($userIds, $startDate, $endDate)
@@ -581,8 +594,15 @@ class ReportingService
 				? $this->absenceMapper->findByUserAndDateRange($userId, $startDate, $endDate)
 				: $this->absenceMapper->findByDateRange($startDate, $endDate));
 
+		if ($typeFilter !== null && $typeFilter !== []) {
+			$absences = array_values(array_filter($absences, static fn ($a): bool => in_array($a->getType(), $typeFilter, true)));
+		}
+		if ($statusFilter !== null && $statusFilter !== []) {
+			$absences = array_values(array_filter($absences, static fn ($a): bool => in_array($a->getStatus(), $statusFilter, true)));
+		}
+
 		$sortMode = strtolower(trim($sort));
-		if ($sortMode !== 'type') {
+		if (!in_array($sortMode, ['type', 'name'], true)) {
 			$sortMode = 'date';
 		}
 
@@ -597,7 +617,8 @@ class ReportingService
 			'absences_by_type' => [],
 			'absences_by_status' => [],
 			'total_days' => 0,
-			'users' => []
+			'users' => [],
+			'details' => []
 		];
 
 		$userAbsences = [];
@@ -611,6 +632,16 @@ class ReportingService
 		} catch (\Throwable $e) {
 			\OCP\Log\logger('arbeitszeitcheck')->info('absence report attribution skipped: ' . $e->getMessage());
 		}
+
+		$personalnummerByUid = [];
+		if ($userIds !== null) {
+			try {
+				$personalnummerByUid = \OCA\ArbeitszeitCheck\Support\Personalnummer::mapForUsers(\OCP\Server::get(\OCP\IConfig::class), $userIds);
+			} catch (\Throwable $e) {
+				$personalnummerByUid = [];
+			}
+		}
+		$details = [];
 
 		foreach ($absences as $absence) {
 			$type = $absence->getType();
@@ -653,7 +684,7 @@ class ReportingService
 			$attr = $type === \OCA\ArbeitszeitCheck\Db\Absence::TYPE_VACATION
 				? ($attributions[(int)$absence->getId()] ?? null)
 				: null;
-			$userAbsences[$uid]['absences'][] = [
+			$absenceRow = [
 				'id' => $absence->getId(),
 				'type' => $type,
 				'type_label' => \OCA\ArbeitszeitCheck\Support\AbsenceTypeCatalog::label($this->l10n, $type),
@@ -668,6 +699,17 @@ class ReportingService
 				'annual_amount' => $attr['annual_amount'] ?? null,
 				'uv_dates' => $attr['uv_dates'] ?? null,
 			];
+			$userAbsences[$uid]['absences'][] = $absenceRow;
+			$displayName = $userAbsences[$uid]['display_name'];
+			$detailRow = [
+				'user_id' => $uid,
+				'display_name' => $displayName,
+				'sort_name' => self::sortNameForDisplay($displayName !== '' ? $displayName : $uid),
+			] + $absenceRow;
+			if ($userIds !== null) {
+				$detailRow['personalnummer'] = $personalnummerByUid[$uid] ?? '';
+			}
+			$details[] = $detailRow;
 
 			$userAbsences[$uid]['total_days'] += $days;
 			$totalDays += $days;
@@ -675,7 +717,7 @@ class ReportingService
 
 		foreach ($userAbsences as &$userBlock) {
 			usort($userBlock['absences'], static function (array $a, array $b) use ($sortMode): int {
-				if ($sortMode === 'type') {
+				if ($sortMode === 'type' || $sortMode === 'name') {
 					$typeCmp = strcasecmp((string)($a['type'] ?? ''), (string)($b['type'] ?? ''));
 					if ($typeCmp !== 0) {
 						return $typeCmp;
@@ -708,7 +750,35 @@ class ReportingService
 		$report['absence_type_labels'] = $typeLabels;
 		$report['absence_status_labels'] = $statusLabels;
 
+		if ($sortMode === 'name') {
+			$collator = class_exists(\Collator::class) ? new \Collator($this->l10n->getLocaleCode()) : null;
+			$compareNames = static function (string $a, string $b) use ($collator): int {
+				if ($collator !== null) {
+					$result = $collator->compare($a, $b);
+					if ($result !== false && $result !== 0) {
+						return $result;
+					}
+				}
+				return strcasecmp($a, $b);
+			};
+			uasort($userAbsences, static function (array $a, array $b) use ($compareNames): int {
+				$cmp = $compareNames(self::sortNameForDisplay((string)($a['display_name'] ?? $a['user_id'] ?? '')), self::sortNameForDisplay((string)($b['display_name'] ?? $b['user_id'] ?? '')));
+				return $cmp !== 0 ? $cmp : strcmp((string)($a['user_id'] ?? ''), (string)($b['user_id'] ?? ''));
+			});
+			usort($details, static function (array $a, array $b) use ($compareNames): int {
+				$cmp = $compareNames((string)($a['sort_name'] ?? ''), (string)($b['sort_name'] ?? ''));
+				if ($cmp !== 0) return $cmp;
+				$cmp = strcmp((string)($a['user_id'] ?? ''), (string)($b['user_id'] ?? ''));
+				if ($cmp !== 0) return $cmp;
+				$cmp = strcasecmp((string)($a['type'] ?? ''), (string)($b['type'] ?? ''));
+				if ($cmp !== 0) return $cmp;
+				$cmp = strcmp((string)($a['start_date'] ?? ''), (string)($b['start_date'] ?? ''));
+				return $cmp !== 0 ? $cmp : ((int)($a['id'] ?? 0) <=> (int)($b['id'] ?? 0));
+			});
+		}
+
 		$report['users'] = array_values($userAbsences);
+		$report['details'] = $details;
 		$report['total_days'] = $totalDays;
 
 		return $report;
@@ -724,6 +794,15 @@ class ReportingService
 	 */
 	public function generateTeamReport(array $userIds, \DateTime $startDate, \DateTime $endDate): array
 	{
+		// Public contract: inclusive calendar end date, matching the report UI.
+		// Time-entry and violation mappers use exclusive end bounds internally;
+		// absences and overtime use inclusive calendar days. Keep those contracts
+		// explicit here instead of leaking controller-side "+1 day" arithmetic
+		// into the overtime calculation.
+		$endDateInclusive = clone $endDate;
+		$endDateInclusive->setTime(0, 0, 0);
+		$endExclusive = (clone $endDateInclusive)->modify('+1 day');
+
 		$report = [
 			'type' => 'team',
 			'period' => [
@@ -750,10 +829,10 @@ class ReportingService
 				continue;
 			}
 
-			$overtimeData = $this->overtimeService->calculateOvertime($uid, $startDate, $endDate);
-			$entries = $this->timeEntryMapper->findByUserAndDateRange($uid, $startDate, $endDate);
-			$violations = $this->violationMapper->findByDateRange($startDate, $endDate, $uid);
-			$absences = $this->absenceMapper->findByUserAndDateRange($uid, $startDate, $endDate);
+			$overtimeData = $this->overtimeService->calculateOvertime($uid, $startDate, $endDateInclusive);
+			$entries = $this->timeEntryMapper->findByUserAndDateRange($uid, $startDate, $endExclusive);
+			$violations = $this->violationMapper->findByDateRange($startDate, $endExclusive, $uid);
+			$absences = $this->absenceMapper->findByUserAndDateRange($uid, $startDate, $endDateInclusive);
 
 			$totalBreakHours = 0.0;
 			foreach ($entries as $entry) {
@@ -781,10 +860,20 @@ class ReportingService
 				$this->timeZoneService->storageTimeZone(),
 				new \DateTimeImmutable('now')
 			);
+			$memberWorked = (float)($overtimeData['total_hours_worked'] ?? 0.0);
+			$memberCredit = (float)($overtimeData['absence_credit_hours'] ?? 0.0);
+			$memberReduction = (float)($overtimeData['soll_reduction_hours'] ?? 0.0);
+			$memberRequired = (float)($overtimeData['required_hours'] ?? 0.0);
 			$report['members'][] = [
 				'user_id' => $uid,
 				'display_name' => $this->getDisplayName($uid),
-				'total_hours' => round($overtimeData['total_hours_worked'], 2),
+				'total_hours' => round($memberWorked, 2),
+				'absence_credit_hours' => round($memberCredit, 2),
+				'absence_credit_error' => (bool)($overtimeData['absence_credit_error'] ?? false),
+				'soll_reduction_hours' => round($memberReduction, 2),
+				'counted_hours' => round($memberWorked + $memberCredit, 2),
+				'required_hours_before_reduction' => round($memberRequired + $memberReduction, 2),
+				'period_delta_hours' => round((float)($overtimeData['overtime_hours'] ?? 0.0), 2),
 				'required_hours' => $overtimeData['required_hours'],
 				// 'on_demand'|'degraded'|... — additive so report surfaces can
 				// label intent-zero targets instead of showing a bare 0,0.
@@ -929,12 +1018,22 @@ class ReportingService
 	{
 		$periodHours = (float)($overtimeData['overtime_hours'] ?? 0.0);
 		$bank = $this->overtimeBankService->getBankStatus($userId);
+		$workedHours = (float)($overtimeData['total_hours_worked'] ?? 0.0);
+		$absenceCreditHours = (float)($overtimeData['absence_credit_hours'] ?? 0.0);
+		$sollReductionHours = (float)($overtimeData['soll_reduction_hours'] ?? 0.0);
+		$requiredHours = (float)($overtimeData['required_hours'] ?? 0.0);
 
 		return [
 			'user_id' => $userId,
 			'display_name' => $this->getDisplayName($userId),
-			'total_hours_worked' => round((float)($overtimeData['total_hours_worked'] ?? 0), 2),
-			'required_hours' => round((float)($overtimeData['required_hours'] ?? 0), 2),
+			'total_hours_worked' => round($workedHours, 2),
+			'absence_credit_hours' => round($absenceCreditHours, 2),
+			'absence_credit_error' => (bool)($overtimeData['absence_credit_error'] ?? false),
+			'soll_reduction_hours' => round($sollReductionHours, 2),
+			'counted_hours' => round($workedHours + $absenceCreditHours, 2),
+			'required_hours_before_reduction' => round($requiredHours + $sollReductionHours, 2),
+			'period_delta_hours' => round($periodHours, 2),
+			'required_hours' => round($requiredHours, 2),
 			// 'on_demand'|'degraded'|... — additive; report UI labels
 			// intent-zero targets instead of rendering a bare 0,0.
 			'required_hours_basis' => (string)($overtimeData['required_hours_basis'] ?? ''),
@@ -952,6 +1051,22 @@ class ReportingService
 			'banked_hours' => $bank['enabled'] ? round((float)($bank['banked_hours'] ?? 0), 2) : null,
 			'payout_eligible_hours' => $bank['enabled'] ? round((float)($bank['payout_eligible_hours'] ?? 0), 2) : null,
 		];
+	}
+
+	/**
+	 * Deterministic payroll sort key: surname-ish last display-name word first,
+	 * then the full display name. Kept additive so clients can order exactly
+	 * like the server without parsing display names themselves.
+	 */
+	private static function sortNameForDisplay(string $displayName): string
+	{
+		$trimmed = trim(preg_replace('/\s+/u', ' ', $displayName) ?? $displayName);
+		if ($trimmed === '') {
+			return '';
+		}
+		$parts = explode(' ', $trimmed);
+		$last = end($parts);
+		return (is_string($last) ? $last : $trimmed) . ' ' . $trimmed;
 	}
 
 	/**

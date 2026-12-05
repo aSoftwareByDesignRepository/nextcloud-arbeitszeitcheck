@@ -863,7 +863,7 @@ class TimeEntryControllerTest extends TestCase
 			->with('testuser', $this->callback(
 				static fn ($d) => $d instanceof \DateTimeInterface && $d->format('Y-m-d') === '2026-01-01'
 			), $this->callback(
-				static fn ($d) => $d instanceof \DateTimeInterface && $d->format('Y-m-d') === '2026-02-01'
+				static fn ($d) => $d instanceof \DateTimeInterface && $d->format('Y-m-d') === '2026-01-31'
 			))
 			->willReturn(['total_hours_worked' => 10.0]);
 

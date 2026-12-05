@@ -310,6 +310,23 @@ if ($mode === 'list') {
                             <?php endforeach; ?>
                         </select>
                         <p id="absence-type-help" class="form-help"><?php p($l->t('Vacation, sick leave, and other types each follow your organisation’s rules.')); ?></p>
+                        <p id="absence-halfday-disabled-hint"
+                           class="form-help absence-halfday-disabled-hint"
+                           hidden
+                           role="status"
+                           data-eligible-types="<?php
+                                $azcHalfDayHintEligible = array_values(array_filter(
+                                    array_keys($absenceTypeOptions),
+                                    static fn (string $type): bool => \OCA\ArbeitszeitCheck\Support\HalfDayTypePolicy::isEligibleType($type)
+                                ));
+                                p(json_encode($azcHalfDayHintEligible, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '[]');
+                           ?>">
+                            <?php if (!empty($_['showAdminNav'])): ?>
+                                <a href="<?php p($urlGenerator->linkToRoute('arbeitszeitcheck.admin.settingsSection', ['section' => 'compliance'])); ?>#half-day-enabled-legend"><?php p($l->t('Half-day entries for this type are currently disabled. You can enable them under Administration → Settings → Compliance.')); ?></a>
+                            <?php else: ?>
+                                <?php p($l->t('Half-day entries for this type are currently disabled. Please contact your administrator to enable them.')); ?>
+                            <?php endif; ?>
+                        </p>
                         <?php if ($mode !== 'edit' && !empty($showHomeOfficeMigrationHint)): ?>
                         <div class="azc-callout azc-callout--info" role="note">
                             <div class="azc-callout__body">
@@ -1616,7 +1633,19 @@ if ($mode === 'list') {
             let creditTypes = [];
             try { enabledTypes = JSON.parse(group.getAttribute('data-enabled-types') || '[]') || []; } catch (e) { enabledTypes = []; }
             try { creditTypes = JSON.parse(group.getAttribute('data-credit-types') || '[]') || []; } catch (e) { creditTypes = []; }
+            const disabledHint = document.getElementById('absence-halfday-disabled-hint');
+            let halfDayHintEligible = [];
+            try { halfDayHintEligible = JSON.parse(disabledHint ? (disabledHint.getAttribute('data-eligible-types') || '[]') : '[]') || []; } catch (e) { halfDayHintEligible = []; }
             let lastAnnounced = '';
+
+            function updateHalfDayDisabledHint() {
+                if (!disabledHint) return;
+                const t = currentType();
+                const eligible = halfDayHintEligible.indexOf(t) !== -1;
+                const enabled = enabledTypes.indexOf(t) !== -1;
+                const suppressVacationHours = t === 'vacation' && !daysMode;
+                disabledHint.hidden = !(eligible && !enabled && !suppressVacationHours);
+            }
 
             function parseDDMMYYYY(s) {
                 if (!s || !/^\d{2}\.\d{2}\.\d{4}$/.test(s)) return null;
@@ -1738,6 +1767,7 @@ if ($mode === 'list') {
                 syncSlotVisibility();
                 syncBoundaryGroup();
                 syncMultiTip();
+                updateHalfDayDisabledHint();
             }
 
             if (fullRadio) fullRadio.addEventListener('change', function () { updatePreview(); syncSlotVisibility(); });

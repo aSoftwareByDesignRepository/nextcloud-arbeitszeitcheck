@@ -125,6 +125,7 @@ class AdminController extends Controller
 	private UserWorkingTimeModelMapper $userWorkingTimeModelMapper;
 	private WorkingTimeModelMapper $workingTimeModelMapper;
 	private AuditLogMapper $auditLogMapper;
+	private ?\OCA\ArbeitszeitCheck\Service\AbsenceNotificationMailService $absenceNotificationMailService = null;
 	private IUserManager $userManager;
 	private IAppConfig $appConfig;
 	protected IL10N $l10n;
@@ -220,6 +221,7 @@ class AdminController extends Controller
 		?\OCA\ArbeitszeitCheck\Service\WorkforcePolicyService $workforcePolicyService = null,
 		?\OCA\ArbeitszeitCheck\Service\YearEndResetService $yearEndResetService = null,
 		?\OCA\ArbeitszeitCheck\Service\HolidayRuleService $holidayRuleService = null,
+		?\OCA\ArbeitszeitCheck\Service\AbsenceNotificationMailService $absenceNotificationMailService = null,
 	) {
 		parent::__construct($appName, $request);
 		$this->timeEntryMapper = $timeEntryMapper;
@@ -273,6 +275,7 @@ class AdminController extends Controller
 		$this->workforcePolicyService = $workforcePolicyService;
 		$this->yearEndResetService = $yearEndResetService;
 		$this->holidayRuleService = $holidayRuleService;
+		$this->absenceNotificationMailService = $absenceNotificationMailService;
 		$this->setCspService($cspService);
 	}
 
@@ -4691,6 +4694,71 @@ class AdminController extends Controller
 		return substr(hash('sha256', $doc), 0, 16);
 	}
 
+	/**
+	 * FM-05 diagnostics: send one employee-data-free test email to the first
+	 * configured HR recipient or an explicitly supplied valid recipient.
+	 * The browser only learns success/failure — SMTP internals stay in logs.
+	 * Audited with recipient hash + count, never raw addresses.
+	 */
+	#[NoAdminRequired]
+	public function sendHrTestEmail(): JSONResponse
+	{
+		try {
+			if (!$this->permissionService->canViewAdminSettings($this->userId ?? '')) {
+				return new JSONResponse(['success' => false, 'error' => $this->l10n->t('Not found')], Http::STATUS_NOT_FOUND);
+			}
+			$recipient = strtolower(trim((string)($this->request->getParam('recipient') ?? '')));
+			if ($recipient === '') {
+				$configured = $this->normalizeNotificationRecipients(
+					$this->appConfig->getAppValueString(Constants::CONFIG_HR_NOTIFICATION_RECIPIENTS, '')
+				);
+				$recipient = $configured[0] ?? '';
+			}
+			if ($recipient === '' || !filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('Please enter a valid recipient email address.'),
+					'fields' => ['recipient' => $this->l10n->t('Please enter a valid recipient email address.')],
+				], Http::STATUS_BAD_REQUEST);
+			}
+
+			$service = $this->absenceNotificationMailService ?? \OCP\Server::get(\OCA\ArbeitszeitCheck\Service\AbsenceNotificationMailService::class);
+			$ok = $service->sendHrTestEmail($recipient, (string)$this->userId);
+
+			try {
+				$this->auditLogMapper->logAction(
+					(string)$this->userId,
+					'hr_test_email_sent',
+					'admin_settings',
+					null,
+					null,
+					[
+						'recipientHash' => hash('sha256', $recipient),
+						'recipientCount' => 1,
+						'outcome' => $ok ? 'sent' : 'failed',
+					],
+					(string)$this->userId,
+				);
+			} catch (\Throwable $auditError) {
+				// Audit failure must never block diagnostics.
+			}
+
+			if (!$ok) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('Test email could not be sent. Please check the mail server configuration.'),
+				], Http::STATUS_SERVICE_UNAVAILABLE);
+			}
+			return new JSONResponse(['success' => true]);
+		} catch (\Throwable $e) {
+			\OCP\Log\logger('arbeitszeitcheck')->error('AdminController::sendHrTestEmail failed: ' . $e->getMessage(), ['exception' => $e]);
+			return new JSONResponse([
+				'success' => false,
+				'error' => $this->l10n->t('Test email could not be sent. Please check the mail server configuration.'),
+			], Http::STATUS_SERVICE_UNAVAILABLE);
+		}
+	}
+
 	#[NoAdminRequired]
 	public function updateNotificationSettings(): JSONResponse
 	{
@@ -4750,7 +4818,28 @@ class AdminController extends Controller
 				$effectiveEnabled = $writeHrEnabled
 					? (bool)$enabled
 					: $this->toBool($this->appConfig->getAppValueString(Constants::CONFIG_HR_NOTIFICATIONS_ENABLED, '0'));
+				// FM-05: an enabled config without any matrix edge is a silent
+				// no-op — reject the save instead of pretending notifications exist.
+				$effectiveMatrix = $writeHrMatrix
+					? $matrix
+					: $this->normalizeNotificationMatrix(json_decode(
+						$this->appConfig->getAppValueString(Constants::CONFIG_HR_NOTIFICATION_MATRIX_V1, '[]'),
+						true
+					) ?: []);
 				if ($effectiveEnabled) {
+					$hasAnyEdge = false;
+					foreach ($effectiveMatrix as $typeRow) {
+						foreach ((array)$typeRow as $cell) {
+							if ($cell === true) { $hasAnyEdge = true; break 2; }
+						}
+					}
+					if (!$hasAnyEdge) {
+						return new JSONResponse([
+							'success' => false,
+							'error' => $this->l10n->t('Select at least one event in the notification matrix, or disable HR notifications.'),
+							'fields' => ['matrix' => $this->l10n->t('Select at least one event in the notification matrix, or disable HR notifications.')],
+						], Http::STATUS_BAD_REQUEST);
+					}
 					if ($writeHrRecipients && $recipients === []) {
 						return new JSONResponse([
 							'success' => false,

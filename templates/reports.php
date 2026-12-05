@@ -575,6 +575,14 @@ $useAppTeams = $config->getAppValue('arbeitszeitcheck', 'use_app_teams', '0') ==
     window.ArbeitszeitCheck.l10n.premiumHint = <?php echo json_encode($l->t('Hours with a percentage for reporting — not pay, and not your overtime Saldo.'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     window.ArbeitszeitCheck.l10n.premiumEmpty = <?php echo json_encode($l->t('No premium hours in this period.'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     window.ArbeitszeitCheck.l10n.teamDownloadPremiumOk = <?php echo json_encode($l->t('Team download for hour premiums includes one row per person and category.'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.ArbeitszeitCheck.l10n.overtimeCreditWarning = <?php echo json_encode($l->t('Absence credits could not be loaded for at least one employee. The shown overtime may be too low.'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.ArbeitszeitCheck.l10n.overtimeReconciliationHelp = <?php echo json_encode($l->t('Overtime is calculated as counted hours minus reduced target. Counted hours are worked hours plus paid absence credit.'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.ArbeitszeitCheck.l10n.overtimeReconciliationFormula = <?php echo json_encode($l->t('Counted − reduced target = period delta'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.ArbeitszeitCheck.l10n.requiredBeforeReduction = <?php echo json_encode($l->t('Target before reduction'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.ArbeitszeitCheck.l10n.periodDeltaHours = <?php echo json_encode($l->t('Period delta'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.ArbeitszeitCheck.l10n.absenceCreditHours = <?php echo json_encode($l->t('Absence credit'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.ArbeitszeitCheck.l10n.sollReductionHours = <?php echo json_encode($l->t('Soll reduction'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.ArbeitszeitCheck.l10n.countedHours = <?php echo json_encode($l->t('Counted'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     window.ArbeitszeitCheck.l10n.requiredBasisOnDemand = <?php echo json_encode($l->t('On call — no fixed target'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     window.ArbeitszeitCheck.l10n.requiredBasisEstimated = <?php echo json_encode($l->t('(estimated)'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     window.ArbeitszeitCheck.l10n.monthClosureSealed = <?php echo json_encode($l->t('This month is sealed. Figures below match the closed-month snapshot (including frozen hour premiums).'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;

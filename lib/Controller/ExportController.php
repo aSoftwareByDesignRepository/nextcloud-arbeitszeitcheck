@@ -546,6 +546,8 @@ class ExportController extends Controller
 			$sortMode = strtolower(trim((string)($sort ?? $this->request->getParam('sort') ?? 'date')));
 			if ($sortMode === 'type') {
 				$data = $this->sortAbsenceExportRowsByType($data);
+			} elseif ($sortMode === 'name') {
+				$data = $this->sortAbsenceExportRowsByName($data);
 			}
 
 			$filename = 'absences-' . date('Y-m-d') . '.' . $format;
@@ -571,6 +573,45 @@ class ExportController extends Controller
 			$errorData = [['error' => $this->safeExportErrorMessage($e)]];
 			return $this->exportAsCsv($errorData, 'absences-export-error-' . date('Y-m-d') . '.csv', $this->getExportTimezone());
 		}
+	}
+
+	/**
+	 * Payroll detail order: localized surname-ish display name, UID tie-break,
+	 * then type/start. Rows without scoped identity (legacy self export) keep
+	 * an empty identity key but remain deterministic.
+	 *
+	 * @param list<array<string, mixed>> $rows
+	 * @return list<array<string, mixed>>
+	 */
+	private function sortAbsenceExportRowsByName(array $rows): array
+	{
+		$sortName = static function (string $display): string {
+			$display = trim(preg_replace('/\s+/u', ' ', $display) ?? $display);
+			if ($display === '') {
+				return '';
+			}
+			$parts = explode(' ', $display);
+			$last = end($parts);
+			return (is_string($last) ? $last : $display) . ' ' . $display;
+		};
+		$locale = method_exists($this->l10n, 'getLocaleCode') ? $this->l10n->getLocaleCode() : 'en';
+		$collator = class_exists(\Collator::class) ? new \Collator($locale) : null;
+		usort($rows, static function (array $a, array $b) use ($sortName, $collator): int {
+			$an = $sortName((string)($a['display_name'] ?? ''));
+			$bn = $sortName((string)($b['display_name'] ?? ''));
+			$cmp = $collator !== null ? $collator->compare($an, $bn) : false;
+			if ($cmp === false || $cmp === 0) {
+				$cmp = strcasecmp($an, $bn);
+			}
+			if ($cmp !== 0) return $cmp;
+			$cmp = strcmp((string)($a['user_id'] ?? ''), (string)($b['user_id'] ?? ''));
+			if ($cmp !== 0) return $cmp;
+			$cmp = strcasecmp((string)($a['type'] ?? ''), (string)($b['type'] ?? ''));
+			if ($cmp !== 0) return $cmp;
+			$cmp = strcmp((string)($a['start_date'] ?? ''), (string)($b['start_date'] ?? ''));
+			return $cmp !== 0 ? $cmp : ((int)($a['id'] ?? 0) <=> (int)($b['id'] ?? 0));
+		});
+		return $rows;
 	}
 
 	/**

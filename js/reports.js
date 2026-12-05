@@ -649,8 +649,20 @@
 				}
 
 				// Flatten per-user absences for a simple, predictable preview.
-				if (report.users && report.users.length) {
+				if ((report.details && report.details.length) || (report.users && report.users.length)) {
 					const allAbsences = [];
+					if (Array.isArray(report.details)) {
+						report.details.forEach((a) => {
+							allAbsences.push({
+								user_name: a.display_name || a.user_id || '-',
+								type: a.type_label || a.type || '-',
+								start: a.start_date || '',
+								end: a.end_date || '',
+								days: a.days != null ? a.days : '',
+								status: a.status_label || a.status || '-',
+							});
+						});
+					} else {
 					report.users.forEach((u) => {
 						(u.absences || []).forEach((a) => {
 							allAbsences.push({
@@ -663,12 +675,15 @@
 							});
 						});
 					});
+					}
 
+					if (!Array.isArray(report.details)) {
 					allAbsences.sort((a, b) => {
 						const t = String(a.type).localeCompare(String(b.type));
 						if (t !== 0) return t;
 						return String(a.start).localeCompare(String(b.start));
 					});
+					}
 
 					if (allAbsences.length) {
 						html += `<h4 class="report-subhead">${esc(L.details || 'Details')}</h4>`;
@@ -748,11 +763,29 @@
 				}
 			} else if (report.type === 'overtime' && report.users && report.users.length) {
 				const bankOn = report.bank_enabled === true;
+				if (Array.isArray(report.warnings) && report.warnings.indexOf('absence_credit_unavailable') !== -1) {
+					html += `<div class="azc-callout azc-callout--warning" role="alert">${esc(L.overtimeCreditWarning || 'Absence credits could not be loaded for at least one employee. The shown overtime may be too low.')}</div>`;
+				}
+				html += `<p class="report-meta form-help">${esc(L.overtimeReconciliationHelp || 'Overtime is calculated as counted hours minus reduced target.')}</p>`;
+				html += `<div class="report-reconciliation form-help" aria-label="${esc(L.overtimeReconciliationFormula || 'Counted − reduced target = period delta')}">`;
+				report.users.forEach((u) => {
+					const counted = u.counted_hours != null ? u.counted_hours : ((Number(u.total_hours_worked) || 0) + (Number(u.absence_credit_hours) || 0));
+					const beforeReduction = u.required_hours_before_reduction != null ? u.required_hours_before_reduction : u.required_hours;
+					const reduction = u.soll_reduction_hours != null ? u.soll_reduction_hours : 0;
+					const delta = u.period_delta_hours != null ? u.period_delta_hours : u.overtime_hours;
+					const worked = u.total_hours_worked != null ? u.total_hours_worked : 0;
+					const credit = u.absence_credit_hours != null ? u.absence_credit_hours : 0;
+					html += `<div><strong>${esc(u.display_name || u.user_id || '-')}</strong>: ${esc(worked)} + ${esc(credit)} − (${esc(beforeReduction)} − ${esc(reduction)}) = ${esc(delta)}</div>`;
+				});
+				html += `</div>`;
 				html += `<h4 class="report-subhead">${esc(L.users || 'Users')}</h4>`;
 				html += `<div class="table-container" role="region"><table class="table table--hover azc-table--responsive report-table"><thead><tr>`
 					+ `<th>${esc(L.name || 'Name')}</th>`
 					+ `<th>${esc(L.workedHours || L.hours || 'Worked')}</th>`
 					+ `<th>${esc(L.requiredHours || 'Required')}</th>`
+					+ `<th>${esc(L.absenceCreditHours || 'Absence credit')}</th>`
+					+ `<th>${esc(L.sollReductionHours || 'Soll reduction')}</th>`
+					+ `<th>${esc(L.countedHours || 'Counted')}</th>`
 					+ `<th>${esc(L.periodOvertime || 'Period +')}</th>`
 					+ `<th>${esc(L.periodUndertime || 'Period −')}</th>`
 					+ `<th>${esc(bankOn ? (L.effectiveBalance || 'Effective balance') : (L.balance || 'Balance'))}</th>`
@@ -775,6 +808,9 @@
 											+ (u.required_hours_basis === 'degraded' ? ' ' + (L.requiredBasisEstimated || '(estimated)') : '')
 											+ (u.required_hours_basis === 'segmented' ? ' ' + (L.requiredBasisSegmented || '(periods)') : '')
 										: '-')))
+						+ reportTd(L.absenceCreditHours || 'Absence credit', esc(u.absence_credit_hours != null ? u.absence_credit_hours : '0'))
+						+ reportTd(L.sollReductionHours || 'Soll reduction', esc(u.soll_reduction_hours != null ? u.soll_reduction_hours : '0'))
+						+ reportTd(L.countedHours || 'Counted', esc(u.counted_hours != null ? u.counted_hours : '-'))
 						+ reportTd(L.periodOvertime || 'Period +', esc(u.period_overtime_hours != null ? u.period_overtime_hours : (u.overtime_hours > 0 ? u.overtime_hours : '0')))
 						+ reportTd(L.periodUndertime || 'Period −', esc(u.period_undertime_hours != null ? u.period_undertime_hours : '-'))
 						+ reportTd(bankOn ? (L.effectiveBalance || 'Effective balance') : (L.balance || 'Balance'), esc(u.effective_balance != null ? u.effective_balance : (u.cumulative_balance != null ? u.cumulative_balance : '-')))
@@ -1124,7 +1160,11 @@
 				// Payroll-friendly absence preview: same type-then-date order as CSV export.
 				if (reportType === 'absence') {
 					const u = new URL(url, window.location.origin);
-					u.searchParams.set('sort', 'type');
+					u.searchParams.set('sort', 'name');
+					const types = selectedChipValues('report-absence-type-chips', 'data-absence-type');
+					const statuses = selectedChipValues('report-absence-status-chips', 'data-absence-status');
+					if (types) u.searchParams.set('types', types);
+					if (statuses) u.searchParams.set('statuses', statuses);
 					url = u.toString();
 				}
 			}
@@ -1319,6 +1359,13 @@
 			// Trailing additive column — 'on_demand'|'degraded'|... so a
 			// contractual zero target is distinguishable from a computed one.
 			headers.push('required_basis');
+			headers.push(
+				'absence_credit_h',
+				'soll_reduction_h',
+				'counted_h',
+				'required_before_reduction_h',
+				'period_delta_h',
+			);
 			const rows = [headers.join(';')];
 			report.users.forEach((u) => {
 				const cols = [
@@ -1334,6 +1381,13 @@
 					cols.push(csvCell(u.banked_hours), csvCell(u.payout_eligible_hours));
 				}
 				cols.push(csvCell(u.required_hours_basis));
+				cols.push(
+					csvCell(u.absence_credit_hours),
+					csvCell(u.soll_reduction_hours),
+					csvCell(u.counted_hours),
+					csvCell(u.required_hours_before_reduction),
+					csvCell(u.period_delta_hours),
+				);
 				rows.push(cols.join(';'));
 			});
 			const csv = '\uFEFF' + rows.join('\n');
@@ -1427,7 +1481,7 @@
 						urlObj.searchParams.set('format', format);
 					}
 					if (reportType === 'absence') {
-						urlObj.searchParams.set('sort', 'type');
+						urlObj.searchParams.set('sort', 'name');
 						const types = selectedChipValues('report-absence-type-chips', 'data-absence-type');
 						const statuses = selectedChipValues('report-absence-status-chips', 'data-absence-status');
 						if (types) {
@@ -1621,7 +1675,7 @@
 				if (endIso) urlObj.searchParams.set('endDate', endIso);
 				if (format) urlObj.searchParams.set('format', format);
 				if (reportType === 'absence') {
-					urlObj.searchParams.set('sort', 'type');
+					urlObj.searchParams.set('sort', 'name');
 				}
 				const layoutVal = exportLayoutSelect ? exportLayoutSelect.value : 'long';
 				if (

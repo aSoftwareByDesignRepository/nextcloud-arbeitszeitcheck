@@ -3565,4 +3565,229 @@ class ManagerControllerTest extends TestCase
 		$this->assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $response->getStatus());
 		$this->assertSame('already_ended', $response->getData()['error_code']);
 	}
+
+	// ── FM-04: manager manual close of open sessions ─────────────────────
+
+	private function fm04Actor(): void
+	{
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('mgr');
+		$this->userSession->method('getUser')->willReturn($user);
+		$this->canAccessManagerDashboard = true;
+	}
+
+	private function fm04OpenEntry(string $status = TimeEntry::STATUS_ACTIVE, string $uid = 'emp1'): TimeEntry
+	{
+		$entry = new TimeEntry();
+		$entry->setId(77);
+		$entry->setUserId($uid);
+		$entry->setStatus($status);
+		$entry->setStartTime(new \DateTime('2026-03-10 08:00:00'));
+		$entry->setCreatedAt(new \DateTime('2026-03-10 08:00:00'));
+		$entry->setUpdatedAt(new \DateTime('2026-03-10 08:05:00'));
+		return $entry;
+	}
+
+	private function fm04Params(array $override = []): array
+	{
+		return array_merge([
+			'endTime' => '2026-03-10T12:00:00',
+			'reason' => 'Employee forgot to clock out.',
+		], $override);
+	}
+
+	public function testClockOutEmployeeTimeEntryForeignEntryUniform404(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry();
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(false);
+		$this->request->method('getParams')->willReturn($this->fm04Params());
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertSame(Http::STATUS_NOT_FOUND, $r->getStatus());
+	}
+
+	public function testClockOutEmployeeTimeEntryNonexistentUniform404(): void
+	{
+		$this->fm04Actor();
+		$this->timeEntryMapper->method('find')->willThrowException(new DoesNotExistException('nope'));
+		$this->request->method('getParams')->willReturn($this->fm04Params());
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(999);
+		// Existence oracle check: identical status and body shape as foreign-entry 404.
+		$this->assertSame(Http::STATUS_NOT_FOUND, $r->getStatus());
+		$this->assertArrayNotHasKey('entry', $r->getData());
+	}
+
+	public function testClockOutEmployeeTimeEntrySelfTargetForbidden(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry(TimeEntry::STATUS_ACTIVE, 'mgr');
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->request->method('getParams')->willReturn($this->fm04Params());
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertSame(Http::STATUS_FORBIDDEN, $r->getStatus());
+	}
+
+	public function testClockOutEmployeeTimeEntryReasonValidation(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry();
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+
+		$this->request->method('getParams')->willReturn($this->fm04Params(['reason' => 'short']));
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$d = $r->getData();
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $r->getStatus());
+		$this->assertSame('invalid_reason', $d['error_code']);
+		$this->assertArrayHasKey('reason', $d['fields']);
+	}
+
+	public function testClockOutEmployeeTimeEntryRejectsCompletedEntry(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry(TimeEntry::STATUS_COMPLETED);
+		$entry->setEndTime(new \DateTime('2026-03-10 12:00:00'));
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+		$this->request->method('getParams')->willReturn($this->fm04Params());
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertSame(Http::STATUS_CONFLICT, $r->getStatus());
+		$this->assertSame('entry_not_open', $r->getData()['error_code']);
+	}
+
+	public function testClockOutEmployeeTimeEntryRejectsPendingCorrection(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry(TimeEntry::STATUS_PENDING_APPROVAL);
+		// A pending proposal lives inside the justification JSON — getSummary()
+		// surfaces it as hasPendingProposal; the row carries pending_approval.
+		$entry->setJustification(json_encode(['proposed' => ['endTime' => '2026-03-10T17:00:00']]));
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+		$this->request->method('getParams')->willReturn($this->fm04Params());
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertSame(Http::STATUS_CONFLICT, $r->getStatus());
+		$this->assertSame('correction_pending', $r->getData()['error_code']);
+	}
+
+	public function testClockOutEmployeeTimeEntryCasMismatchConflict(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry();
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+		$this->request->method('getParams')->willReturn($this->fm04Params([
+			'expectedUpdatedAt' => '1999-01-01T00:00:00+00:00',
+		]));
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertSame(Http::STATUS_CONFLICT, $r->getStatus());
+		$this->assertSame('entry_modified', $r->getData()['error_code']);
+	}
+
+	public function testClockOutEmployeeTimeEntryRejectsFutureEnd(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry();
+		$entry->setStartTime(new \DateTime('-2 hours'));
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+		$this->request->method('getParams')->willReturn($this->fm04Params([
+			'endTime' => (new \DateTime('+2 hours'))->format('c'),
+		]));
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $r->getStatus());
+		$this->assertSame('invalid_end_time', $r->getData()['error_code']);
+	}
+
+	public function testClockOutEmployeeTimeEntryRejectsEndBeforeStart(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry();
+		$entry->setStartTime(new \DateTime('-1 hour'));
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+		$this->request->method('getParams')->willReturn($this->fm04Params([
+			'endTime' => (new \DateTime('-2 hours'))->format('c'),
+		]));
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $r->getStatus());
+		$this->assertSame('invalid_end_time', $r->getData()['error_code']);
+	}
+
+	public function testClockOutEmployeeTimeEntryActiveHappyPathDelegatesAndNotifies(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry();
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+		$this->request->method('getParams')->willReturn($this->fm04Params());
+
+		$this->timeTrackingService->expects($this->once())
+			->method('clockOutAt')
+			->with(
+				'emp1',
+				77,
+				$this->isInstanceOf(\DateTimeInterface::class),
+				'mgr', // performedBy — audit actor
+				'manager_clock_out',
+				'manager_clock_out',
+				$this->callback(static function (array $meta): bool {
+					return ($meta['manager_clock_out_reason'] ?? null) === 'Employee forgot to clock out.'
+						&& ($meta['performed_by'] ?? null) === 'mgr'
+						&& ($meta['original_status'] ?? null) === TimeEntry::STATUS_ACTIVE;
+				})
+			)
+			->willReturn($entry);
+		$this->timeTrackingService->expects($this->never())->method('completePausedEntry');
+
+		$this->notificationService->expects($this->once())
+			->method('notifyTimeEntryManagerClockOut')
+			->with('emp1', $this->anything(), $this->anything(), 'Employee forgot to clock out.');
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertTrue($r->getData()['success']);
+	}
+
+	public function testClockOutEmployeeTimeEntryPausedDelegatesToPausedPath(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry(TimeEntry::STATUS_PAUSED);
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+		$this->request->method('getParams')->willReturn($this->fm04Params());
+
+		$this->timeTrackingService->expects($this->once())
+			->method('completePausedEntry')
+			->with('emp1', 77, $this->isInstanceOf(\DateTime::class), 'mgr', 'manager_clock_out')
+			->willReturn($entry);
+		$this->timeTrackingService->expects($this->never())->method('clockOutAt');
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertTrue($r->getData()['success']);
+	}
+
+	public function testClockOutEmployeeTimeEntryNotificationFailureNonBlocking(): void
+	{
+		$this->fm04Actor();
+		$entry = $this->fm04OpenEntry();
+		$this->timeEntryMapper->method('find')->willReturn($entry);
+		$this->permissionService->method('canManageEmployee')->willReturn(true);
+		$this->request->method('getParams')->willReturn($this->fm04Params());
+		$this->timeTrackingService->method('clockOutAt')->willReturn($entry);
+		$this->notificationService->method('notifyTimeEntryManagerClockOut')
+			->willThrowException(new \RuntimeException('notification backend down'));
+
+		$r = $this->controller->clockOutEmployeeTimeEntry(77);
+		$this->assertTrue($r->getData()['success'], 'notification failure must never fail the close');
+	}
 }
+

@@ -384,8 +384,6 @@ class ReportController extends Controller
 			if ($days > Constants::MAX_EXPORT_DATE_RANGE_DAYS) {
 				throw new BusinessRuleException($this->l10n->t('Export date range must not exceed %d days. Please narrow the range.', [Constants::MAX_EXPORT_DATE_RANGE_DAYS]));
 			}
-			$endExclusive = (clone $end)->modify('+1 day');
-
 			$currentUserId = $this->getUserId();
 			// Special case: admin organization scope (userId="") -> report for all enabled users.
 			$reportUserId = null;
@@ -398,7 +396,7 @@ class ReportController extends Controller
 				$this->ensureCanAccessUserReport($currentUserId, $reportUserId);
 			}
 
-			$report = $this->reportingService->generateOvertimeReport($start, $endExclusive, $reportUserId);
+			$report = $this->reportingService->generateOvertimeReport($start, $end, $reportUserId);
 
 			return new JSONResponse([
 				'success' => true,
@@ -561,6 +559,8 @@ class ReportController extends Controller
 		?string $userIds = null,
 		?string $teamId = null,
 		?string $scope = null,
+		?string $types = null,
+		?string $statuses = null,
 	): JSONResponse {
 		try {
 			$currentUserId = $this->getUserId();
@@ -623,7 +623,53 @@ class ReportController extends Controller
 		$endInclusive = $end;
 
 		$sortMode = strtolower(trim((string)($sort ?? $this->request->getParam('sort') ?? 'date')));
-		$report = $this->reportingService->generateAbsenceReport($start, $endInclusive, $reportUserId, $sortMode, $reportUserIds);
+
+		$parseList = static function (?string $raw): array {
+			if ($raw === null || trim($raw) === '') {
+				return [];
+			}
+			return array_values(array_unique(array_filter(array_map('trim', explode(',', $raw)), static fn (string $v): bool => $v !== '')));
+		};
+		$typeList = $parseList($types);
+		$statusList = $parseList($statuses);
+		$fieldErrors = [];
+		foreach ($typeList as $typeValue) {
+			if (!\OCA\ArbeitszeitCheck\Support\AbsenceTypeCatalog::isValid($typeValue)) {
+				$fieldErrors['types'] = $this->l10n->t('Invalid absence type.');
+				break;
+			}
+		}
+		$allowedStatuses = [
+			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_PENDING,
+			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_SUBSTITUTE_PENDING,
+			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_SUBSTITUTE_DECLINED,
+			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_APPROVED,
+			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_REJECTED,
+			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_CANCELLED,
+		];
+		foreach ($statusList as $statusValue) {
+			if (!in_array($statusValue, $allowedStatuses, true)) {
+				$fieldErrors['statuses'] = $this->l10n->t('Invalid status filter.');
+				break;
+			}
+		}
+		if ($fieldErrors !== []) {
+			return new JSONResponse([
+				'success' => false,
+				'error' => reset($fieldErrors),
+				'fields' => $fieldErrors,
+			], \OCP\AppFramework\Http::STATUS_BAD_REQUEST);
+		}
+
+		$report = $this->reportingService->generateAbsenceReport(
+			$start,
+			$endInclusive,
+			$reportUserId,
+			$sortMode,
+			$reportUserIds,
+			$typeList !== [] ? $typeList : null,
+			$statusList !== [] ? $statusList : null,
+		);
 
 			return new JSONResponse([
 				'success' => true,
@@ -709,7 +755,7 @@ class ReportController extends Controller
 				}
 			}
 
-		$report = $this->reportingService->generateTeamReport($teamUserIds, $start, $endExclusive);
+		$report = $this->reportingService->generateTeamReport($teamUserIds, $start, $end);
 
 		// Payroll handoff: personalnummer identity field per member — same key
 		// in JSON and CSV (right after display_name in the CSV builder).
@@ -969,9 +1015,14 @@ class ReportController extends Controller
 			'entries_count',
 			'home_office_days',
 			'external_appointment_days',
-			// Trailing additive column — 'on_demand'|'degraded'|... lets
-			// downstream tell a contractual zero target from a computed one.
+			// Trailing additive columns — contractual-zero basis first (legacy
+			// additive position), then payroll reconciliation components.
 			'required_hours_basis',
+			'absence_credit_hours',
+			'soll_reduction_hours',
+			'counted_hours',
+			'required_hours_before_reduction',
+			'period_delta_hours',
 		];
 
 		$fp = fopen('php://temp', 'r+');
@@ -1001,6 +1052,11 @@ class ReportController extends Controller
 					isset($member['home_office_days']) ? (string)$member['home_office_days'] : '',
 					isset($member['external_appointment_days']) ? (string)$member['external_appointment_days'] : '',
 					isset($member['required_hours_basis']) ? self::sanitizeCsvCellValue((string)$member['required_hours_basis']) : '',
+					isset($member['absence_credit_hours']) ? (string)$member['absence_credit_hours'] : '',
+					isset($member['soll_reduction_hours']) ? (string)$member['soll_reduction_hours'] : '',
+					isset($member['counted_hours']) ? (string)$member['counted_hours'] : '',
+					isset($member['required_hours_before_reduction']) ? (string)$member['required_hours_before_reduction'] : '',
+					isset($member['period_delta_hours']) ? (string)$member['period_delta_hours'] : '',
 				];
 				fputcsv($fp, $row);
 			}

@@ -668,10 +668,10 @@ class OvertimeServiceTest extends TestCase
 	}
 
 	/**
-	 * When overtime tracking_from is set, the anchor calendar day must not
-	 * contribute standalone target hours (avoids “−8 h” before first clock-in).
+	 * The opening balance starts at 00:00 on the tracking anchor day; the
+	 * anchor day itself then accrues normal net overtime against its Soll.
 	 */
-	public function testTrackingFromAnchorDayWaivesDailyTarget(): void
+	public function testTrackingFromAnchorDayUsesNormalDailyTarget(): void
 	{
 		$userId = 'testuser';
 
@@ -712,11 +712,111 @@ class OvertimeServiceTest extends TestCase
 			->willReturn([]);
 
 		$onlyAnchor = $service->calculateOvertime($userId, new \DateTime('2024-01-02'), new \DateTime('2024-01-02'));
-		$this->assertSame(0.0, $onlyAnchor['required_hours']);
-		$this->assertSame(0.0, $onlyAnchor['overtime_hours']);
+		$this->assertSame(8.0, $onlyAnchor['required_hours']);
+		$this->assertSame(-8.0, $onlyAnchor['overtime_hours']);
 
 		$anchorPlusNext = $service->calculateOvertime($userId, new \DateTime('2024-01-02'), new \DateTime('2024-01-03'));
-		$this->assertSame(8.0, $anchorPlusNext['required_hours']);
+		$this->assertSame(16.0, $anchorPlusNext['required_hours']);
+	}
+
+	/**
+	 * Customer regression: 9.02 h worked on a 8 h-Soll tracking anchor day
+	 * yields +1.02 h net overtime, never +9.02 h gross worked time.
+	 */
+	public function testTrackingFromAnchorDayCountsNetCustomerCase(): void
+	{
+		$userId = 'philip';
+
+		$overtimeSettings = $this->createMock(UserOvertimeSettingsService::class);
+		$overtimeSettings->method('getTrackingFrom')->willReturn(new \DateTimeImmutable('2026-10-01'));
+		$overtimeSettings->method('getOpeningBalanceHours')->willReturn(0.0);
+		$overtimeSettings->method('resolveEffectiveYearStart')->willReturn(new \DateTime('2026-10-01 00:00:00'));
+
+		$holiday = $this->createMock(HolidayService::class);
+		$holiday->method('computeWorkingDaysForUser')->willReturn(1.0);
+		$service = new OvertimeService(
+			$this->timeEntryMapper,
+			$this->workingTimeModelMapper,
+			$this->userWorkingTimeModelMapper,
+			$this->l10n,
+			$holiday,
+			$overtimeSettings,
+			null,
+			null,
+			$this->assignmentResolver,
+		);
+
+		$this->userWorkingTimeModelMapper->method('findByUser')->willReturn([]);
+		$entry = new TimeEntry();
+		$entry->setUserId($userId);
+		$entry->setStatus(TimeEntry::STATUS_COMPLETED);
+		$entry->setStartTime(new \DateTime('2026-10-01 08:00:00'));
+		$entry->setEndTime(new \DateTime('2026-10-01 17:01:12'));
+		$entry->setBreaks(json_encode([]));
+		$this->timeEntryMapper->method('findByUserAndDateRange')->willReturn([$entry]);
+
+		$result = $service->calculateOvertime($userId, new \DateTime('2026-10-01'), new \DateTime('2026-10-01'));
+
+		$this->assertSame(9.02, $result['total_hours_worked']);
+		$this->assertSame(8.0, $result['required_hours']);
+		$this->assertSame(1.02, $result['overtime_hours']);
+	}
+
+	/**
+	 * Carry-in is end-exclusive at the day boundary: the first visible report
+	 * day must not also be included in the carry-in calculation.
+	 */
+	public function testCumulativeWorkDeltaEndIsExclusive(): void
+	{
+		$userId = 'boundaryuser';
+		$holiday = $this->createMock(HolidayService::class);
+		$holiday->method('computeWorkingDaysForUser')->willReturnCallback(static function (string $_uid, \DateTime $start, \DateTime $end): float {
+			$days = 0.0;
+			for ($d = (clone $start)->setTime(0, 0, 0); $d <= $end; $d->modify('+1 day')) {
+				if ((int)$d->format('N') <= 5) {
+					$days += 1.0;
+				}
+			}
+			return $days;
+		});
+		$service = new OvertimeService(
+			$this->timeEntryMapper,
+			$this->workingTimeModelMapper,
+			$this->userWorkingTimeModelMapper,
+			$this->l10n,
+			$holiday,
+			$this->overtimeSettingsService,
+			null,
+			null,
+			$this->assignmentResolver,
+		);
+		$this->userWorkingTimeModelMapper->method('findByUser')->willReturn([]);
+
+		$mk = static function (string $day, string $endTime) use ($userId): TimeEntry {
+			$entry = new TimeEntry();
+			$entry->setUserId($userId);
+			$entry->setStatus(TimeEntry::STATUS_COMPLETED);
+			$entry->setStartTime(new \DateTime($day . ' 08:00:00'));
+			$entry->setEndTime(new \DateTime($day . ' ' . $endTime));
+			$entry->setBreaks(json_encode([]));
+			return $entry;
+		};
+		$entries = [
+			$mk('2024-01-01', '17:00:00'), // +1 h against 8 h Soll
+			$mk('2024-01-02', '14:00:00'), // −2 h against 8 h Soll
+		];
+		$this->timeEntryMapper->method('findByUserAndDateRange')->willReturnCallback(
+			static function (string $_uid, \DateTime $from, \DateTime $to) use ($entries): array {
+				return array_values(array_filter($entries, static function (TimeEntry $entry) use ($from, $to): bool {
+					$start = $entry->getStartTime();
+					return $start !== null && $start >= $from && $start <= $to;
+				}));
+			}
+		);
+
+		$delta = $service->getCumulativeWorkDelta($userId, new \DateTime('2024-01-01'), new \DateTime('2024-01-02'));
+
+		$this->assertSame(1.0, $delta);
 	}
 
 	/**
@@ -1133,6 +1233,146 @@ class OvertimeServiceTest extends TestCase
 			null,
 			$this->assignmentResolver,
 		);
+	}
+
+	/**
+	 * Customer undertime case: 6 h worked on an 8 h-Soll anchor day is
+	 * visible as −2 h; the anchor-day target is not waived.
+	 */
+	public function testTrackingFromAnchorDayCountsUndertimeCustomerCase(): void
+	{
+		$userId = 'philip';
+		$overtimeSettings = $this->createMock(UserOvertimeSettingsService::class);
+		$overtimeSettings->method('getTrackingFrom')->willReturn(new \DateTimeImmutable('2026-10-01'));
+		$overtimeSettings->method('getOpeningBalanceHours')->willReturn(0.0);
+		$overtimeSettings->method('resolveEffectiveYearStart')->willReturn(new \DateTime('2026-10-01 00:00:00'));
+		$holiday = $this->createMock(HolidayService::class);
+		$holiday->method('computeWorkingDaysForUser')->willReturn(1.0);
+		$service = new OvertimeService(
+			$this->timeEntryMapper,
+			$this->workingTimeModelMapper,
+			$this->userWorkingTimeModelMapper,
+			$this->l10n,
+			$holiday,
+			$overtimeSettings,
+			null,
+			null,
+			$this->assignmentResolver,
+		);
+		$this->userWorkingTimeModelMapper->method('findByUser')->willReturn([]);
+		$entry = new TimeEntry();
+		$entry->setUserId($userId);
+		$entry->setStatus(TimeEntry::STATUS_COMPLETED);
+		$entry->setStartTime(new \DateTime('2026-10-01 08:00:00'));
+		$entry->setEndTime(new \DateTime('2026-10-01 14:00:00'));
+		$entry->setBreaks(json_encode([]));
+		$this->timeEntryMapper->method('findByUserAndDateRange')->willReturn([$entry]);
+
+		$result = $service->calculateOvertime($userId, new \DateTime('2026-10-01'), new \DateTime('2026-10-01'));
+
+		$this->assertSame(6.0, $result['total_hours_worked']);
+		$this->assertSame(8.0, $result['required_hours']);
+		$this->assertSame(-2.0, $result['overtime_hours']);
+	}
+
+	/**
+	 * Before the first accrual instant the opening balance does not exist yet;
+	 * it must not leak into cumulative balance fields for earlier reports.
+	 */
+	public function testRangeBeforeTrackingFromExcludesOpeningBalance(): void
+	{
+		$userId = 'futureuser';
+		$anchor = new \DateTimeImmutable('2026-10-01');
+		$overtimeSettings = $this->createMock(UserOvertimeSettingsService::class);
+		$overtimeSettings->method('getTrackingFrom')->willReturn($anchor);
+		$overtimeSettings->method('getOpeningBalanceHours')->willReturn(-3.0);
+		$overtimeSettings->method('resolveEffectiveYearStart')->willReturn(new \DateTime('2026-10-01 00:00:00'));
+		$holiday = $this->createMock(HolidayService::class);
+		$holiday->method('computeWorkingDaysForUser')->willReturn(0.0);
+		$service = new OvertimeService(
+			$this->timeEntryMapper,
+			$this->workingTimeModelMapper,
+			$this->userWorkingTimeModelMapper,
+			$this->l10n,
+			$holiday,
+			$overtimeSettings,
+			null,
+			null,
+			$this->assignmentResolver,
+		);
+		$this->userWorkingTimeModelMapper->method('findByUser')->willReturn([]);
+		$this->timeEntryMapper->expects($this->never())->method('findByUserAndDateRange');
+
+		$result = $service->calculateOvertime($userId, new \DateTime('2026-09-01'), new \DateTime('2026-09-30'));
+
+		$this->assertSame(0.0, $result['cumulative_balance_before']);
+		$this->assertSame(0.0, $result['cumulative_balance_after']);
+		$this->assertSame(-3.0, $result['opening_balance_hours']);
+	}
+
+	/**
+	 * Anchor day under rotation uses the roster target source exactly like
+	 * any other day — no anchor-specific substitute target exists.
+	 */
+	public function testTrackingAnchorDayUsesRotationTargetSource(): void
+	{
+		$rotation = $this->createMock(DutyRotationSollProvider::class);
+		$rotation->method('isEnabledForOrg')->willReturn(true);
+		$rotation->method('requiredHoursForDateRange')->willReturn(7.5);
+		$overtimeSettings = $this->createMock(UserOvertimeSettingsService::class);
+		$overtimeSettings->method('getTrackingFrom')->willReturn(new \DateTimeImmutable('2026-10-01'));
+		$overtimeSettings->method('getOpeningBalanceHours')->willReturn(0.0);
+		$overtimeSettings->method('resolveEffectiveYearStart')->willReturn(new \DateTime('2026-10-01 00:00:00'));
+		$service = new OvertimeService(
+			$this->timeEntryMapper,
+			$this->workingTimeModelMapper,
+			$this->userWorkingTimeModelMapper,
+			$this->l10n,
+			$this->holidayCalendarService,
+			$overtimeSettings,
+			$rotation,
+			null,
+			$this->assignmentResolver,
+		);
+		$this->timeEntryMapper->method('findByUserAndDateRange')->willReturn([]);
+
+		$result = $service->calculateOvertime('alice', new \DateTime('2026-10-01'), new \DateTime('2026-10-01'));
+
+		$this->assertSame(7.5, $result['required_hours']);
+		$this->assertSame(-7.5, $result['overtime_hours']);
+	}
+
+	/**
+	 * Weekday-schedule + half-holiday weight on the anchor day uses the same
+	 * target arithmetic as any other day (Thu BANSS 8.5 h × remaining 0.5).
+	 */
+	public function testTrackingAnchorDayUsesWeekdayScheduleAndHolidayWeight(): void
+	{
+		$userId = 'scheduleuser';
+		$this->buildAssignedModel($userId, 9, 8.0, 40.0, \OCA\ArbeitszeitCheck\Support\WeekdaySchedule::banssPreset());
+		$overtimeSettings = $this->createMock(UserOvertimeSettingsService::class);
+		$overtimeSettings->method('getTrackingFrom')->willReturn(new \DateTimeImmutable('2026-10-01')); // Thursday
+		$overtimeSettings->method('getOpeningBalanceHours')->willReturn(0.0);
+		$overtimeSettings->method('resolveEffectiveYearStart')->willReturn(new \DateTime('2026-10-01 00:00:00'));
+		$holiday = $this->createMock(HolidayService::class);
+		$holiday->method('getHolidayWeightForUser')->willReturn(0.5);
+		$service = new OvertimeService(
+			$this->timeEntryMapper,
+			$this->workingTimeModelMapper,
+			$this->userWorkingTimeModelMapper,
+			$this->l10n,
+			$holiday,
+			$overtimeSettings,
+			null,
+			null,
+			$this->assignmentResolver,
+		);
+		$this->timeEntryMapper->method('findByUserAndDateRange')->willReturn([]);
+
+		$result = $service->calculateOvertime($userId, new \DateTime('2026-10-01'), new \DateTime('2026-10-01'));
+
+		$this->assertSame(4.25, $result['required_hours']);
+		$this->assertSame(-4.25, $result['overtime_hours']);
 	}
 
 	/**

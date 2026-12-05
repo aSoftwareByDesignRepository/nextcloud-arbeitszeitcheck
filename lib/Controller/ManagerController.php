@@ -1971,9 +1971,23 @@ class ManagerController extends Controller
 			);
 
 			$entryRows = [];
+			$plannedEndModelCache = [];
+			$plannedEndResolver = null;
 			foreach ($entries as $entry) {
 				$row = $entry->getSummary();
 				$row['displayName'] = $this->getDisplayName($entry->getUserId());
+				if (in_array($entry->getStatus(), [TimeEntry::STATUS_ACTIVE, TimeEntry::STATUS_BREAK, TimeEntry::STATUS_PAUSED], true)) {
+					try {
+						$plannedEndResolver ??= \OCP\Server::get(\OCA\ArbeitszeitCheck\Service\PlannedEndResolver::class);
+						$planned = $plannedEndResolver->resolve($entry->getUserId(), $entry, $this->timeZoneService->nowInStorage(), $plannedEndModelCache);
+						if (($planned['end'] ?? null) instanceof \DateTimeInterface) {
+							$row['suggestedClockOut'] = $planned['end']->format('c');
+						}
+					} catch (\Throwable $e) {
+						// A missing schedule only removes the prefill suggestion;
+						// the manager can still enter the truthful end manually.
+					}
+				}
 				$entryRows[] = $row;
 			}
 
@@ -3093,6 +3107,229 @@ class ManagerController extends Controller
 	/**
 	 * Create a completed manual time entry for a managed employee (HR / migration corrections).
 	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+
+	/**
+	 * POST /api/manager/time-entries/{timeEntryId}/clock-out
+	 *
+	 * Manual repair close for a managed employee's forgotten open session.
+	 * The write itself stays inside TimeTrackingService's clock-out paths;
+	 * this controller only validates scope, input, CAS and post-commit notice.
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function clockOutEmployeeTimeEntry(int $timeEntryId): JSONResponse
+	{
+		$notFound = function (): JSONResponse {
+			return new JSONResponse([
+				'success' => false,
+				'error' => $this->l10n->t('Time entry not found'),
+			], Http::STATUS_NOT_FOUND);
+		};
+
+		try {
+			$actorUserId = $this->getUserId();
+			$accessResponse = $this->ensureManagerReadAccess($actorUserId, 'clock_out_employee_time_entry');
+			if ($accessResponse !== null) {
+				return $accessResponse;
+			}
+
+			try {
+				$entry = $this->timeEntryMapper->find($timeEntryId);
+			} catch (DoesNotExistException $e) {
+				return $notFound();
+			}
+
+			$targetUserId = $entry->getUserId();
+			if ($targetUserId === $actorUserId) {
+				return $this->selfTargetForbiddenResponse('time_entries', 'clock_out_employee_time_entry', $targetUserId);
+			}
+			if (!$this->permissionService->canManageEmployee($actorUserId, $targetUserId)) {
+				$this->permissionService->logPermissionDenied($actorUserId, 'clock_out_employee_time_entry', 'time_entry', (string)$timeEntryId);
+				return $notFound();
+			}
+			$targetUser = $this->userManager->get($targetUserId);
+			if ($targetUser === null || !$targetUser->isEnabled()) {
+				return $notFound();
+			}
+
+			$params = $this->request->getParams();
+			$reason = trim($this->requestParamString($params, 'reason'));
+			$reasonLength = function_exists('mb_strlen') ? mb_strlen($reason) : strlen($reason);
+			if ($reasonLength < 10 || $reasonLength > 2000) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('Please enter a reason between 10 and 2000 characters.'),
+					'error_code' => 'invalid_reason',
+					'fields' => ['reason' => $this->l10n->t('Please enter a reason between 10 and 2000 characters.')],
+				], Http::STATUS_BAD_REQUEST);
+			}
+
+			$originalStatus = (string)$entry->getStatus();
+			// Pending correction first: such rows carry status pending_approval,
+			// so checking entry_not_open first would mislabel them — the manager
+			// must learn a correction is in flight, not that the row "is not open".
+			$summaryBefore = $entry->getSummary();
+			if ($originalStatus === TimeEntry::STATUS_PENDING_APPROVAL
+				|| (bool)($summaryBefore['hasPendingProposal'] ?? false)) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('Resolve the pending employee correction first (approve or reject).'),
+					'error_code' => 'correction_pending',
+				], Http::STATUS_CONFLICT);
+			}
+			if (!in_array($originalStatus, [TimeEntry::STATUS_ACTIVE, TimeEntry::STATUS_BREAK, TimeEntry::STATUS_PAUSED], true)
+				|| $entry->getEndTime() !== null) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('Only an open active, break, or paused session can be clocked out here.'),
+					'error_code' => 'entry_not_open',
+				], Http::STATUS_CONFLICT);
+			}
+
+			$expectedUpdatedAt = trim($this->requestParamString($params, 'expectedUpdatedAt'));
+			if ($expectedUpdatedAt !== '') {
+				$currentUpdatedAt = $entry->getUpdatedAt()?->format('c') ?? '';
+				if (!hash_equals($currentUpdatedAt, $expectedUpdatedAt)) {
+					return new JSONResponse([
+						'success' => false,
+						'error' => $this->l10n->t('This entry was changed in the meantime. Reload it and try again.'),
+						'error_code' => 'entry_modified',
+					], Http::STATUS_CONFLICT);
+				}
+			}
+
+			$rawEnd = trim($this->requestParamString($params, 'endTime'));
+			if ($rawEnd === '') {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('A clock-out time is required.'),
+					'error_code' => 'invalid_end_time',
+					'fields' => ['endTime' => $this->l10n->t('A clock-out time is required.')],
+				], Http::STATUS_BAD_REQUEST);
+			}
+
+			$tz = $this->timeZoneService->storageTimeZone();
+			try {
+				if (preg_match('/^([01]?\d|2[0-3]):([0-5]\d)$/', $rawEnd)) {
+					if (!isset($params['date']) || trim((string)$params['date']) === '') {
+						$params['date'] = $entry->getStartTime()?->format('Y-m-d') ?? '';
+					}
+					$clock = TimeEntryClockPayloadBuilder::buildPartialFromParams($params, null, $entry->getStartTime(), $tz);
+					if (!is_array($clock) || !isset($clock['endTime'])) {
+						throw new \InvalidArgumentException('invalid end time');
+					}
+					$endAt = AppLocalNaiveDateTimeNormalizer::parseFlexibleDateTime((string)$clock['endTime'], $tz);
+				} else {
+					$endAt = AppLocalNaiveDateTimeNormalizer::parseFlexibleDateTime($rawEnd, $tz);
+				}
+			} catch (\Throwable $e) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('Invalid clock-out time. Use HH:mm together with a date, or ISO 8601.'),
+					'error_code' => 'invalid_end_time',
+					'fields' => ['endTime' => $this->l10n->t('Invalid clock-out time.')],
+				], Http::STATUS_BAD_REQUEST);
+			}
+
+			$startAt = $entry->getStartTime();
+			if ($startAt !== null && $endAt->getTimestamp() <= $startAt->getTimestamp()) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('End time must be after start time'),
+					'error_code' => 'invalid_end_time',
+					'fields' => ['endTime' => $this->l10n->t('End time must be after start time')],
+				], Http::STATUS_BAD_REQUEST);
+			}
+			if ($endAt->getTimestamp() > time()) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('The clock-out time cannot be in the future.'),
+					'error_code' => 'invalid_end_time',
+					'fields' => ['endTime' => $this->l10n->t('The clock-out time cannot be in the future.')],
+				], Http::STATUS_BAD_REQUEST);
+			}
+
+			$auditMetadata = [
+				'performed_by' => $actorUserId,
+				'manager_clock_out_reason' => $reason,
+				'original_status' => $originalStatus,
+			];
+			if ($originalStatus === TimeEntry::STATUS_PAUSED) {
+				$updatedEntry = $this->timeTrackingService->completePausedEntry(
+					$targetUserId,
+					$timeEntryId,
+					$endAt,
+					$actorUserId,
+					'manager_clock_out',
+					$auditMetadata,
+				);
+			} else {
+				$updatedEntry = $this->timeTrackingService->clockOutAt(
+					$targetUserId,
+					$timeEntryId,
+					$endAt,
+					$actorUserId,
+					'manager_clock_out',
+					'manager_clock_out',
+					$auditMetadata,
+				);
+			}
+
+			try {
+				$this->notificationService->notifyTimeEntryManagerClockOut(
+					$targetUserId,
+					$updatedEntry->getSummary(),
+					$this->getDisplayName($actorUserId),
+					$reason,
+				);
+			} catch (\Throwable $e) {
+				\OCP\Log\logger('arbeitszeitcheck')->warning(
+					'Employee notification after manager clock-out failed: ' . $e->getMessage(),
+					['exception' => $e, 'entry_id' => $timeEntryId, 'user_id' => $targetUserId]
+				);
+			}
+
+			return new JSONResponse([
+				'success' => true,
+				'entry' => $updatedEntry->getSummary(),
+				'message' => $this->l10n->t('Session closed. The employee was notified.'),
+			]);
+		} catch (MonthFinalizedException $e) {
+			return new JSONResponse([
+				'success' => false,
+				'error' => $this->l10n->t('This calendar month is finalized. Contact an administrator if a correction must be made.'),
+				'error_code' => \OCA\ArbeitszeitCheck\BusinessRuleCode::MONTH_FINALIZED,
+			], Http::STATUS_CONFLICT);
+		} catch (\OCP\Lock\LockedException $e) {
+			return new JSONResponse([
+				'success' => false,
+				'error' => $this->l10n->t('Another time-tracking action is in progress for this employee. Please wait a moment and try again.'),
+				'error_code' => \OCA\ArbeitszeitCheck\BusinessRuleCode::LOCKED,
+			], Http::STATUS_LOCKED);
+		} catch (BusinessRuleException $e) {
+			$code = $e->getReasonCode() ?? 'invalid_input';
+			$status = $code === \OCA\ArbeitszeitCheck\BusinessRuleCode::NOT_CLOCKED_IN
+				? Http::STATUS_CONFLICT
+				: Http::STATUS_BAD_REQUEST;
+			if ($code === \OCA\ArbeitszeitCheck\BusinessRuleCode::NOT_CLOCKED_IN) {
+				$code = 'entry_modified';
+			}
+			return new JSONResponse([
+				'success' => false,
+				'error' => $e->getMessage(),
+				'error_code' => $code,
+			], $status);
+		} catch (\Throwable $e) {
+			\OCP\Log\logger('arbeitszeitcheck')->error('Error in ManagerController::clockOutEmployeeTimeEntry', ['exception' => $e]);
+			return new JSONResponse([
+				'success' => false,
+				'error' => $this->l10n->t('An internal error occurred. Please contact your administrator.'),
+			], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+	}
+
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
 	public function createEmployeeTimeEntry(): JSONResponse

@@ -48,10 +48,51 @@ declare(strict_types=1);
 							aria-describedby="hrRecipients-help"><?php p((string)($settings['recipients'] ?? '')); ?></textarea>
 						<p id="hrRecipients-help" class="form-help">
 							<?php p($l->t('Use valid email addresses separated by commas. Duplicates are removed automatically.')); ?>
+							<?php p($l->t('Enter email addresses, not Nextcloud user or group names.')); ?>
 						</p>
 					</div>
 
+					<?php
+					$hrRuleCount = 0;
+					foreach ((array)($settings['matrix'] ?? []) as $hrRow) {
+						foreach ((array)$hrRow as $hrCell) {
+							if ($hrCell === true) { $hrRuleCount++; }
+						}
+					}
+					$hrRecipientCount = 0;
+					foreach (explode(',', (string)($settings['recipients'] ?? '')) as $hrRecipientPart) {
+						if (trim($hrRecipientPart) !== '') { $hrRecipientCount++; }
+					}
+					$hrZeroRules = ($settings['enabled'] ?? false) && $hrRuleCount === 0;
+					?>
+					<div class="hr-notification-effective-state form-help form-help--block" id="hr-notification-effective-state" aria-live="polite">
+						<span id="hr-effective-summary"><?php
+							p($l->t('Enabled · %1$d recipients · %2$d event rules', [
+								$hrRecipientCount,
+								$hrRuleCount,
+							]));
+						?></span>
+					</div>
+					<?php if ($hrZeroRules): ?>
+					<div class="azc-callout azc-callout--warning" id="hr-notification-zero-rules-warning" role="alert" aria-live="assertive">
+						<p><?php p($l->t('Currently no email can be sent. HR notifications are enabled, but no event is selected in the matrix below.')); ?></p>
+					</div>
+					<?php else: ?>
+					<div class="azc-callout azc-callout--warning" id="hr-notification-zero-rules-warning" role="alert" aria-live="assertive" hidden>
+						<p><?php p($l->t('Currently no email can be sent. HR notifications are enabled, but no event is selected in the matrix below.')); ?></p>
+					</div>
+					<?php endif; ?>
+
 					<h3 id="notification-matrix-heading" class="admin-settings-subsection__title"><?php p($l->t('Rules by absence type and event')); ?></h3>
+					<p class="form-help form-help--block">
+						<button type="button"
+							id="hr-notification-preset-vacation"
+							class="azc-btn azc-btn--secondary"
+							data-preset-events="request_created,manager_approved,manager_rejected,employee_cancelled"
+							data-preset-type="vacation">
+							<?php p($l->t('Recommended: vacation requests and decisions')); ?>
+						</button>
+					</p>
 					<p class="form-help form-help--block">
 						<?php p($l->t('Activate exactly which event should trigger an HR email for each absence type. Disabled cells mean no email is sent for that combination.')); ?>
 					</p>
@@ -127,6 +168,22 @@ declare(strict_types=1);
 								?>
 							</tbody>
 						</table>
+					<div class="form-group hr-notification-test-email">
+						<h3 class="admin-settings-subsection__title" id="hr-test-email-heading"><?php p($l->t('Test email')); ?></h3>
+						<p class="form-help form-help--block">
+							<?php p($l->t('Send a test email to verify the mail configuration. The message contains no employee data.')); ?>
+						</p>
+						<div class="hr-test-email-row form-actions form-actions--left">
+							<label for="hrTestEmailRecipient" class="form-label">
+								<?php p($l->t('Recipient (optional — defaults to first configured recipient)')); ?>
+								<input type="email" id="hrTestEmailRecipient" class="form-input" autocomplete="off">
+							</label>
+							<button type="button" id="hr-test-email-send" class="azc-btn azc-btn--secondary">
+								<?php p($l->t('Send test email')); ?>
+							</button>
+						</div>
+						<div id="hr-test-email-result" class="form-help" role="status" aria-live="polite"></div>
+					</div>
 					</div>
 					</div>
                     </div>

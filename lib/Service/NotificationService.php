@@ -754,6 +754,41 @@ class NotificationService
 	 * @param string|null $reason Rejection reason
 	 * @return void
 	 */
+
+	/**
+	 * Notify an employee that a manager/admin manually closed their open session.
+	 * Payroll-affecting intervention: deliberately not gated by the user's
+	 * optional notification preference, same as automatic clock-out evidence.
+	 *
+	 * @param array<string, mixed> $timeEntryData TimeEntry::getSummary() payload
+	 */
+	public function notifyTimeEntryManagerClockOut(string $userId, array $timeEntryData, string $actorDisplayName, string $reason): void
+	{
+		$notification = $this->notificationManager->createNotification();
+		$startIso = (string)($timeEntryData['startTime'] ?? '');
+		$date = substr($startIso, 0, 10);
+		$endIso = (string)($timeEntryData['endTime'] ?? '');
+		$endTime = strlen($endIso) >= 16 ? substr($endIso, 11, 5) : '';
+		$notification->setApp('arbeitszeitcheck')
+			->setUser($userId)
+			->setDateTime(new \DateTime())
+			->setObject('time_entry', (string)($timeEntryData['id'] ?? ''))
+			->setSubject('time_entry_manager_clock_out', [
+				'entry_id' => $timeEntryData['id'] ?? null,
+				'date' => $date,
+				'end_time' => $endTime,
+				'actor' => $actorDisplayName,
+			])
+			->setMessage('time_entry_manager_clock_out', [
+				'date' => $date,
+				'end_time' => $endTime,
+				'actor' => $actorDisplayName,
+				'reason' => $reason,
+			]);
+
+		$this->notificationManager->notify($notification);
+	}
+
 	public function notifyTimeEntryCorrectedByManager(string $userId, array $timeEntryData, string $reason): void
 	{
 		$notification = $this->notificationManager->createNotification();

@@ -35,7 +35,15 @@ class UserWorkLocationServiceTest extends TestCase
 		parent::setUp();
 		$this->settings = $this->createMock(UserSettingsMapper::class);
 		$this->audit = $this->createMock(AuditLogMapper::class);
-		$this->service = new UserWorkLocationService($this->settings, $this->audit);
+		// These tests exercise the legacy static-allowlist chain — pin the
+		// workforce-suite catalog flag OFF explicitly. Without the pin the
+		// service lazily resolves the real container config, whose flag state
+		// (and any custom catalog rows) depends on the dev database, making the
+		// outcome environment-dependent.
+		$appConfig = $this->createMock(\OCP\IConfig::class);
+		$appConfig->method('getAppValue')->willReturnCallback(static fn(string $app, string $key, string $default = ''): string => $default);
+		$suiteConfig = new \OCA\ArbeitszeitCheck\Service\WorkforceSuiteConfig($appConfig);
+		$this->service = new UserWorkLocationService($this->settings, $this->audit, $suiteConfig);
 	}
 
 	public function testGetDefaultReturnsNullWhenUnset(): void

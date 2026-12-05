@@ -767,15 +767,16 @@ class ReportingServiceTest extends TestCase
 		$entry->setCreatedAt(new \DateTime());
 		$entry->setUpdatedAt(new \DateTime());
 
+		$endExclusive = (clone $endDate)->modify('+1 day');
 		$this->timeEntryMapper->expects($this->once())
 			->method('findByUserAndDateRange')
-			->with('user1', $startDate, $endDate)
+			->with('user1', $startDate, $endExclusive)
 			->willReturn([$entry]);
 
 		// Mock violations only for user1
 		$this->violationMapper->expects($this->once())
 			->method('findByDateRange')
-			->with($startDate, $endDate, 'user1')
+			->with($startDate, $endExclusive, 'user1')
 			->willReturn([]);
 
 		// Mock absences only for user1
@@ -848,4 +849,99 @@ class ReportingServiceTest extends TestCase
 		$this->assertEquals(1, $report['violations_count']);
 		$this->assertEquals(1, $report['users'][0]['violations_count']);
 	}
+
+	/**
+	 * FM-03: sort=name orders by localized surname-ish key with UID tiebreak,
+	 * exposes a flat details array with per-row identity, and type filters
+	 * apply identically to users[] and details[].
+	 */
+	public function testGenerateAbsenceReportSortNameFlatDetailsAndFilters(): void
+	{
+		$mk = static function (int $id, string $uid, string $type, string $status, string $start): Absence {
+			$a = new Absence();
+			$a->setId($id);
+			$a->setUserId($uid);
+			$a->setType($type);
+			$a->setStatus($status);
+			$a->setStartDate(new \DateTime($start));
+			$a->setEndDate(new \DateTime($start));
+			$a->setDays(1.0);
+			return $a;
+		};
+		// Surname order inverts first-name order: "Zora Adams" sorts before
+		// "Aaron Zed" because Adams < Zed — first-name ordering would reverse them.
+		$absences = [
+			$mk(1, 'u_zed', 'vacation', Absence::STATUS_APPROVED, '2024-06-03'),
+			$mk(2, 'u_adams', 'sick_leave', Absence::STATUS_APPROVED, '2024-06-05'),
+			$mk(3, 'u_adams', 'vacation', Absence::STATUS_PENDING, '2024-06-10'),
+		];
+		$this->absenceMapper->method('findByUsersAndDateRange')->willReturn($absences);
+
+		$zed = $this->createMock(IUser::class);
+		$zed->method('getDisplayName')->willReturn('Aaron Zed');
+		$adams = $this->createMock(IUser::class);
+		$adams->method('getDisplayName')->willReturn('Zora Adams');
+		$this->userManager->method('get')->willReturnMap([
+			['u_zed', $zed],
+			['u_adams', $adams],
+		]);
+
+		$report = $this->service->generateAbsenceReport(
+			new \DateTime('2024-06-01'),
+			new \DateTime('2024-06-30'),
+			null,
+			'name',
+			['u_zed', 'u_adams']
+		);
+
+		$this->assertSame('name', $report['sort']);
+		$this->assertCount(3, $report['details']);
+		// Adams (Zora) block first although "Aaron" < "Zora" by first name.
+		$this->assertSame('u_adams', $report['details'][0]['user_id']);
+		$this->assertSame('u_adams', $report['users'][0]['user_id']);
+		// Within Adams: type-first ordering (sick_leave < vacation alphabetically,
+		// then start date), deterministic and documented.
+		$this->assertSame('sick_leave', $report['details'][0]['type']);
+		$this->assertSame('vacation', $report['details'][1]['type']);
+		// Flat row carries identity + row fields payroll needs.
+		$row = $report['details'][0];
+		foreach (['user_id', 'display_name', 'sort_name', 'type', 'start_date', 'end_date', 'days', 'status'] as $field) {
+			$this->assertArrayHasKey($field, $row, 'details row missing ' . $field);
+		}
+		$this->assertSame('Adams Zora Adams', $row['sort_name']);
+		$this->assertArrayHasKey('personalnummer', $row, 'scoped reports carry personalnummer key');
+
+		// Type filter applies identically to users[] and details[].
+		$filtered = $this->service->generateAbsenceReport(
+			new \DateTime('2024-06-01'),
+			new \DateTime('2024-06-30'),
+			null,
+			'name',
+			['u_zed', 'u_adams'],
+			['vacation'],
+			null
+		);
+		$this->assertSame(2, $filtered['total_absences']);
+		foreach ($filtered['details'] as $detailRow) {
+			$this->assertSame('vacation', $detailRow['type']);
+		}
+		$this->assertCount(count($filtered['details']), array_filter(
+			$filtered['details'],
+			static fn (array $r): bool => $r['status'] !== null
+		));
+
+		// Status filter identical behavior.
+		$statusFiltered = $this->service->generateAbsenceReport(
+			new \DateTime('2024-06-01'),
+			new \DateTime('2024-06-30'),
+			null,
+			'name',
+			['u_zed', 'u_adams'],
+			null,
+			[Absence::STATUS_PENDING]
+		);
+		$this->assertSame(1, $statusFiltered['total_absences']);
+		$this->assertSame(Absence::STATUS_PENDING, $statusFiltered['details'][0]['status']);
+	}
 }
+

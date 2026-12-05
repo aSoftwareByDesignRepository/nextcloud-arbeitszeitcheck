@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- overtime tracking-from anchor day: the Stichtag now accrues normally — required
+  hours are calculated like any other day and overtime is (worked + approved
+  absence credit) − required, instead of the previous waiver that counted the
+  whole day's net work as overtime. Balances for users with a tracking date may
+  change; this is an explicit behavior correction, not silent drift. The opening
+  balance applies exactly once at the first accrual instant, and report ranges
+  ending before it no longer include it
+- overtime report date boundary: the user-selected inclusive end date is passed
+  through unchanged — entries and absences starting the day after the range end
+  no longer leak into overtime, team, or export calculations
+- overtime report reconciliation: absence-credit hours, Soll reduction, counted
+  hours, and pre-reduction required hours are now explicit additive fields in the
+  overtime preview, CSV/JSON exports, and team rows, so worked + credit −
+  (required before reduction − reduction) = period delta reconciles visibly;
+  a failed absence-credit lookup now surfaces a visible warning instead of
+  silently understating overtime
+- absence reports: flat detail rows sort by surname and comma-separated
+  type/status filters validate with field-level errors instead of silent ignore
+
+### Added
+
+- manager manual clock-out for forgotten open sessions (web): row action on open
+  time entries with mandatory audited reason (10–2000 chars), optional
+  compare-and-swap guard, paused-session support, and employee notification.
+  Web-first: the Expo companion has no manager clock-out screen in this release;
+  the API contract is stable for a later companion implementation
+- HR office notification settings: matrix validation (enabled requires at least
+  one event rule), additive vacation preset, live effective-state summary,
+  zero-rule warning, and rate-limited test email without employee data
+- absence form half-day discoverability: eligible-but-disabled types now explain
+  inline where to enable them (admin deep link vs. contact-admin copy), plus an
+  additive "enable common types" preset in compliance settings
+- kiosk companion wide-landscape layout: on tablets ≥820×500 dp landscape the
+  action, PIN-identify, and idle screens use two-pane layouts so all stamp
+  actions fit without whole-page scrolling; portrait and small devices unchanged
+
 ## 1.13.2 - 2026-12-04
 
 ### Fixed

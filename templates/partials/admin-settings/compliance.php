@@ -329,6 +329,11 @@ $azcSettingsShowCardChrome = !empty($azcSettingsShowCardChrome) || !empty($rende
                     <p class="form-help form-help--block">
                         <?php p($l->t('For the selected absence types, employees and managers may also record half a day (the stored day value is the day weight times 0.5). Compensatory time off, parental leave, and types bound to a special entitlement keep their own rules and are not listed.')); ?>
                     </p>
+                    <p>
+                        <button type="button" id="half-day-common-preset" class="azc-btn azc-btn--secondary">
+                            <?php p($l->t('Enable common types')); ?>
+                        </button>
+                    </p>
                     <?php
                     $halfDayTypes = $settings['halfDayEnabledTypes'] ?? [];
                     $halfDayOptions = $settings['halfDayEligibleTypes'] ?? ['builtin' => [], 'custom' => []];

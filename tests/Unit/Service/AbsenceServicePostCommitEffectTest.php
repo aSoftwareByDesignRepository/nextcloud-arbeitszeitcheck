@@ -183,4 +183,32 @@ final class AbsenceServicePostCommitEffectTest extends TestCase
 		$queue->flush();
 		$this->assertSame(0, $this->hrCalls, 'a discarded batch must never emit rejection mail');
 	}
+
+	/**
+	 * FM-05 AC6: normal approveAbsence() must invoke the HR notification edge
+	 * with the exact matrix event key `manager_approved` — a wrong key would
+	 * silently miss every configured matrix cell.
+	 */
+	public function testApproveAbsenceFiresHrNotificationWithManagerApprovedEventKey(): void
+	{
+		$this->db->method('inTransaction')->willReturn(false);
+		$queue = new PostCommitEffectQueue($this->db, $this->createMock(LoggerInterface::class));
+
+		$events = [];
+		$hrMail = $this->createMock(AbsenceNotificationMailService::class);
+		$hrMail->method('sendHrOfficeNotification')
+			->willReturnCallback(static function (Absence $a, string $eventKey, ?string $actor) use (&$events): void {
+				$events[] = [$eventKey, $actor];
+			});
+		$this->hrMail = $hrMail;
+		$service = $this->makeService($queue);
+
+		$absence = $this->pendingSickAbsence(11);
+		$this->absenceMapper->method('find')->willReturn($absence);
+		$this->absenceMapper->method('update')->willReturnCallback(static fn (Absence $a): Absence => $a);
+
+		$service->approveAbsence(11, 'manager', 'ok');
+
+		$this->assertSame([['manager_approved', 'manager']], $events);
+	}
 }

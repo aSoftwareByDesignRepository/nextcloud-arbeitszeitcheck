@@ -124,6 +124,17 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 		// generic fixture yields a completed entry, so a designed deny is the
 		// only honest outcome under this sweep.
 		'TimeEntryController::retroClockOut',
+		// FM-04: requires an open active/break/paused session owned by a
+		// MANAGED OTHER user — the generic fixture actor is the owner (self-
+		// target deny) and cannot manufacture a second managed employee with a
+		// live session. Dedicated validation/happy-path coverage lives in
+		// ManagerControllerTest::testClockOutEmployeeTimeEntry* (12 tests).
+		'ManagerController::clockOutEmployeeTimeEntry',
+		// FM-05: the happy path needs a working SMTP transport; the unit
+		// harness has no mailer, so the designed safe-failure body is the only
+		// honest outcome here. Success/failure paths are covered in
+		// AbsenceNotificationMailServiceTest (sendHrTestEmail cases).
+		'AdminController::sendHrTestEmail',
 	];
 
 	/**

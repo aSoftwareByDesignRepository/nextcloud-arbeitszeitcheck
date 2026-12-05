@@ -648,6 +648,8 @@ class TimeTrackingService
 		string $policyApplied = 'standard',
 		?\DateTimeInterface $effectiveAt = null,
 		?string $captureSource = null,
+		?string $performedBy = null,
+		array $auditMetadata = [],
 	): TimeEntry {
 		$lockKey = $this->acquireUserMutationLock($userId);
 		try {
@@ -722,7 +724,8 @@ class TimeTrackingService
 						'time_entry',
 						$updatedEntry->getId(),
 						$oldSummary,
-						array_merge($this->safeGetSummary($updatedEntry, $userId), $this->channelCaptureAuditMeta($captureSource))
+						array_merge($this->safeGetSummary($updatedEntry, $userId), $this->channelCaptureAuditMeta($captureSource), $auditMetadata),
+						$performedBy
 					);
 					$this->db->commit();
 				} catch (\Throwable $e) {
@@ -1039,7 +1042,7 @@ class TimeTrackingService
 	 * but with an explicit past end instant. Entry identity is asserted so a
 	 * client cannot close a different session than intended.
 	 */
-	public function clockOutAt(string $userId, int $entryId, \DateTimeInterface $endAt): TimeEntry
+	public function clockOutAt(string $userId, int $entryId, \DateTimeInterface $endAt, ?string $performedBy = null, ?string $captureSource = null, string $policyApplied = 'retro_clock_out', array $auditMetadata = []): TimeEntry
 	{
 		$lockKey = $this->acquireUserMutationLock($userId);
 		try {
@@ -1082,7 +1085,7 @@ class TimeTrackingService
 
 		// Persist the storage-zoned $end (the value just validated), never the
 		// foreign-offset original — the naive column keeps its wall clock.
-		return $this->clockOut($userId, TimeEntry::ENDED_REASON_MANUAL_CLOCK_OUT, 'retro_clock_out', $end);
+		return $this->clockOut($userId, TimeEntry::ENDED_REASON_MANUAL_CLOCK_OUT, $policyApplied, $end, $captureSource, $performedBy, $auditMetadata);
 	}
 
 	/**
@@ -2947,7 +2950,7 @@ class TimeTrackingService
 	 * @throws \OCP\Lock\LockedException when a concurrent mutation already holds
 	 *                                   the per-user workflow lock.
 	 */
-	public function completePausedEntry(string $userId, int $entryId, ?\DateTime $explicitEndTime = null): TimeEntry
+	public function completePausedEntry(string $userId, int $entryId, ?\DateTime $explicitEndTime = null, ?string $performedBy = null, ?string $captureSource = null, array $auditMetadata = []): TimeEntry
 	{
 		if ($entryId <= 0) {
 			throw new BusinessRuleException($this->l10n->t('Invalid entry ID'));
@@ -3059,7 +3062,8 @@ class TimeTrackingService
 							'time_entry',
 							$updatedEntry->getId(),
 							$oldSummary,
-							$this->safeGetSummary($updatedEntry, $userId)
+							array_merge($this->safeGetSummary($updatedEntry, $userId), $this->channelCaptureAuditMeta($captureSource), $auditMetadata),
+							$performedBy
 						);
 					} catch (\Throwable $e) {
 						\OCP\Log\logger('arbeitszeitcheck')->warning(

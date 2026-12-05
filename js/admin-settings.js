@@ -86,6 +86,23 @@
         initCountryRegionPicker();
         initBreakPolicyEditor();
         initAutoClockOutControls();
+        initHalfDayCommonPreset();
+    }
+
+
+    function initHalfDayCommonPreset() {
+        const btn = document.getElementById('half-day-common-preset');
+        if (!btn) {
+            return;
+        }
+        Utils.on(btn, 'click', function() {
+            ['vacation', 'sick_leave', 'child_sick', 'personal_leave', 'special_leave'].forEach(function(type) {
+                const box = document.getElementById('halfDayEnabled_' + type);
+                if (box) {
+                    box.checked = true;
+                }
+            });
+        });
     }
 
     /**

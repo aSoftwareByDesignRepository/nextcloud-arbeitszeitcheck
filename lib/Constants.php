@@ -137,6 +137,7 @@ final class Constants
 	public const AUDIT_CAPTURE_SOURCES = [
 		self::AUDIT_CAPTURE_SOURCE_OFFLINE_SYNC,
 		self::AUDIT_CAPTURE_SOURCE_AUTO_CLOCK_OUT,
+		'manager_clock_out',
 		'widget',
 		'kiosk',
 		'api',

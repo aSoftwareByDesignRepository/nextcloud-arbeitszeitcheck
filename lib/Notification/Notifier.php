@@ -310,6 +310,25 @@ class Notifier implements INotifier {
 				);
 				break;
 
+
+			case 'time_entry_manager_clock_out':
+				$date = $parameters['date'] ?? date('Y-m-d');
+				$endTime = $parameters['end_time'] ?? '?';
+				$actor = $parameters['actor'] ?? '?';
+				$reason = $parameters['reason'] ?? '';
+				$notification->setParsedSubject(
+					$l->t('Your session was clocked out by a manager')
+				)->setParsedMessage(
+					$l->t('%1$s closed your time tracking on %2$s at %3$s. Reason: %4$s', [$actor, $date, $endTime, $reason])
+				);
+				if (is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+					$notification->setLink($this->urlGenerator->linkToRouteAbsolute(
+						'arbeitszeitcheck.page.timeEntries',
+						['start_date' => $date, 'end_date' => $date]
+					));
+				}
+				break;
+
 			case 'time_entry_manager_corrected':
 				$date = $parameters['date'] ?? date('Y-m-d');
 				$reason = $parameters['reason'] ?? '';

@@ -1186,6 +1186,9 @@ class AdminControllerTest extends TestCase
 		$store = [
 			Constants::CONFIG_HR_NOTIFICATIONS_ENABLED => '1',
 			Constants::CONFIG_HR_NOTIFICATION_RECIPIENTS => 'keep@example.com',
+			// FM-05: enabled + zero effective matrix is rejected — seed one
+			// live rule so this test exercises partial-write semantics only.
+			Constants::CONFIG_HR_NOTIFICATION_MATRIX_V1 => json_encode(['vacation' => ['manager_approved' => true]]),
 		];
 		$this->request->method('getParams')->willReturn([
 			'recipients' => 'updated@example.com',
@@ -1215,7 +1218,9 @@ class AdminControllerTest extends TestCase
 		$this->request->method('getParams')->willReturn([
 			'hrNotificationsEnabled' => true,
 			'recipients' => 'hr@example.com',
-			'matrix' => [],
+			// FM-05 AC1: enabled with an all-zero matrix must be rejected —
+			// a live configuration needs at least one true cell.
+			'matrix' => ['vacation' => ['manager_approved' => true]],
 			'policyScope' => 'notifications',
 		]);
 		$this->appConfig->method('setAppValueString')
@@ -1236,6 +1241,35 @@ class AdminControllerTest extends TestCase
 		$this->assertSame('1', $captured[Constants::CONFIG_HR_NOTIFICATIONS_ENABLED]);
 		$this->assertSame('hr@example.com', $captured[Constants::CONFIG_HR_NOTIFICATION_RECIPIENTS]);
 		$this->assertSame('Notification settings updated successfully', $data['message']);
+	}
+
+	/**
+	 * FM-05 AC1: enabled=true + valid recipient + zero matrix cells must
+	 * return 400 with a field-level matrix error and write nothing.
+	 */
+	public function testUpdateNotificationSettingsRejectsEnabledWithZeroMatrix(): void
+	{
+		$writes = 0;
+		$this->request->method('getParams')->willReturn([
+			'hrNotificationsEnabled' => true,
+			'recipients' => 'hr@example.com',
+			'matrix' => [],
+			'policyScope' => 'notifications',
+		]);
+		$this->appConfig->method('setAppValueString')
+			->willReturnCallback(function () use (&$writes): bool {
+				$writes++;
+				return true;
+			});
+		$this->appConfig->method('getAppValueString')
+			->willReturnCallback(static fn ($key, $default = '') => (string)$default);
+
+		$response = $this->controller->updateNotificationSettings();
+		$data = $response->getData();
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertFalse($data['success']);
+		$this->assertArrayHasKey('matrix', $data['fields'] ?? []);
+		$this->assertSame(0, $writes, 'no partial write may land when validation fails');
 	}
 
 	public function testGetNotificationSettingsIncludesPremiumDefaultsWhenUnset(): void

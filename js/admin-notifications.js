@@ -415,6 +415,27 @@
 		updateExample();
 	}
 
+	function updateHrEffectiveState(form, l10n) {
+		const summary = form.querySelector('#hr-effective-summary');
+		const warning = form.querySelector('#hr-notification-zero-rules-warning');
+		if (!summary) {
+			return;
+		}
+		let rules = 0;
+		form.querySelectorAll('input[name^="matrix["]:checked').forEach(function () { rules++; });
+		const recipientsFieldEl = form.querySelector('#hrRecipients');
+		const recipients = recipientsFieldEl
+			? normalizeRecipients(recipientsFieldEl.value).length
+			: 0;
+		const enabledInput = form.querySelector('#hrNotificationsEnabled');
+		const enabled = !!(enabledInput && enabledInput.checked);
+		const tpl = l10n.hrEffectiveSummary || 'Enabled · {recipients} recipients · {rules} event rules';
+		summary.textContent = tpl.replace('{recipients}', String(recipients)).replace('{rules}', String(rules));
+		if (warning) {
+			warning.hidden = !(enabled && rules === 0);
+		}
+	}
+
 	function initForm(form) {
 		const saveButton = form.querySelector('button[type="submit"]')
 			|| document.getElementById(form.id ? form.id.replace(/-form$/, '-save') : '')
@@ -481,6 +502,76 @@
 				});
 			}
 		}
+		if (hasHr) {
+			// FM-05 preset: additive — check exactly the four vacation cells,
+			// never uncheck anything else. Save remains manual.
+			const presetBtn = form.querySelector('#hr-notification-preset-vacation');
+			if (presetBtn) {
+				presetBtn.addEventListener('click', function () {
+					const type = presetBtn.getAttribute('data-preset-type') || 'vacation';
+					const events = (presetBtn.getAttribute('data-preset-events') || '').split(',').filter(Boolean);
+					events.forEach(function (ev) {
+						const input = form.querySelector('input[name="matrix[' + type + '][' + ev + ']"]');
+						if (input && !input.checked) {
+							input.checked = true;
+						}
+					});
+					markDirty();
+					updateHrEffectiveState(form, l10n);
+				});
+			}
+			form.querySelectorAll('input[name^="matrix["]').forEach(function (input) {
+				input.addEventListener('change', function () { updateHrEffectiveState(form, l10n); });
+			});
+			const hrEnabledInput = form.querySelector('#hrNotificationsEnabled');
+			if (hrEnabledInput) {
+				hrEnabledInput.addEventListener('change', function () { updateHrEffectiveState(form, l10n); });
+			}
+			if (recipientsField) {
+				recipientsField.addEventListener('input', function () { updateHrEffectiveState(form, l10n); });
+			}
+
+			// FM-05 test email: one message, no employee data, safe failure text.
+			const testBtn = form.querySelector('#hr-test-email-send');
+			const testInput = form.querySelector('#hrTestEmailRecipient');
+			const testResult = form.querySelector('#hr-test-email-result');
+			if (testBtn) {
+				testBtn.addEventListener('click', function () {
+					const recipient = testInput ? String(testInput.value || '').trim() : '';
+					testBtn.disabled = true;
+					if (testResult) { testResult.textContent = ''; }
+					const testApiUrl = window.ArbeitszeitCheck && window.ArbeitszeitCheck.adminHrTestEmailApiUrl;
+					if (!testApiUrl) {
+						testBtn.disabled = false;
+						return;
+					}
+					fetch(testApiUrl, {
+						method: 'POST',
+						headers: {
+							'Content-Type': 'application/json',
+							'requesttoken': (window.OC && OC.requestToken) || '',
+						},
+						body: JSON.stringify({ recipient: recipient }),
+					}).then(function (res) { return res.json().then(function (data) { return { status: res.status, data: data }; }); })
+						.then(function (r) {
+							const ok = r.data && r.data.success;
+							const msg = ok
+								? (l10n.hrTestEmailSent || 'Test email sent.')
+								: ((r.data && r.data.error) || l10n.hrTestEmailFailed || 'Test email could not be sent. Please check the mail server configuration.');
+							if (testResult) { testResult.textContent = msg; }
+							if (!ok && typeof Messaging !== 'undefined' && Messaging.showError) {
+								Messaging.showError(msg);
+							}
+						})
+						.catch(function () {
+							const msg = l10n.hrTestEmailFailed || 'Test email could not be sent. Please check the mail server configuration.';
+							if (testResult) { testResult.textContent = msg; }
+						})
+						.finally(function () { testBtn.disabled = false; });
+				});
+			}
+		}
+
 		if (hasTraffic) {
 			bindDependentBlock(form.querySelector('#overtimeTrafficLightEnabled'), 'overtime-trafficlight-settings');
 		}

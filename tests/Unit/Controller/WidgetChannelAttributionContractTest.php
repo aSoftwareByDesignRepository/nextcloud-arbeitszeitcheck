@@ -43,9 +43,10 @@ final class WidgetChannelAttributionContractTest extends TestCase
 	{
 		$src = (string)file_get_contents(__DIR__ . '/../../../lib/Service/TimeTrackingService.php');
 		$this->assertStringContainsString('channelCaptureAuditMeta', $src);
-		// Fresh clock-in, resumed-paused clock-in, manual clock-out, and
-		// project-switch clock-out all carry the channel meta.
-		$this->assertSame(4, substr_count($src, 'channelCaptureAuditMeta($captureSource)'));
+		// Fresh clock-in, resumed-paused clock-in, manual clock-out,
+		// project-switch clock-out, and paused completion all carry the
+		// channel meta.
+		$this->assertSame(5, substr_count($src, 'channelCaptureAuditMeta($captureSource)'));
 	}
 
 	public function testWidgetToggleHardcodesWidgetChannel(): void

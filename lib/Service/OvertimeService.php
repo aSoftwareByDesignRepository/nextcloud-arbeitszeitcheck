@@ -122,15 +122,10 @@ class OvertimeService
 		}
 
 		if ($periodStartDay > $periodEndDay) {
-			$carryInDelta = 0.0;
-			if ($calculateCumulative) {
-				try {
-					$carryInDelta = $this->getCumulativeWorkDelta($userId, $effectiveYTDStart, $startDate);
-				} catch (\Throwable $e) {
-					\OCP\Log\logger('arbeitszeitcheck')->error('Error calculating cumulative overtime balance: ' . $e->getMessage());
-				}
-			}
-			$balanceBefore = $opening + $carryInDelta;
+			// The queried window ends before overtime accrual starts. The opening
+			// balance belongs to the first accrual instant and must not appear as
+			// an already-existing balance before that instant.
+			$balanceBefore = 0.0;
 			$impliedDailyHours = $schedule !== null
 				? $schedule->averageDailyNetHours()
 				: ($weeklyHours > 0 ? round($weeklyHours / 5, 2) : 0.0);
@@ -140,6 +135,7 @@ class OvertimeService
 				'period_end' => $endDate->format('Y-m-d'),
 				'total_hours_worked' => 0.0,
 				'absence_credit_hours' => 0.0,
+				'absence_credit_error' => false,
 				'soll_reduction_hours' => 0.0,
 				'required_hours' => 0.0,
 				'overtime_hours' => 0.0,
@@ -162,6 +158,7 @@ class OvertimeService
 		[$totalHoursWorked, $workedByDay] = $this->workedHoursByDayRange($userId, $periodStart, $endDate);
 
 		$absenceCreditHours = 0.0;
+		$absenceCreditError = false;
 		if ($this->paidAbsenceCreditService !== null) {
 			try {
 				$credit = $this->paidAbsenceCreditService->creditHoursForRange(
@@ -176,6 +173,7 @@ class OvertimeService
 					'Paid absence planned-hours credit failed: ' . $e->getMessage()
 				);
 				$absenceCreditHours = 0.0;
+				$absenceCreditError = true;
 			}
 		}
 
@@ -196,33 +194,10 @@ class OvertimeService
 				? $resolvedSegments[0]->contract->basis
 				: WorkingTimeModelAssignmentResolver::BASIS_SEGMENTED;
 		}
-		// Overtime tracking "Stichtag": do not apply the full daily/weekly target to the
-		// anchor calendar day itself. Otherwise a new employee sees a full day of
-		// undertime at login before any work is recorded (confusing UX). From the next
-		// calendar day onward, targets apply normally. Opening balance still applies.
-		if ($trackingFrom !== null) {
-			$anchor = \DateTime::createFromImmutable($trackingFrom);
-			$anchor->setTime(0, 0, 0);
-			$periodStartDay = clone $periodStart;
-			$periodStartDay->setTime(0, 0, 0);
-			$periodEndDay = clone $endDate;
-			$periodEndDay->setTime(0, 0, 0);
-			if ($anchor >= $periodStartDay && $anchor <= $periodEndDay) {
-				$anchorEnd = clone $anchor;
-				$anchorEnd->setTime(23, 59, 59);
-				$anchorRotation = $this->tryRotationRequiredHours($userId, $anchor, $anchorEnd);
-				if ($anchorRotation !== null) {
-					$anchorReduction = $this->suspensionReductionHours($userId, $anchor, $anchorEnd);
-					$requiredHours -= max(0.0, $anchorRotation - $anchorReduction);
-				} else {
-					[$anchorSoll] = $this->segmentedRequiredHours($userId, $anchor, $anchorEnd);
-					$requiredHours -= $anchorSoll;
-				}
-				if ($requiredHours < 0) {
-					$requiredHours = 0.0;
-				}
-			}
-		}
+		// Overtime tracking "Stichtag": the opening balance applies at 00:00:00
+		// on the anchor day; the anchor day itself then accrues normally as
+		// counted hours minus its regular target. Waiving that target would turn
+		// all worked time on the first day into gross overtime.
 		// Ist for Saldo = clocked hours + optional paid-absence planned-hours credit.
 		// total_hours_worked stays clocked-only so reports do not invent worked time.
 		$overtimeHours = ($totalHoursWorked + $absenceCreditHours) - $requiredHours;
@@ -248,6 +223,7 @@ class OvertimeService
 			'period_end' => $endDate->format('Y-m-d'),
 			'total_hours_worked' => round($totalHoursWorked, 2),
 			'absence_credit_hours' => round($absenceCreditHours, 2),
+			'absence_credit_error' => $absenceCreditError,
 			'soll_reduction_hours' => round($suspensionReduction, 2),
 			'required_hours' => round($requiredHours, 2),
 			'overtime_hours' => round($overtimeHours, 2),
@@ -350,7 +326,12 @@ class OvertimeService
 			return 0.0;
 		}
 
-		$overtimeData = $this->calculateOvertime($userId, $fromCopy, $toCopy, false);
+		// calculateOvertime() is inclusive-end by contract while this helper is
+		// end-exclusive at the day boundary. Convert exactly once here; callers
+		// must never pre-add a day at controller/report boundaries.
+		$inclusiveEnd = clone $toCopy;
+		$inclusiveEnd->modify('-1 day');
+		$overtimeData = $this->calculateOvertime($userId, $fromCopy, $inclusiveEnd, false);
 
 		return $overtimeData['overtime_hours'];
 	}

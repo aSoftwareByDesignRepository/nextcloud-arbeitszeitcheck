@@ -336,4 +336,165 @@ class AbsenceNotificationMailServiceTest extends TestCase
 		$service->sendSubstitutionRequestToSubstitute($absence);
 	}
 
+
+	/**
+	 * FM-05 AC4: the diagnostic test email goes to exactly one recipient,
+	 * contains no employee data, and reports honest success.
+	 */
+	public function testSendHrTestEmailSendsOneMessageWithoutPii(): void
+	{
+		$mailer = $this->createMock(IMailer::class);
+		$config = $this->createMock(IConfig::class);
+		$l10n = $this->createMock(IL10N::class);
+		$message = $this->createMock(IMessage::class);
+
+		$l10n->method('t')->willReturnCallback(static fn (string $text): string => $text);
+		$mailer->method('validateMailAddress')->willReturnCallback(static fn (string $e): bool => filter_var($e, FILTER_VALIDATE_EMAIL) !== false);
+		$mailer->method('createMessage')->willReturn($message);
+		$mailer->expects($this->once())->method('send')->with($message);
+
+		$message->expects($this->once())->method('setTo')
+			->with($this->callback(static fn (array $to): bool => array_keys($to) === ['hr@example.com']));
+		$message->expects($this->once())->method('setPlainBody')
+			->with($this->callback(static function (string $body): bool {
+				// No employee names/ids may leak into the diagnostic mail.
+				return stripos($body, 'employee') === false || str_contains($body, 'no employee data');
+			}));
+
+		$service = new AbsenceNotificationMailService(
+			$mailer,
+			$config,
+			$l10n,
+			$this->createMock(IUserManager::class),
+			$this->createMock(IURLGenerator::class),
+			$this->createMock(TeamResolverService::class),
+			$this->allowAllMailRateLimit()
+		);
+
+		$this->assertTrue($service->sendHrTestEmail('hr@example.com', 'admin1'));
+	}
+
+	/**
+	 * FM-05 AC5: when the mailer throws, the failure is reported as false,
+	 * the rate-limit reservation is released, and a structured warning is
+	 * logged — nothing escapes to the caller.
+	 */
+	public function testSendHrTestEmailMailerExceptionReturnsFalseAndLogs(): void
+	{
+		$mailer = $this->createMock(IMailer::class);
+		$config = $this->createMock(IConfig::class);
+		$l10n = $this->createMock(IL10N::class);
+		$message = $this->createMock(IMessage::class);
+		$logger = $this->createMock(\Psr\Log\LoggerInterface::class);
+
+		$l10n->method('t')->willReturnCallback(static fn (string $text): string => $text);
+		$mailer->method('validateMailAddress')->willReturn(true);
+		$mailer->method('createMessage')->willReturn($message);
+		$mailer->method('send')->willThrowException(new \RuntimeException('SMTP failure'));
+
+		$rateLimit = $this->createMock(OutboundMailRateLimitService::class);
+		$rateLimit->method('reserve')->willReturn('token-1');
+		$rateLimit->expects($this->once())->method('release')->with('token-1');
+
+		$logger->expects($this->atLeastOnce())->method('warning')
+			->with(
+				$this->stringContains('test email'),
+				$this->callback(static fn (array $ctx): bool => ($ctx['rateLimitOutcome'] ?? null) === 'sent_attempt_failed'
+					&& ($ctx['eventKey'] ?? null) === 'hr_test_email')
+			);
+
+		$service = new AbsenceNotificationMailService(
+			$mailer,
+			$config,
+			$l10n,
+			$this->createMock(IUserManager::class),
+			$this->createMock(IURLGenerator::class),
+			$this->createMock(TeamResolverService::class),
+			$rateLimit,
+			$logger
+		);
+
+		$this->assertFalse($service->sendHrTestEmail('hr@example.com', 'admin1'));
+	}
+
+	/**
+	 * FM-05 AC5/AC6: workflow mail suppression by the rate limiter is no
+	 * longer silent — a structured warning carries event key, absence id and
+	 * the rate-limit outcome.
+	 */
+	public function testWorkflowSuppressionEmitsStructuredWarning(): void
+	{
+		$mailer = $this->createMock(IMailer::class);
+		$config = $this->createMock(IConfig::class);
+		$l10n = $this->createMock(IL10N::class);
+		$logger = $this->createMock(\Psr\Log\LoggerInterface::class);
+
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $params = []): string => $params === [] ? $text : vsprintf($text, $params));
+		$mailer->method('validateMailAddress')->willReturn(true);
+		$config->method('getAppValue')->willReturnCallback(static function (string $app, string $key, string $default = ''): string {
+			if ($key === Constants::CONFIG_HR_NOTIFICATIONS_ENABLED) return '1';
+			if ($key === Constants::CONFIG_HR_NOTIFICATION_RECIPIENTS) return 'hr@example.com';
+			if ($key === Constants::CONFIG_HR_NOTIFICATION_MATRIX_V1) return '{"vacation":{"manager_approved":true}}';
+			return $default;
+		});
+
+		// reserve() returning null = duplicate or over budget → suppression path.
+		$rateLimit = $this->createMock(OutboundMailRateLimitService::class);
+		$rateLimit->method('reserve')->willReturn(null);
+
+		$logger->expects($this->atLeastOnce())->method('warning')
+			->with(
+				$this->stringContains('suppressed'),
+				$this->callback(static fn (array $ctx): bool => ($ctx['rateLimitOutcome'] ?? null) === 'suppressed_or_duplicate'
+					&& array_key_exists('absenceId', $ctx)
+					&& str_contains((string)($ctx['eventKey'] ?? ''), 'manager_approved'))
+			);
+		$mailer->expects($this->never())->method('send');
+
+		$employee = $this->createMock(IUser::class);
+		$employee->method('getDisplayName')->willReturn('Employee');
+		$userManager = $this->createMock(IUserManager::class);
+		$userManager->method('get')->willReturn($employee);
+		$urlGenerator = $this->createMock(IURLGenerator::class);
+		$urlGenerator->method('linkToRouteAbsolute')->willReturn('https://example.local/');
+
+		$absence = new Absence();
+		$absence->setId(42);
+		$absence->setUserId('emp');
+		$absence->setType('vacation');
+		$absence->setStartDate(new \DateTime('2026-05-01'));
+		$absence->setEndDate(new \DateTime('2026-05-02'));
+		$absence->setDays(2.0);
+
+		$service = new AbsenceNotificationMailService(
+			$mailer, $config, $l10n, $userManager, $urlGenerator,
+			$this->createMock(TeamResolverService::class),
+			$rateLimit,
+			$logger
+		);
+		$service->sendHrOfficeNotification($absence, 'manager_approved', 'mgr');
+	}
+
+	/**
+	 * FM-05: invalid recipient input never reaches the mailer.
+	 */
+	public function testSendHrTestEmailRejectsInvalidRecipient(): void
+	{
+		$mailer = $this->createMock(IMailer::class);
+		$mailer->method('validateMailAddress')->willReturnCallback(static fn (string $e): bool => filter_var($e, FILTER_VALIDATE_EMAIL) !== false);
+		$mailer->expects($this->never())->method('send');
+
+		$service = new AbsenceNotificationMailService(
+			$mailer,
+			$this->createMock(IConfig::class),
+			$this->createMock(IL10N::class),
+			$this->createMock(IUserManager::class),
+			$this->createMock(IURLGenerator::class),
+			$this->createMock(TeamResolverService::class),
+			$this->allowAllMailRateLimit()
+		);
+		$this->assertFalse($service->sendHrTestEmail('not-an-email', 'admin1'));
+		$this->assertFalse($service->sendHrTestEmail('', 'admin1'));
+	}
 }
+

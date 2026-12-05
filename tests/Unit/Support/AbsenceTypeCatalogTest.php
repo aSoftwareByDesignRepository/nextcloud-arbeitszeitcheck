@@ -17,6 +17,25 @@ use PHPUnit\Framework\TestCase;
 
 class AbsenceTypeCatalogTest extends TestCase
 {
+	protected function setUp(): void
+	{
+		parent::setUp();
+		// These tests pin the BUILT-IN catalog contract. Custom absence types
+		// are dynamic DB rows — without pinning the static cache empty, the
+		// outcome depends on whatever custom rows the dev/test database holds.
+		// Custom-type behavior is covered by the dedicated CustomAbsenceType tests.
+		$loaded = new \ReflectionProperty(AbsenceTypeCatalog::class, 'customLoaded');
+		$cache = new \ReflectionProperty(AbsenceTypeCatalog::class, 'customCache');
+		$loaded->setValue(null, true);
+		$cache->setValue(null, []);
+	}
+
+	protected function tearDown(): void
+	{
+		AbsenceTypeCatalog::resetCustomTypeCache();
+		parent::tearDown();
+	}
+
 	private function l10n(): IL10N
 	{
 		$l = $this->createMock(IL10N::class);

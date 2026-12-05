@@ -61,6 +61,7 @@ class MobileApiAttributesTest extends TestCase {
 			'correctTimeEntry',
 			'createEmployeeAbsence',
 			'createEmployeeTimeEntry',
+			'clockOutEmployeeTimeEntry',
 		]);
 	}
 

@@ -119,7 +119,7 @@ async function fillRangeAndShow(page, startSel, endSel, submitSel, days) {
 const STATE_PRODUCERS = {
 	populated: {
 		'manager-people': async (page) => {
-			const search = page.locator('#manager-people-search');
+			const search = page.locator('#manager-people-employee-filter-search');
 			if (await search.count()) {
 				await search.fill('');
 				await page.locator('#manager-people-filter-form').evaluate((f) => f.requestSubmit());
@@ -174,8 +174,13 @@ const STATE_PRODUCERS = {
 	},
 	empty: {
 		'manager-people': async (page) => {
-			await page.locator('#manager-people-search').fill(NO_MATCH);
+			// The current manager-scope picker deliberately rejects free text that
+			// was not chosen from the scoped results. Submitting that state is the
+			// deterministic no-results render available without depending on
+			// ambient team/violation fixture data.
+			await page.locator('#manager-people-employee-filter-search').fill(NO_MATCH);
 			await page.locator('#manager-people-filter-form').evaluate((f) => f.requestSubmit());
+			await expect(page.locator('#manager-people-filter-error')).toBeVisible({ timeout: 30_000 });
 			await expect(page.locator('#manager-people-empty')).toBeVisible({ timeout: 30_000 });
 		},
 	},
@@ -210,6 +215,7 @@ test.describe('SCREENSHOT_MATRIX capture', () => {
 		test(`captures every manifest cell as ${role}`, async ({ page }) => {
 			test.skip(!hasCreds(role), `Requires NC_${role}_USER / NC_${role}_PASS`);
 			await login(page, credsFromEnv(role));
+			page.setDefaultTimeout(30_000);
 			mkdirSync(OUT, { recursive: true });
 			const missing = [];
 

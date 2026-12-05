@@ -1,3 +1,4 @@
+/* eslint-env node */
 // @ts-check
 /**
  * ATLAS screenshot-matrix capture (design-system checklist §VISUAL gate).

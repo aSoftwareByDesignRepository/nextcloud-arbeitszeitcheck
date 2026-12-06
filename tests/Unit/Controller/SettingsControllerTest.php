@@ -59,6 +59,9 @@ class SettingsControllerTest extends TestCase
 	/** @var PermissionService|\PHPUnit\Framework\MockObject\MockObject */
 	private $permissionService;
 
+	/** @var \OCA\ArbeitszeitCheck\Service\WorkforcePolicyService|\PHPUnit\Framework\MockObject\MockObject */
+	private $workforcePolicyService;
+
 	protected function setUp(): void
 	{
 		parent::setUp();
@@ -72,6 +75,10 @@ class SettingsControllerTest extends TestCase
 		$this->cspService->method('applyPolicyWithNonce')->willReturnCallback(static fn ($response) => $response);
 		$this->urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->permissionService = $this->createMock(PermissionService::class);
+		$this->workforcePolicyService = $this->createMock(\OCA\ArbeitszeitCheck\Service\WorkforcePolicyService::class);
+		$this->workforcePolicyService->method('get')->willReturn(
+			\OCA\ArbeitszeitCheck\Support\WorkforcePolicy::defaults('Europe/Berlin')
+		);
 
 		$this->l10n->method('t')
 			->willReturnCallback(function ($text) {
@@ -112,7 +119,8 @@ class SettingsControllerTest extends TestCase
 			$this->cspService,
 			$this->urlGenerator,
 			$this->permissionService,
-			$inertResolver
+			$inertResolver,
+			$this->workforcePolicyService
 		);
 	}
 

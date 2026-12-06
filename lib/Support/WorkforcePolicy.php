@@ -52,6 +52,40 @@ final class WorkforcePolicy
 	}
 
 	/**
+	 * Create an already-validated policy document. Construction stays
+	 * factory-mediated so callers cannot accidentally bypass normalization
+	 * and dependency validation in WorkforcePolicyService.
+	 *
+	 * @param list<string> $hourlyAbsenceTypes
+	 * @param list<string> $yearEndTargetGroupIds
+	 */
+	public static function fromValidated(
+		bool $pastCorrectionEnabled,
+		bool $employeeCorrectionRequests,
+		bool $scopedManagerCorrectionApproval,
+		array $hourlyAbsenceTypes,
+		bool $yearEndManualEnabled,
+		bool $yearEndAnnualEnabled,
+		bool $yearEndResetPositive,
+		bool $yearEndWaiveNegative,
+		array $yearEndTargetGroupIds,
+		string $storageTimezone,
+	): self {
+		return new self(
+			$pastCorrectionEnabled,
+			$employeeCorrectionRequests,
+			$scopedManagerCorrectionApproval,
+			$hourlyAbsenceTypes,
+			$yearEndManualEnabled,
+			$yearEndAnnualEnabled,
+			$yearEndResetPositive,
+			$yearEndWaiveNegative,
+			$yearEndTargetGroupIds,
+			$storageTimezone,
+		);
+	}
+
+	/**
 	 * @param array<string,mixed> $raw stored normalized array (tolerates missing keys)
 	 */
 	public static function fromArray(array $raw, string $storageTimezone): self

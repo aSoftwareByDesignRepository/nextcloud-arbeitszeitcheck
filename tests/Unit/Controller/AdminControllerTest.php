@@ -135,6 +135,11 @@ class AdminControllerTest extends TestCase
 	/** @var IDBConnection|\PHPUnit\Framework\MockObject\MockObject */
 	private $db;
 
+	/** @var \OCA\ArbeitszeitCheck\Service\WorkforcePolicyService|\PHPUnit\Framework\MockObject\MockObject */
+	private $workforcePolicyService;
+	private int $workforceRevision = 0;
+	private ?\OCA\ArbeitszeitCheck\Support\WorkforcePolicy $workforcePolicy = null;
+
 	/** @var \OCP\IConfig|\PHPUnit\Framework\MockObject\MockObject */
 	private $iConfig;
 
@@ -235,6 +240,11 @@ class AdminControllerTest extends TestCase
 		$this->db = $this->createMock(IDBConnection::class);
 		$this->db->method('tableExists')->willReturn(true);
 		$db = $this->db;
+		$this->workforcePolicyService = $this->createMock(\OCA\ArbeitszeitCheck\Service\WorkforcePolicyService::class);
+		$this->workforceRevision = 0;
+		$this->workforcePolicy = \OCA\ArbeitszeitCheck\Support\WorkforcePolicy::defaults('Europe/Berlin');
+		$this->workforcePolicyService->method('revision')->willReturnCallback(fn (): int => $this->workforceRevision);
+		$this->workforcePolicyService->method('get')->willReturnCallback(fn (): \OCA\ArbeitszeitCheck\Support\WorkforcePolicy => $this->workforcePolicy);
 		$this->iConfig = $this->createMock(\OCP\IConfig::class);
 		$this->iConfig->method('getAppValue')->willReturnCallback(static function (string $app, string $key, $default = '') {
 			return $default;
@@ -322,6 +332,10 @@ class AdminControllerTest extends TestCase
 				$userSession,
 				new \Psr\Log\NullLogger(),
 			),
+			null,
+			null,
+			null,
+			$this->workforcePolicyService,
 		);
 	}
 
@@ -663,6 +677,82 @@ class AdminControllerTest extends TestCase
 		// The response hands back the fresh token for the next save.
 		$this->assertSame($this->currentAdminSettingsRevision(), $data['settings']['adminSettingsRevision']);
 		$this->assertArrayHasKey('workforcePolicy', $data['settings']);
+	}
+
+	public function testUpdateAdminSettingsWorkforceOnlyWriteReachesPolicyService(): void
+	{
+		$store = [];
+		$this->stubAppConfigStore($store);
+		$params = [
+			'settings_section' => 'workforce',
+			'pastCorrectionEnabled' => true,
+			'employeeCorrectionRequestsEnabled' => true,
+			'scopedManagerCorrectionApprovalEnabled' => true,
+			'hourlyAbsenceTypes' => ['unpaid_leave'],
+			'yearEndManualEnabled' => false,
+			'yearEndAnnualEnabled' => false,
+			'yearEndResetPositive' => false,
+			'yearEndWaiveNegative' => false,
+			'yearEndTargetGroupIds' => [],
+			'workforcePolicyRevision' => 0,
+		];
+		$this->request->method('getParams')->willReturn($params);
+		$policy = \OCA\ArbeitszeitCheck\Support\WorkforcePolicy::fromValidated(
+			true, true, true, ['unpaid_leave'],
+			false, false, false, false, [], 'Europe/Berlin'
+		)->toArray();
+		$this->workforcePolicyService->expects($this->once())
+			->method('save')
+			->with($params, 'system')
+			->willReturnCallback(function () use ($policy) {
+				$this->workforceRevision = 1;
+				$this->workforcePolicy = \OCA\ArbeitszeitCheck\Support\WorkforcePolicy::fromValidated(
+					true, true, true, ['unpaid_leave'],
+					false, false, false, false, [], 'Europe/Berlin'
+				);
+				return ['policy' => $policy, 'revision' => 1];
+			});
+
+		$response = $this->controller->updateAdminSettings();
+		$data = $response->getData();
+
+		$this->assertTrue($data['success'], 'Response: ' . json_encode($data));
+		$this->assertSame(1, $data['settings']['workforcePolicy']['revision']);
+		$this->assertTrue($data['settings']['workforcePolicy']['pastCancellation']['enabled']);
+	}
+
+	public function testUpdateAdminSettingsAssignmentsGapPolicyWritesEffectiveKey(): void
+	{
+		$store = ['assignments_gap_policy' => 'lenient'];
+		$this->stubAppConfigStore($store);
+		$this->request->method('getParams')->willReturn([
+			'settings_section' => 'hours',
+			'assignmentsGapPolicy' => 'strict',
+		]);
+
+		$response = $this->controller->updateAdminSettings();
+		$data = $response->getData();
+
+		$this->assertTrue($data['success'], 'Response: ' . json_encode($data));
+		$this->assertSame('strict', $store['assignments_gap_policy']);
+		$this->assertSame('strict', $data['settings']['assignmentsGapPolicy']);
+	}
+
+	public function testUpdateAdminSettingsAssignmentsGapPolicyRejectsInvalidWithoutWrite(): void
+	{
+		$store = ['assignments_gap_policy' => 'lenient'];
+		$this->stubAppConfigStore($store);
+		$this->request->method('getParams')->willReturn([
+			'settings_section' => 'hours',
+			'assignmentsGapPolicy' => 'bogus',
+		]);
+
+		$response = $this->controller->updateAdminSettings();
+		$data = $response->getData();
+
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame('ASSIGNMENTS_GAP_POLICY_INVALID', $data['code']);
+		$this->assertSame('lenient', $store['assignments_gap_policy']);
 	}
 
 	public function testUpdateAdminSettingsWithoutRevisionTokenStillAllowed(): void

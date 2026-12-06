@@ -4119,7 +4119,7 @@ class AdminController extends Controller
 			];
 			$hasWorkforceWrite = false;
 			foreach ($workforceKeys as $wk) {
-				if (array_key_exists($wk, $params)) {
+				if ($paramAllowed($wk) && array_key_exists($wk, $params)) {
 					$hasWorkforceWrite = true;
 					break;
 				}
@@ -4219,6 +4219,21 @@ class AdminController extends Controller
 						]),
 						'code' => 'invalid_auto_clock_out_scope',
 						'field' => 'autoClockOutScope',
+					], Http::STATUS_BAD_REQUEST);
+				}
+			}
+
+			$requestedAssignmentsGapPolicy = null;
+			if ($paramAllowed('assignmentsGapPolicy') && array_key_exists('assignmentsGapPolicy', $params)) {
+				$requestedAssignmentsGapPolicy = is_string($params['assignmentsGapPolicy'])
+					? trim($params['assignmentsGapPolicy'])
+					: '';
+				if (!in_array($requestedAssignmentsGapPolicy, Constants::ASSIGNMENTS_GAP_POLICIES, true)) {
+					return new JSONResponse([
+						'success' => false,
+						'error' => $this->l10n->t('Invalid gap policy. Allowed: %s', [implode(', ', Constants::ASSIGNMENTS_GAP_POLICIES)]),
+						'errors' => ['assignmentsGapPolicy' => $this->l10n->t('Must be one of: %s', [implode(', ', Constants::ASSIGNMENTS_GAP_POLICIES)])],
+						'code' => 'ASSIGNMENTS_GAP_POLICY_INVALID',
 					], Http::STATUS_BAD_REQUEST);
 				}
 			}
@@ -4566,6 +4581,30 @@ class AdminController extends Controller
 				}
 			}
 
+			if ($requestedAssignmentsGapPolicy !== null) {
+				$previousPolicy = $this->assignmentsGapPolicy();
+				if ($requestedAssignmentsGapPolicy !== $previousPolicy) {
+					$this->appConfig->setAppValueString(Constants::CONFIG_ASSIGNMENTS_GAP_POLICY, $requestedAssignmentsGapPolicy);
+					$this->auditLogMapper->logAction(
+						$this->getPerformedBy(),
+						'assignments_gap_policy_changed',
+						'app_config',
+						null,
+						['value' => $previousPolicy],
+						['value' => $requestedAssignmentsGapPolicy],
+						$this->getPerformedBy()
+					);
+				}
+				$updatedSettings['assignmentsGapPolicy'] = $requestedAssignmentsGapPolicy;
+			}
+
+			if ($hasWorkforceWrite) {
+				$workforceSave = $this->workforcePolicyService()->save($params, $this->getPerformedBy());
+				$updatedSettings['workforcePolicy'] = $workforceSave['policy'] + [
+					'revision' => $workforceSave['revision'],
+				];
+			}
+
 			if (empty($updatedSettings)) {
 				return new JSONResponse([
 					'success' => false,
@@ -4583,6 +4622,8 @@ class AdminController extends Controller
 				'message' => $this->l10n->t('Settings updated successfully'),
 				'settings' => $updatedSettings
 			]);
+		} catch (AdminUserProfileUpdateException $e) {
+			return $this->profileUpdateExceptionResponse($e);
 		} catch (\Throwable $e) {
 			\OCP\Log\logger('arbeitszeitcheck')->error('AdminController::updateAdminSettings failed: ' . $e->getMessage(), ['exception' => $e]);
 			return new JSONResponse([
@@ -5519,6 +5560,8 @@ class AdminController extends Controller
 					}
 				}
 			}
+		} catch (AdminUserProfileUpdateException $e) {
+			return $this->profileUpdateExceptionResponse($e);
 		} catch (\Throwable $e) {
 			\OCP\Log\logger('arbeitszeitcheck')->error('AdminController::updateNotificationSettings failed: ' . $e->getMessage(), ['exception' => $e]);
 			return new JSONResponse([

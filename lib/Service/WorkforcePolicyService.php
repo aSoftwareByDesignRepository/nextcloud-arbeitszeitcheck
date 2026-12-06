@@ -205,9 +205,11 @@ class WorkforcePolicyService
 		$this->assertRevision($params);
 
 		$errors = [];
-		$bool = fn (string $key, bool $fallback = false): bool => array_key_exists($key, $params)
-			? $this->strictBool($params[$key], $key, $errors)
-			: $fallback;
+		$bool = function (string $key, bool $fallback = false) use ($params, &$errors): bool {
+			return array_key_exists($key, $params)
+				? $this->strictBool($params[$key], $key, $errors)
+				: $fallback;
+		};
 
 		$hasPast = array_key_exists('pastCorrectionEnabled', $params)
 			|| array_key_exists('employeeCorrectionRequestsEnabled', $params)
@@ -330,7 +332,7 @@ class WorkforcePolicyService
 			);
 		}
 
-		$next = new WorkforcePolicy(
+		$next = WorkforcePolicy::fromValidated(
 			$pastEnabled,
 			$empRequests,
 			$managerApproval,

@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace OCA\ArbeitszeitCheck\Controller;
 
+use OCA\ArbeitszeitCheck\Constants;
 use OCA\ArbeitszeitCheck\Db\UserSettingsMapper;
 use OCA\ArbeitszeitCheck\Exception\NotAuthenticatedException;
 use OCA\ArbeitszeitCheck\Support\ExceptionHttpStatus;
@@ -48,6 +49,7 @@ class SettingsController extends Controller
 	private IURLGenerator $urlGenerator;
 	private PermissionService $permissionService;
 	private ?\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver $breakPolicyResolver;
+	private ?\OCA\ArbeitszeitCheck\Service\WorkforcePolicyService $workforcePolicyService;
 
 	public function __construct(
 		string $appName,
@@ -59,9 +61,11 @@ class SettingsController extends Controller
 		CSPService $cspService,
 		IURLGenerator $urlGenerator,
 		PermissionService $permissionService,
-		?\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver $breakPolicyResolver = null
+		?\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver $breakPolicyResolver = null,
+		?\OCA\ArbeitszeitCheck\Service\WorkforcePolicyService $workforcePolicyService = null
 	) {
 		$this->breakPolicyResolver = $breakPolicyResolver;
+		$this->workforcePolicyService = $workforcePolicyService;
 		parent::__construct($appName, $request);
 		$this->userSession = $userSession;
 		$this->userSettingsMapper = $userSettingsMapper;
@@ -158,14 +162,19 @@ class SettingsController extends Controller
 			'absenceContractVersion' => 1,
 		];
 		try {
-			$svc = \OCP\Server::get(\OCA\ArbeitszeitCheck\Service\WorkforcePolicyService::class);
+			$svc = $this->workforcePolicyService
+				?? \OCP\Server::get(\OCA\ArbeitszeitCheck\Service\WorkforcePolicyService::class);
 			$policy = $svc->get();
 			return [
 				'employeeCorrectionRequests' => $policy->pastCorrectionEnabled && $policy->employeeCorrectionRequests,
 				'hourlyAbsenceTypes' => $policy->hourlyAbsenceTypes,
 				'absenceContractVersion' => Constants::ABSENCE_CONTRACT_VERSION,
 			];
-		} catch (\Throwable) {
+		} catch (\Throwable $e) {
+			\OCP\Log\logger('arbeitszeitcheck')->warning(
+				'Workforce-policy read failed — failing closed to off: ' . $e->getMessage(),
+				['exception' => $e]
+			);
 			return $off;
 		}
 	}
@@ -620,7 +629,8 @@ class SettingsController extends Controller
 	private function assignmentsGapPolicy(): string
 	{
 		try {
-			$value = Server::get(\OCP\AppFramework\Services\IAppConfig::class)->getAppValueString(
+			$value = Server::get(\OCP\IAppConfig::class)->getValueString(
+				'arbeitszeitcheck',
 				\OCA\ArbeitszeitCheck\Constants::CONFIG_ASSIGNMENTS_GAP_POLICY,
 				\OCA\ArbeitszeitCheck\Constants::CONFIG_ASSIGNMENTS_GAP_POLICY_DEFAULT
 			);

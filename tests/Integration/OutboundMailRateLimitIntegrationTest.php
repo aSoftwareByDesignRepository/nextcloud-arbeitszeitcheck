@@ -53,26 +53,26 @@ final class OutboundMailRateLimitIntegrationTest extends TestCase
 
 	public function testExactDuplicateIsCollapsedAndReleaseAllowsOneRetry(): void
 	{
-		$first = $this->service->reserve('integration', $this->actor, 'user:boss', 'same-edge', 'absence', 1);
+		$first = $this->service->reserve('integration', $this->actor, 'user:boss', 'same-edge', 'absence', null);
 		self::assertNotNull($first);
-		self::assertNull($this->service->reserve('integration', $this->actor, 'user:boss', 'same-edge', 'absence', 1));
+		self::assertNull($this->service->reserve('integration', $this->actor, 'user:boss', 'same-edge', 'absence', null));
 
 		$this->service->release($first);
-		self::assertNotNull($this->service->reserve('integration', $this->actor, 'user:boss', 'same-edge', 'absence', 1));
+		self::assertNotNull($this->service->reserve('integration', $this->actor, 'user:boss', 'same-edge', 'absence', null));
 	}
 
 	public function testActorRecipientHourlyBudgetIsPersistentAcrossServiceInstances(): void
 	{
 		for ($i = 1; $i <= OutboundMailRateLimitService::MAX_PER_ACTOR_RECIPIENT_HOUR; $i++) {
 			self::assertNotNull(
-				$this->service->reserve('integration', $this->actor, 'user:boss', 'edge-' . $i, 'absence', $i),
+				$this->service->reserve('integration', $this->actor, 'user:boss', 'edge-' . $i, 'absence', null),
 				'initial in-budget send must be allowed'
 			);
 		}
 
 		$freshInstance = \OCP\Server::get(OutboundMailRateLimitService::class);
 		self::assertNull(
-			$freshInstance->reserve('integration', $this->actor, 'user:boss', 'edge-over-budget', 'absence', 99),
+			$freshInstance->reserve('integration', $this->actor, 'user:boss', 'edge-over-budget', 'absence', null),
 			'a fresh service instance must still see the durable budget'
 		);
 	}
@@ -81,12 +81,12 @@ final class OutboundMailRateLimitIntegrationTest extends TestCase
 	{
 		$allowed = 0;
 		for ($i = 1; $i <= OutboundMailRateLimitService::MAX_PER_ACTOR_HOUR; $i++) {
-			$token = $this->service->reserve('integration', $this->actor, 'user:r' . $i, 'edge-' . $i, 'absence', $i);
+			$token = $this->service->reserve('integration', $this->actor, 'user:r' . $i, 'edge-' . $i, 'absence', null);
 			$allowed += $token === null ? 0 : 1;
 		}
 		self::assertSame(OutboundMailRateLimitService::MAX_PER_ACTOR_HOUR, $allowed);
 		self::assertNull($this->service->reserve(
-			'integration', $this->actor, 'user:overflow', 'edge-overflow', 'absence', 1000
+			'integration', $this->actor, 'user:overflow', 'edge-overflow', 'absence', null
 		));
 	}
 	public function testEntityDailyBudgetSurvivesDedupeKeyMutation(): void

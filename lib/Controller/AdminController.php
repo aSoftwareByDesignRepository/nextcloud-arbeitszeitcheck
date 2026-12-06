@@ -4209,7 +4209,9 @@ class AdminController extends Controller
 			// below, so a stale tab would silently revert all of them — same
 			// defect class the notification CAS covers. One shared
 			// `adminSettingsRevision` guards the whole writable family
-			// (DATEV credentials included). Absent token = legacy client.
+			// (DATEV credentials and the assignments gap policy included).
+			// The rendered token is mandatory: omitting it is a malformed or
+			// non-rendered client and must fail closed before any mutation.
 			$allowedKeys = $this->adminSettingsWritableKeyMap();
 			$hasScopedWrite = false;
 			foreach (array_keys($allowedKeys) as $pk) {
@@ -4244,18 +4246,6 @@ class AdminController extends Controller
 					}
 				}
 			}
-			if ($hasScopedWrite) {
-				$baseRevision = $params['adminSettingsRevision'] ?? null;
-				if ($baseRevision !== null && $baseRevision !== ''
-					&& (string)$baseRevision !== $this->adminSettingsRevision()) {
-					return new JSONResponse([
-						'success' => false,
-						'error' => $this->l10n->t('The settings were changed in the meantime. Reload the page and save again.'),
-						'code' => 'ADMIN_SETTINGS_CONFLICT',
-					], Http::STATUS_CONFLICT);
-				}
-			}
-
 			// Fail-fast validation for the auto clock-out settings: reject the
 			// whole request before any key is written, so a bad hour or scope
 			// can never leave a half-saved configuration behind.
@@ -4459,6 +4449,12 @@ class AdminController extends Controller
 						// (reactivation must not lose the flag) — the eligible
 						// gate is applied at read time, not on save.
 						$value = \OCA\ArbeitszeitCheck\Support\HalfDayTypePolicy::normalizeSaveValue($value);
+					} elseif ($paramKey === 'assignmentsGapPolicy') {
+						// Already enum-validated before the loop; keep the
+						// normalized value in the scalar write plan so this key
+						// shares the same CAS hash/write coverage as every
+						// other scalar admin setting.
+						$value = $requestedAssignmentsGapPolicy ?? trim((string)$value);
 					} else {
 						$value = (string)$value;
 					}
@@ -4642,19 +4638,50 @@ class AdminController extends Controller
 			}
 
 			$breakPolicySubmitted = false;
-			if ($complianceScopeOk) {
-				// Validation phase only: deterministic merge+validate with no
-				// persistence. The locked write in the commit phase re-validates
-				// against the row-locked merge base.
+			if ($complianceScopeOk && $this->hasBreakPolicyWriteParams($params)) {
+				// Deterministic merge+validate with no persistence. The locked
+				// write in the commit phase re-validates against the row-locked
+				// merge base.
 				$breakPreflight = $this->preflightBreakPolicyParams($params);
 				if ($breakPreflight instanceof JSONResponse) {
 					return $breakPreflight;
 				}
 				$breakPolicySubmitted = $breakPreflight !== null;
+				if ($breakPolicySubmitted) {
+					// Break-policy CAS belongs to the validation phase too. The
+					// locked write re-checks the same token inside its row
+					// transaction, but checking only there would let scalar/access
+					// sibling writes commit before a stale break token was seen.
+					$breakRevision = $params['breakPolicyRevision'] ?? null;
+					$currentBreakRevision = (int)$this->appConfig->getAppValueString(Constants::CONFIG_BREAK_POLICY_VERSION, '0');
+					if (!$this->isValidIntegerRevisionToken($breakRevision) || (int)$breakRevision !== $currentBreakRevision) {
+						return $this->breakPolicyConflictResponse();
+					}
+				}
 			}
 
+			$previousAssignmentsGapPolicy = null;
 			if ($requestedAssignmentsGapPolicy !== null) {
+				$previousAssignmentsGapPolicy = $this->assignmentsGapPolicy();
 				$updatedSettings['assignmentsGapPolicy'] = $requestedAssignmentsGapPolicy;
+			}
+
+			// CAS compare after all deterministic validation but before the first
+			// mutation: invalid input keeps its field-level 400, while a valid
+			// write with a missing/malformed/stale token still cannot mutate.
+			if ($hasScopedWrite) {
+				$baseRevision = $params['adminSettingsRevision'] ?? null;
+				$baseRevisionString = (is_string($baseRevision) || is_int($baseRevision))
+					? (string)$baseRevision
+					: '';
+				if (preg_match('/^[0-9a-f]{16}$/', $baseRevisionString) !== 1
+					|| $baseRevisionString !== $this->adminSettingsRevision()) {
+					return new JSONResponse([
+						'success' => false,
+						'error' => $this->l10n->t('The settings were changed in the meantime. Reload the page and save again.'),
+						'code' => 'ADMIN_SETTINGS_CONFLICT',
+					], Http::STATUS_CONFLICT);
+				}
 			}
 
 			// ── Commit phase ─────────────────────────────────────────────
@@ -4702,20 +4729,20 @@ class AdminController extends Controller
 					$updatedSettings['breakPolicy'] = $policyResult;
 				}
 			}
-			if ($requestedAssignmentsGapPolicy !== null) {
-				$previousPolicy = $this->assignmentsGapPolicy();
-				if ($requestedAssignmentsGapPolicy !== $previousPolicy) {
-					$this->appConfig->setAppValueString(Constants::CONFIG_ASSIGNMENTS_GAP_POLICY, $requestedAssignmentsGapPolicy);
-					$this->auditLogMapper->logAction(
-						$this->getPerformedBy(),
-						'assignments_gap_policy_changed',
-						'app_config',
-						null,
-						['value' => $previousPolicy],
-						['value' => $requestedAssignmentsGapPolicy],
-						$this->getPerformedBy()
-					);
-				}
+			if ($requestedAssignmentsGapPolicy !== null
+				&& $previousAssignmentsGapPolicy !== null
+				&& $requestedAssignmentsGapPolicy !== $previousAssignmentsGapPolicy) {
+				// The scalar write plan already persisted the key above. Keep
+				// the privileged audit transition here without a second write.
+				$this->auditLogMapper->logAction(
+					$this->getPerformedBy(),
+					'assignments_gap_policy_changed',
+					'app_config',
+					null,
+					['value' => $previousAssignmentsGapPolicy],
+					['value' => $requestedAssignmentsGapPolicy],
+					$this->getPerformedBy()
+				);
 			}
 
 			if ($hasWorkforceWrite) {
@@ -4837,6 +4864,7 @@ class AdminController extends Controller
 			'autoClockOutEnabled' => Constants::CONFIG_AUTO_CLOCK_OUT_ENABLED,
 			'autoClockOutHour' => Constants::CONFIG_AUTO_CLOCK_OUT_HOUR,
 			'autoClockOutScope' => Constants::CONFIG_AUTO_CLOCK_OUT_SCOPE,
+			'assignmentsGapPolicy' => Constants::CONFIG_ASSIGNMENTS_GAP_POLICY,
 		];
 	}
 
@@ -5975,22 +6003,7 @@ class AdminController extends Controller
 			return null;
 		}
 
-		$submitted = false;
-		foreach ([
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_ENFORCED,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_MIN_BREAK,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_TIERS,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_WINDOWS,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_EXEMPTIONS,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_PAID_CAP,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_DEDUCTION_MODE,
-		] as $field) {
-			if (array_key_exists($field, $params)) {
-				$submitted = true;
-				break;
-			}
-		}
-		if (!$submitted) {
+		if (!$this->hasBreakPolicyWriteParams($params)) {
 			return null;
 		}
 
@@ -6046,6 +6059,45 @@ class AdminController extends Controller
 	}
 
 	/**
+	 * @param array<string,mixed> $params
+	 */
+	private function hasBreakPolicyWriteParams(array $params): bool
+	{
+		foreach ([
+			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_ENFORCED,
+			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_MIN_BREAK,
+			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_TIERS,
+			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_WINDOWS,
+			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_EXEMPTIONS,
+			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_PAID_CAP,
+			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_DEDUCTION_MODE,
+		] as $field) {
+			if (array_key_exists($field, $params)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private function isValidIntegerRevisionToken(mixed $token): bool
+	{
+		if (is_int($token)) {
+			return $token >= 0;
+		}
+		return is_string($token) && preg_match('/^(0|[1-9][0-9]*)$/', $token) === 1;
+	}
+
+	private function breakPolicyConflictResponse(): JSONResponse
+	{
+		return new JSONResponse([
+			'success' => false,
+			'error' => $this->l10n->t('The break rules were changed in the meantime. Reload the page and save again.'),
+			'code' => 'POLICY_CONFLICT',
+			'fields' => [\OCA\Arbeitszeitcheck\Support\BreakPolicyResolver::FIELD_DEDUCTION_MODE => 'POLICY_CONFLICT'],
+		], Http::STATUS_CONFLICT);
+	}
+
+	/**
 	 * Validation-phase break-policy preflight for composite endpoint saves.
 	 * Runs the same deterministic merge+validate as the locked write path
 	 * against a non-locking read of the current document — no writes, no
@@ -6064,22 +6116,7 @@ class AdminController extends Controller
 		if ($resolver === null) {
 			return null;
 		}
-		$submitted = false;
-		foreach ([
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_ENFORCED,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_MIN_BREAK,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_TIERS,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_WINDOWS,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_EXEMPTIONS,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_PAID_CAP,
-			\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::FIELD_DEDUCTION_MODE,
-		] as $field) {
-			if (array_key_exists($field, $params)) {
-				$submitted = true;
-				break;
-			}
-		}
-		if (!$submitted) {
+		if (!$this->hasBreakPolicyWriteParams($params)) {
 			return null;
 		}
 		$merged = $this->mergeValidateBreakPolicy($params, $resolver->orgConfig(), $resolver);
@@ -6224,19 +6261,11 @@ class AdminController extends Controller
 		[$rawBase, $oldVersion] = $store->lockAndRead();
 
 		// Optimistic-lock CAS: the form echoes back the revision it rendered
-		// (breakPolicyRevision). A stale tab/parallel admin holding an older
-		// revision must never silently overwrite the newer document — same
-		// guard scheduleBaseRevision applies to working-time models. Absent
-		// token = legacy client → allowed (backward compatible).
+		// (breakPolicyRevision). A missing, malformed, or stale token fails
+		// closed; token omission is not a concurrency exemption for a write.
 		$baseRevision = $params['breakPolicyRevision'] ?? null;
-		if ($baseRevision !== null && $baseRevision !== ''
-			&& (int)$baseRevision !== $oldVersion) {
-			return new JSONResponse([
-				'success' => false,
-				'error' => $this->l10n->t('The break rules were changed in the meantime. Reload the page and save again.'),
-				'code' => 'POLICY_CONFLICT',
-				'fields' => [\OCA\Arbeitszeitcheck\Support\BreakPolicyResolver::FIELD_DEDUCTION_MODE => 'POLICY_CONFLICT'],
-			], Http::STATUS_CONFLICT);
+		if (!$this->isValidIntegerRevisionToken($baseRevision) || (int)$baseRevision !== $oldVersion) {
+			return $this->breakPolicyConflictResponse();
 		}
 
 		$current = $resolver->policyFromStoredDocument($rawBase);

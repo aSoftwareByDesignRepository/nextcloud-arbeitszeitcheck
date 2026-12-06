@@ -688,26 +688,16 @@ class AdminControllerTest extends TestCase
 
 	public function testUpdateAdminSettingsRetentionScopeDoesNotWriteCompliance(): void
 	{
-		$store = [
+		$store = &$this->wireAppConfigStore([
 			'auto_compliance_check' => '1',
 			'retention_period' => '2',
-		];
+		]);
 		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 			'settings_section' => 'retention',
 			'retentionPeriod' => 5,
 			'autoComplianceCheck' => false,
 		]);
-		$this->appConfig->method('setAppValueString')
-			->willReturnCallback(function ($key, $value, $lazy = false, $sensitive = false) use (&$store): bool {
-				unset($lazy, $sensitive);
-				$store[(string)$key] = (string)$value;
-				return true;
-			});
-		$this->appConfig->method('getAppValueString')
-			->willReturnCallback(function ($key, $default = '') use (&$store): string {
-				$key = (string)$key;
-				return $store[$key] ?? (string)$default;
-			});
 
 		$response = $this->controller->updateAdminSettings();
 		$data = $response->getData();
@@ -1092,6 +1082,7 @@ class AdminControllerTest extends TestCase
 		$store = ['assignments_gap_policy' => 'lenient'];
 		$this->stubAppConfigStore($store);
 		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 			'settings_section' => 'hours',
 			'assignmentsGapPolicy' => 'strict',
 		]);
@@ -1102,6 +1093,38 @@ class AdminControllerTest extends TestCase
 		$this->assertTrue($data['success'], 'Response: ' . json_encode($data));
 		$this->assertSame('strict', $store['assignments_gap_policy']);
 		$this->assertSame('strict', $data['settings']['assignmentsGapPolicy']);
+	}
+
+	public function testAssignmentsGapPolicyWriteAdvancesRevisionAndStaleReplayFailsClosed(): void
+	{
+		$store = ['assignments_gap_policy' => 'lenient'];
+		$this->stubAppConfigStore($store);
+		$baseRevision = $this->currentAdminSettingsRevision();
+		$params = [
+			'settings_section' => 'hours',
+			'assignmentsGapPolicy' => 'strict',
+			'adminSettingsRevision' => $baseRevision,
+		];
+		$this->request->method('getParams')->willReturnCallback(static function () use (&$params): array {
+			return $params;
+		});
+
+		$winner = $this->controller->updateAdminSettings();
+		$winnerData = $winner->getData();
+		$this->assertTrue($winnerData['success'], 'winner: ' . json_encode($winnerData));
+		$this->assertSame('strict', $store['assignments_gap_policy']);
+		$this->assertNotSame($baseRevision, (string)$winnerData['settings']['adminSettingsRevision']);
+
+		$params['assignmentsGapPolicy'] = 'lenient';
+		$replay = $this->controller->updateAdminSettings();
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_CONFLICT, $replay->getStatus());
+		$this->assertSame('ADMIN_SETTINGS_CONFLICT', $replay->getData()['code']);
+		$this->assertSame('strict', $store['assignments_gap_policy'], 'stale replay must leave the winner byte-identical');
+
+		$params['adminSettingsRevision'] = (string)$winnerData['settings']['adminSettingsRevision'];
+		$retry = $this->controller->updateAdminSettings();
+		$this->assertTrue($retry->getData()['success'], 'fresh retry: ' . json_encode($retry->getData()));
+		$this->assertSame('lenient', $store['assignments_gap_policy']);
 	}
 
 	public function testUpdateAdminSettingsAssignmentsGapPolicyRejectsInvalidWithoutWrite(): void
@@ -1121,7 +1144,7 @@ class AdminControllerTest extends TestCase
 		$this->assertSame('lenient', $store['assignments_gap_policy']);
 	}
 
-	public function testUpdateAdminSettingsWithoutRevisionTokenStillAllowed(): void
+	public function testUpdateAdminSettingsMissingRevisionTokenFailsClosedWithoutMutation(): void
 	{
 		$store = ['retention_period' => '2'];
 		$this->stubAppConfigStore($store);
@@ -1132,8 +1155,46 @@ class AdminControllerTest extends TestCase
 
 		$response = $this->controller->updateAdminSettings();
 		$data = $response->getData();
-		$this->assertTrue($data['success'], 'Response: ' . json_encode($data));
-		$this->assertSame('5', $store['retention_period']);
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertFalse($data['success']);
+		$this->assertSame('ADMIN_SETTINGS_CONFLICT', $data['code']);
+		$this->assertSame('2', $store['retention_period']);
+	}
+
+	public function testUpdateAdminSettingsMalformedRevisionTokenFailsClosedWithoutMutation(): void
+	{
+		$store = ['retention_period' => '2'];
+		$this->stubAppConfigStore($store);
+		$this->request->method('getParams')->willReturn([
+			'settings_section' => 'retention',
+			'retentionPeriod' => 5,
+			'adminSettingsRevision' => 'not-a-hex-revision',
+		]);
+
+		$response = $this->controller->updateAdminSettings();
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertSame('ADMIN_SETTINGS_CONFLICT', $response->getData()['code']);
+		$this->assertSame('2', $store['retention_period']);
+	}
+
+	public function testUpdateAdminSettingsWellFormedStaleRevisionTokenFailsClosedWithoutMutation(): void
+	{
+		$store = ['retention_period' => '2'];
+		$this->stubAppConfigStore($store);
+		$stale = str_replace('0', '1', $this->currentAdminSettingsRevision());
+		if ($stale === $this->currentAdminSettingsRevision()) {
+			$stale = substr($stale, 0, 15) . ($stale[15] === '0' ? '1' : '0');
+		}
+		$this->request->method('getParams')->willReturn([
+			'settings_section' => 'retention',
+			'retentionPeriod' => 5,
+			'adminSettingsRevision' => $stale,
+		]);
+
+		$response = $this->controller->updateAdminSettings();
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertSame('ADMIN_SETTINGS_CONFLICT', $response->getData()['code']);
+		$this->assertSame('2', $store['retention_period']);
 	}
 
 	public function testUpdateAdminSettingsStaleRevisionBlocksTimeCaptureWrite(): void
@@ -1777,6 +1838,7 @@ class AdminControllerTest extends TestCase
 	{
 		$this->request->method('getParams')
 			->willReturn([
+				'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 				'accessRestrictionEnabled' => true,
 				'accessAllowedGroups' => ['group_a', 'group_a', 'missing_group', 'group_b'],
 				'accessAllowedUserIds' => [],
@@ -1808,6 +1870,7 @@ class AdminControllerTest extends TestCase
 	{
 		$this->request->method('getParams')
 			->willReturn([
+				'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 				'accessRestrictionEnabled' => false,
 				'accessAllowedGroups' => ['group_a'],
 				'accessAllowedUserIds' => ['alice'],
@@ -1848,6 +1911,7 @@ class AdminControllerTest extends TestCase
 		]);
 		$this->request->method('getParams')
 			->willReturn([
+				'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 				'maxDailyHours' => 9.5,
 				'germanState' => 'BY',
 				'missingClockInRemindersEnabled' => false,
@@ -1869,6 +1933,7 @@ class AdminControllerTest extends TestCase
 			'german_state' => 'NW',
 		]);
 		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 			'datevBeraternummer' => '1234567',
 			'datevMandantennummer' => '12345',
 			'datevLohnartNormal' => '1000',
@@ -1911,6 +1976,7 @@ class AdminControllerTest extends TestCase
 		$this->projectCheckInstalled = true;
 		$this->request->method('getParams')
 			->willReturn([
+				'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 				'projectCheckIntegrationEnabled' => false,
 			]);
 
@@ -1930,6 +1996,7 @@ class AdminControllerTest extends TestCase
 		$this->projectCheckInstalled = true;
 		$this->request->method('getParams')
 			->willReturn([
+				'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 				'projectCheckIntegrationEnabled' => true,
 			]);
 
@@ -1950,6 +2017,7 @@ class AdminControllerTest extends TestCase
 		$this->appManager->method('isEnabledForUser')->willReturn(false);
 		$this->request->method('getParams')
 			->willReturn([
+				'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 				'settings_section' => 'projectcheck',
 				'projectCheckIntegrationEnabled' => true,
 			]);
@@ -2020,6 +2088,7 @@ class AdminControllerTest extends TestCase
 		]);
 		$this->request->method('getParams')
 			->willReturn([
+				'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 				'appAdminUserIds' => ['hr_admin', 'hr_admin', 'missing', 'colleague', 'security_admin'],
 			]);
 
@@ -2117,6 +2186,7 @@ class AdminControllerTest extends TestCase
 		$this->timeCaptureMethodService->method('isOrganizationManualTimeEntryEnabled')->willReturn(true);
 		$this->request->method('getParams')
 			->willReturn([
+				'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 				'clockStampingEnabled' => false,
 				'manualTimeEntryEnabled' => true,
 			]);
@@ -5052,6 +5122,7 @@ class AdminControllerTest extends TestCase
 	{
 		$store = &$this->wireAppConfigStore(['german_state' => 'NW']);
 		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 			'country' => 'at',        // lowercase on purpose: must be normalised
 			'germanState' => 'at-st', // lowercase on purpose: must be normalised
 		]);
@@ -5071,7 +5142,10 @@ class AdminControllerTest extends TestCase
 	public function testUpdateAdminSettingsCountrySwitchResetsStaleDefaultRegion(): void
 	{
 		$store = &$this->wireAppConfigStore(['german_state' => 'NW']);
-		$this->request->method('getParams')->willReturn(['country' => 'AT']);
+		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
+			'country' => 'AT',
+		]);
 
 		$response = $this->controller->updateAdminSettings();
 		$data = $response->getData();
@@ -5093,6 +5167,7 @@ class AdminControllerTest extends TestCase
 			'german_state' => 'NW',
 		]);
 		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 			'retentionPeriod' => 3,
 		]);
 
@@ -5109,6 +5184,7 @@ class AdminControllerTest extends TestCase
 	{
 		$store = &$this->wireAppConfigStore(['german_state' => 'NW']);
 		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 			'country' => 'CH',
 			'germanState' => 'CH-ZH',
 		]);
@@ -5124,7 +5200,10 @@ class AdminControllerTest extends TestCase
 	public function testUpdateAdminSettingsCountrySwitchToSwitzerlandResetsStaleDefaultRegion(): void
 	{
 		$store = &$this->wireAppConfigStore(['german_state' => 'NW']);
-		$this->request->method('getParams')->willReturn(['country' => 'CH']);
+		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
+			'country' => 'CH',
+		]);
 
 		$response = $this->controller->updateAdminSettings();
 		$data = $response->getData();
@@ -5137,7 +5216,10 @@ class AdminControllerTest extends TestCase
 	public function testUpdateAdminSettingsCountrySwitchKeepsMatchingRegion(): void
 	{
 		$store = &$this->wireAppConfigStore(['country' => 'AT', 'german_state' => 'AT-K']);
-		$this->request->method('getParams')->willReturn(['country' => 'AT']);
+		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
+			'country' => 'AT',
+		]);
 
 		$response = $this->controller->updateAdminSettings();
 
@@ -5156,7 +5238,10 @@ class AdminControllerTest extends TestCase
 			'max_daily_hours' => '9.5',
 			'min_rest_period' => '12',
 		]);
-		$this->request->method('getParams')->willReturn(['country' => 'AT']);
+		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
+			'country' => 'AT',
+		]);
 
 		$response = $this->controller->updateAdminSettings();
 		$data = $response->getData();
@@ -5174,6 +5259,7 @@ class AdminControllerTest extends TestCase
 	{
 		$store = &$this->wireAppConfigStore(['country' => 'CH', 'german_state' => 'CH-ZH']);
 		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 			'country' => 'CH',
 			'weeklyAbsoluteMaxHours' => 50,
 		]);
@@ -5191,6 +5277,7 @@ class AdminControllerTest extends TestCase
 	{
 		$store = &$this->wireAppConfigStore(['country' => 'CH', 'german_state' => 'CH-ZH']);
 		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
 			'country' => 'CH',
 			'weeklyAbsoluteMaxHours' => 48,
 		]);
@@ -5211,7 +5298,10 @@ class AdminControllerTest extends TestCase
 			'max_daily_hours' => '12',
 			'min_rest_period' => '11',
 		]);
-		$this->request->method('getParams')->willReturn(['country' => 'DE']);
+		$this->request->method('getParams')->willReturn([
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
+			'country' => 'DE',
+		]);
 
 		$response = $this->controller->updateAdminSettings();
 
@@ -5684,6 +5774,7 @@ class AdminControllerTest extends TestCase
 	{
 		$store = &$this->wireAppConfigStore();
 		$this->request->method('getParams')->willReturn([
+			'breakPolicyRevision' => 0,
 			'settings_section' => 'compliance',
 			'breakPolicyEnforced' => '1',
 			'breakPolicyTiers' => json_encode([['afterHours' => 6, 'breakMinutes' => 45]]),
@@ -5727,6 +5818,7 @@ class AdminControllerTest extends TestCase
 	{
 		$store = &$this->wireAppConfigStore();
 		$this->request->method('getParams')->willReturn([
+			'breakPolicyRevision' => 0,
 			'settings_section' => 'compliance',
 			'breakPolicyEnforced' => '1',
 			'breakPolicyTiers' => json_encode([['afterHours' => 6, 'breakMinutes' => 30]]),
@@ -5765,6 +5857,45 @@ class AdminControllerTest extends TestCase
 
 		$this->controller->updateAdminSettings();
 		$this->assertArrayNotHasKey(\OCA\ArbeitszeitCheck\Constants::CONFIG_BREAK_POLICY_JSON, $store);
+	}
+
+	public function testBreakPolicyRevisionMissingMalformedAndStaleFailClosedBeforeMutation(): void
+	{
+		$store = &$this->wireAppConfigStore();
+		$validTiers = json_encode([['afterHours' => 6, 'breakMinutes' => 45]]);
+		$params = [
+			'settings_section' => 'compliance',
+			'breakPolicyEnforced' => '1',
+			'breakPolicyTiers' => $validTiers,
+		];
+		$this->request->method('getParams')->willReturnCallback(static function () use (&$params): array {
+			return $params;
+		});
+
+		$missing = $this->controller->updateAdminSettings();
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_CONFLICT, $missing->getStatus());
+		$this->assertSame('POLICY_CONFLICT', $missing->getData()['code']);
+		$this->assertArrayNotHasKey(\OCA\ArbeitszeitCheck\Constants::CONFIG_BREAK_POLICY_JSON, $store);
+
+		$params['breakPolicyRevision'] = 'abc';
+		$malformed = $this->controller->updateAdminSettings();
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_CONFLICT, $malformed->getStatus());
+		$this->assertSame('POLICY_CONFLICT', $malformed->getData()['code']);
+		$this->assertArrayNotHasKey(\OCA\ArbeitszeitCheck\Constants::CONFIG_BREAK_POLICY_JSON, $store);
+
+		$params['breakPolicyRevision'] = 0;
+		$valid = $this->controller->updateAdminSettings();
+		$this->assertTrue($valid->getData()['success'], 'valid fresh token: ' . json_encode($valid->getData()));
+		$this->assertSame('1', $store[\OCA\ArbeitszeitCheck\Constants::CONFIG_BREAK_POLICY_VERSION] ?? null);
+
+		$params['breakPolicyRevision'] = 0;
+		$params['breakPolicyWindows'] = json_encode([['start' => '12:00', 'end' => '12:45', 'mode' => 'placement']]);
+		$stale = $this->controller->updateAdminSettings();
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_CONFLICT, $stale->getStatus());
+		$this->assertSame('POLICY_CONFLICT', $stale->getData()['code']);
+		$this->assertSame('1', $store[\OCA\ArbeitszeitCheck\Constants::CONFIG_BREAK_POLICY_VERSION] ?? null);
+		$final = json_decode((string)$store[\OCA\ArbeitszeitCheck\Constants::CONFIG_BREAK_POLICY_JSON], true);
+		$this->assertArrayNotHasKey('windows', array_filter($final) ?: []);
 	}
 
 	/**
@@ -5812,10 +5943,17 @@ class AdminControllerTest extends TestCase
 		$queue = [
 			[ // request A: sets tiers only
 				'settings_section' => 'compliance',
+				'breakPolicyRevision' => 0,
 				'breakPolicyTiers' => json_encode([['afterHours' => 6, 'breakMinutes' => 45]]),
 			],
-			[ // request B: sets windows only
+			[ // request B: same rendered base, sets windows only
 				'settings_section' => 'compliance',
+				'breakPolicyRevision' => 0,
+				'breakPolicyWindows' => json_encode([['start' => '12:00', 'end' => '12:45', 'mode' => 'placement']]),
+			],
+			[ // request B retried with the fresh revision returned by A
+				'settings_section' => 'compliance',
+				'breakPolicyRevision' => 1,
 				'breakPolicyWindows' => json_encode([['start' => '12:00', 'end' => '12:45', 'mode' => 'placement']]),
 			],
 		];
@@ -5833,7 +5971,13 @@ class AdminControllerTest extends TestCase
 		$rp = new \ReflectionProperty($this->controller, 'breakPolicyResolver');
 		$rp->setValue($this->controller, $resolverB);
 		$respB = $this->controller->updateAdminSettings();
-		$this->assertTrue($respB->getData()['success'], 'B save failed: ' . json_encode($respB->getData()));
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_CONFLICT, $respB->getStatus());
+		$this->assertSame('POLICY_CONFLICT', $respB->getData()['code']);
+		$this->assertSame('1', $store[\OCA\ArbeitszeitCheck\Constants::CONFIG_BREAK_POLICY_VERSION] ?? null,
+			'stale same-base retry must not mutate or resurrect a second write');
+
+		$respC = $this->controller->updateAdminSettings();
+		$this->assertTrue($respC->getData()['success'], 'fresh-token retry failed: ' . json_encode($respC->getData()));
 
 		$final = json_decode((string)($store[\OCA\ArbeitszeitCheck\Constants::CONFIG_BREAK_POLICY_JSON] ?? ''), true);
 		$this->assertIsArray($final);

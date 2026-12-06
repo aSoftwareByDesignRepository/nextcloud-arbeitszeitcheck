@@ -135,11 +135,15 @@ class AdminVacationYearModeBusyBehaviorTest extends TestCase
 		]);
 
 		$lockingMock = $this->createMock(ILockingProvider::class);
-		$lockingMock->expects($this->exactly(2)) // DbLockGuard retries once after stale-sweep
-			->method('acquireLock')
-			->with(DbLockKeys::vacationYearMode(), ILockingProvider::LOCK_EXCLUSIVE, $this->anything())
-			->willThrowException(new LockedException(DbLockKeys::vacationYearMode()));
-		$lockingMock->expects($this->never())->method('releaseLock');
+		$yearContentionAttempts = 0;
+		$lockingMock->method('acquireLock')->willReturnCallback(
+			static function (string $path, int $type) use (&$yearContentionAttempts): void {
+				if ($path === DbLockKeys::vacationYearMode() && $type === ILockingProvider::LOCK_EXCLUSIVE) {
+					$yearContentionAttempts++;
+					throw new LockedException($path);
+				}
+			}
+		);
 
 		$config = $this->createMock(IConfig::class);
 		$config->method('getAppValue')->willReturn('');
@@ -225,5 +229,6 @@ class AdminVacationYearModeBusyBehaviorTest extends TestCase
 		$this->assertFalse($data['success']);
 		$this->assertSame('VAC_YEAR_MODE_BUSY', $data['code']);
 		$this->assertStringContainsString('try again', strtolower((string)$data['error']));
+		$this->assertSame(2, $yearContentionAttempts, 'DbLockGuard retries the contested year-mode lock once');
 	}
 }

@@ -148,6 +148,21 @@ final class DbLockKeys
 	}
 
 	/**
+	 * Exclusive serialization boundary for admin notification-settings CAS.
+	 *
+	 * Lock order is deliberately acyclic: notificationSettings is the outer
+	 * settings boundary; vacationUnitMigration(shared) is acquired next so a
+	 * unit migration cannot mutate hash-covered carryover config mid-write;
+	 * premiumPolicy and vacationYearMode may then nest in that order.
+	 * Migration/premium/year-only paths never acquire notificationSettings while
+	 * holding their specialized lock, so no reverse edge exists.
+	 */
+	public static function notificationSettings(): string
+	{
+		return 'azc/ns/settings';
+	}
+
+	/**
 	 * Custom absence-type catalog. Admin writes (create/update/delete) take
 	 * LOCK_EXCLUSIVE; absence create/update paths take LOCK_SHARED so a
 	 * hard-deleted type can never be referenced by an absence that validated

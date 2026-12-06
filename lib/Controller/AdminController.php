@@ -4865,8 +4865,61 @@ class AdminController extends Controller
 	#[NoAdminRequired]
 	public function updateNotificationSettings(): JSONResponse
 	{
+		$locking = null;
+		$notificationLock = \OCA\ArbeitszeitCheck\Service\DbLockKeys::notificationSettings();
+		$heldNotificationExclusive = false;
+		$migrationIdleSharedHeld = false;
+		$migration = null;
 		try {
 			$params = $this->request->getParams();
+			$locking = $this->lockingProvider ?? \OCP\Server::get(\OCP\Lock\ILockingProvider::class);
+
+			// One authoritative serialization boundary for the three revision
+			// families below. Validation reads, every CAS compare, and the commit
+			// phase all run inside this exclusive lock so two same-base admins
+			// cannot both pass the compare and overwrite each other. Lock order:
+			// notificationSettings → vacationUnitMigration(shared) → premiumPolicy →
+			// vacationYearMode; specialized paths never nest in the
+			// reverse direction (see DbLockKeys::notificationSettings()).
+			try {
+				DbLockGuard::acquire($locking, $notificationLock, \OCP\Lock\ILockingProvider::LOCK_EXCLUSIVE, 'Notification settings save');
+				$heldNotificationExclusive = true;
+			} catch (\OCP\Lock\LockedException) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('Please wait until the current save finishes.'),
+					'code' => 'NOTIFICATION_SETTINGS_BUSY',
+				], Http::STATUS_CONFLICT);
+			}
+
+			// A pending days↔hours migration rescales the CAS-hashed carryover
+			// cap. Do not heal it from this write endpoint: hold the read-only
+			// migration idle shared lock for the whole compare+commit boundary and
+			// fail closed with the established retryable migration conflict while
+			// the crash window exists. This also blocks a new migration from
+			// starting until the notification write has finished.
+			$migration = $this->vacationUnitMigrationService
+				?? \OCP\Server::get(\OCA\ArbeitszeitCheck\Service\VacationUnitMigrationService::class);
+			try {
+				$migration->acquireIdleShared('Notification settings write boundary');
+				$migrationIdleSharedHeld = true;
+			} catch (\RuntimeException $e) {
+				if ($e->getMessage() === Constants::VAC_UNIT_MIGRATE_IN_PROGRESS) {
+					return new JSONResponse([
+						'success' => false,
+						'error' => $this->l10n->t('Vacation unit migration is in progress. Please try again in a moment.'),
+						'code' => Constants::VAC_UNIT_MIGRATE_IN_PROGRESS,
+					], Http::STATUS_CONFLICT);
+				}
+				throw $e;
+			}
+
+			// Validation must be genuinely read-only before CAS. peekUnit() is
+			// the config-only no-heal read; getUnit()/isHoursMode() may complete
+			// a pending migration and are therefore forbidden in this endpoint.
+			$vacationUnitIsHours = (new \OCA\ArbeitszeitCheck\Service\VacationUnitService($this->config))->peekUnit()
+				=== Constants::VACATION_UNIT_HOURS;
+
 			// Never gate HR on bare `enabled` alone — query/body pollution could wipe HR.
 			$hasHrSection = array_key_exists('hrNotificationsEnabled', $params)
 				|| array_key_exists('recipients', $params)
@@ -5141,7 +5194,7 @@ class AdminController extends Controller
 				$s = trim((string)$params['vacationCarryoverMaxDays']);
 				if ($s !== '') {
 					$max = (float)str_replace(',', '.', $s);
-					$hoursMode = (new \OCA\ArbeitszeitCheck\Service\VacationUnitService($this->config))->isHoursMode();
+					$hoursMode = $vacationUnitIsHours;
 					$ceiling = $hoursMode ? 4000.0 : 366.0;
 					if (!is_finite($max) || $max < 0 || $max > $ceiling) {
 						return new JSONResponse([
@@ -5589,7 +5642,7 @@ class AdminController extends Controller
 						$value = '';
 					} else {
 						$max = (float)str_replace(',', '.', $s);
-						$hoursMode = (new \OCA\ArbeitszeitCheck\Service\VacationUnitService($this->config))->isHoursMode();
+						$hoursMode = $vacationUnitIsHours;
 						$ceiling = $hoursMode ? 4000.0 : 366.0;
 						if (!is_finite($max) || $max < 0 || $max > $ceiling) {
 							return new JSONResponse([
@@ -5664,6 +5717,19 @@ class AdminController extends Controller
 				'success' => false,
 				'error' => $this->l10n->t('An unexpected error occurred. Please try again. If the problem continues, contact your administrator.')
 			], Http::STATUS_INTERNAL_SERVER_ERROR);
+		} finally {
+			// Release in reverse acquisition order. Specialized premium/year locks
+			// are already released by the inner finally above before this boundary.
+			if ($migrationIdleSharedHeld && $migration !== null) {
+				$migration->releaseIdleShared();
+			}
+			if ($heldNotificationExclusive && $locking !== null) {
+				try {
+					$locking->releaseLock($notificationLock, \OCP\Lock\ILockingProvider::LOCK_EXCLUSIVE);
+				} catch (\Throwable) {
+					// best-effort; the provider's request-end releaseAll is the backstop
+				}
+			}
 		}
 	}
 

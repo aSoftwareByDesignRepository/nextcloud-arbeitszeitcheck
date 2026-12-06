@@ -42,10 +42,13 @@ use OCA\ArbeitszeitCheck\Service\UserOvertimeSettingsService;
 use OCA\ArbeitszeitCheck\Service\VacationAllocationService;
 use OCA\ArbeitszeitCheck\Service\VacationEntitlementEngine;
 use OCA\ArbeitszeitCheck\Service\VacationProrationService;
+use OCA\ArbeitszeitCheck\Service\VacationUnitMigrationService;
+use OCA\ArbeitszeitCheck\Service\VacationUnitService;
 use OCA\ArbeitszeitCheck\Support\PremiumPolicy;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Services\IAppConfig;
+use OCP\IConfig;
 use OCP\IDBConnection;
 use OCP\IDateTimeFormatter;
 use OCP\IGroupManager;
@@ -125,11 +128,27 @@ class AdminPremiumPolicyBusyBehaviorTest extends TestCase
 		]);
 
 		$lockingMock = $this->createMock(ILockingProvider::class);
-		$lockingMock->expects($this->exactly(2)) // DbLockGuard retries once after stale-sweep
-			->method('acquireLock')
-			->with(DbLockKeys::premiumPolicy(), ILockingProvider::LOCK_EXCLUSIVE, $this->anything())
-			->willThrowException(new \OCP\Lock\LockedException(DbLockKeys::premiumPolicy()));
-		$lockingMock->expects($this->never())->method('releaseLock');
+		$premiumContentionAttempts = 0;
+		$lockingMock->method('acquireLock')->willReturnCallback(
+			static function (string $path, int $type) use (&$premiumContentionAttempts): void {
+				if ($path === DbLockKeys::premiumPolicy() && $type === ILockingProvider::LOCK_EXCLUSIVE) {
+					$premiumContentionAttempts++;
+					throw new \OCP\Lock\LockedException($path);
+				}
+			}
+		);
+
+		$config = $this->createMock(IConfig::class);
+		$config->method('getAppValue')->willReturn('');
+		$unit = new VacationUnitService($config);
+		$migration = new VacationUnitMigrationService(
+			$config,
+			$db,
+			$unit,
+			$this->createMock(\OCA\ArbeitszeitCheck\Db\AbsenceMapper::class),
+			$vacationYearBalanceMapper,
+			$audit,
+		);
 
 		$permissionService = $this->createMock(PermissionService::class);
 		$adminEmployeeDirectoryService = new \OCA\ArbeitszeitCheck\Service\AdminEmployeeDirectoryService(
@@ -183,8 +202,9 @@ class AdminPremiumPolicyBusyBehaviorTest extends TestCase
 			$localeFormat,
 			$db,
 			null,
-			null,
+			$config,
 			$lockingMock,
+			$migration,
 		);
 
 		$policy = PremiumPolicy::atStarterPreset();
@@ -200,5 +220,6 @@ class AdminPremiumPolicyBusyBehaviorTest extends TestCase
 		$data = $response->getData();
 		$this->assertFalse($data['success']);
 		$this->assertSame('PREMIUM_POLICY_BUSY', $data['code']);
+		$this->assertSame(2, $premiumContentionAttempts, 'DbLockGuard retries the contested premium lock once');
 	}
 }

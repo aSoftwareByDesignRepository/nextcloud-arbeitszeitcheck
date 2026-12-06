@@ -53,8 +53,99 @@ use OCP\IURLGenerator;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
+use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+
+/**
+ * Small in-memory lock provider with real shared/exclusive incompatibility.
+ * The events array is shared by reference with the test so config writes can
+ * be ordered against acquire/release boundaries.
+ */
+final class NotificationSettingsLockingDouble implements ILockingProvider
+{
+	/** @var list<string> */
+	public array $events;
+	/** @var array<string, bool> */
+	private array $exclusive = [];
+	/** @var array<string, int> */
+	private array $shared = [];
+
+	public function __construct(array &$events)
+	{
+		$this->events = &$events;
+	}
+
+	public function isLocked(string $path, int $type): bool
+	{
+		if ($type === self::LOCK_EXCLUSIVE) {
+			return isset($this->exclusive[$path]);
+		}
+		if ($type === self::LOCK_SHARED) {
+			return ($this->shared[$path] ?? 0) > 0;
+		}
+		return false;
+	}
+
+	public function acquireLock(string $path, int $type, ?string $readablePath = null): void
+	{
+		$this->events[] = 'acquire:' . $type . ':' . $path;
+		if ($type === self::LOCK_EXCLUSIVE) {
+			if (isset($this->exclusive[$path]) || ($this->shared[$path] ?? 0) > 0) {
+				throw new LockedException($path);
+			}
+			$this->exclusive[$path] = true;
+			return;
+		}
+		if ($type === self::LOCK_SHARED) {
+			if (isset($this->exclusive[$path])) {
+				throw new LockedException($path);
+			}
+			$this->shared[$path] = ($this->shared[$path] ?? 0) + 1;
+			return;
+		}
+		throw new \InvalidArgumentException('Unknown lock type');
+	}
+
+	public function releaseLock(string $path, int $type): void
+	{
+		$this->events[] = 'release:' . $type . ':' . $path;
+		if ($type === self::LOCK_EXCLUSIVE) {
+			unset($this->exclusive[$path]);
+			return;
+		}
+		if ($type === self::LOCK_SHARED && ($this->shared[$path] ?? 0) > 0) {
+			$this->shared[$path]--;
+			if ($this->shared[$path] === 0) {
+				unset($this->shared[$path]);
+			}
+		}
+	}
+
+	public function changeLock(string $path, int $targetType): void
+	{
+		$this->events[] = 'change:' . $targetType . ':' . $path;
+		if ($targetType === self::LOCK_EXCLUSIVE) {
+			if (($this->shared[$path] ?? 0) > 1 || isset($this->exclusive[$path])) {
+				throw new LockedException($path);
+			}
+			unset($this->shared[$path]);
+			$this->exclusive[$path] = true;
+			return;
+		}
+		if ($targetType === self::LOCK_SHARED && isset($this->exclusive[$path])) {
+			unset($this->exclusive[$path]);
+			$this->shared[$path] = 1;
+		}
+	}
+
+	public function releaseAll(): void
+	{
+		$this->exclusive = [];
+		$this->shared = [];
+	}
+}
 
 class AdminVacationYearAckBehaviorTest extends TestCase
 {
@@ -74,6 +165,11 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 	/** @var array<string, string> */
 	private array $configStore = [];
 	private int $allocationRefreshCalls = 0;
+	private array $rawConfigStore = [];
+	private array $rawConfigWrites = [];
+	private array $boundaryEvents = [];
+	private array $auditLogsByAction = [];
+	private NotificationSettingsLockingDouble $locking;
 
 	protected function setUp(): void
 	{
@@ -151,8 +247,25 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 			'timezone' => 'Europe/Berlin',
 		]);
 
+		$this->rawConfigStore = [];
+		$this->rawConfigWrites = [];
+		$this->boundaryEvents = [];
+		$this->auditLogsByAction = [];
+		$this->locking = new NotificationSettingsLockingDouble($this->boundaryEvents);
+		$locking = $this->locking;
+
 		$config = $this->createMock(\OCP\IConfig::class);
-		$config->method('getAppValue')->willReturn('');
+		$config->method('getAppValue')->willReturnCallback(function (string $app, string $key, string $default = ''): string {
+			return $this->rawConfigStore[$key] ?? $default;
+		});
+		$config->method('setAppValue')->willReturnCallback(function (string $app, string $key, string $value): void {
+			$this->rawConfigWrites[] = [$key, $value];
+			$this->boundaryEvents[] = 'iconfig:set:' . $key;
+			$this->rawConfigStore[$key] = (string)$value;
+		});
+		$this->auditLogMapper->method('findByAction')->willReturnCallback(function (string $action): array {
+			return $this->auditLogsByAction[$action] ?? [];
+		});
 		$unit = new \OCA\ArbeitszeitCheck\Service\VacationUnitService($config);
 		$migration = new \OCA\ArbeitszeitCheck\Service\VacationUnitMigrationService(
 			$config,
@@ -161,10 +274,10 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 			$this->createMock(\OCA\ArbeitszeitCheck\Db\AbsenceMapper::class),
 			$vacationYearBalanceMapper,
 			$this->auditLogMapper,
+			null,
+			null,
+			$locking,
 		);
-		$locking = $this->createMock(\OCP\Lock\ILockingProvider::class);
-		$locking->method('acquireLock');
-		$locking->method('releaseLock');
 
 		$adminEmployeeDirectoryService = new \OCA\ArbeitszeitCheck\Service\AdminEmployeeDirectoryService(
 			$this->userManager,
@@ -234,6 +347,7 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 			});
 		$this->appConfig->method('setAppValueString')
 			->willReturnCallback(function (string $key, string $value): bool {
+				$this->boundaryEvents[] = 'appconfig:set:' . $key;
 				$this->configStore[$key] = $value;
 				return true;
 			});
@@ -430,7 +544,7 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 		foreach ($keys as $k) {
 			$v = $k === Constants::CONFIG_VACATION_YEAR_MODE
 				? $yearMode
-				: '';
+				: ($this->configStore[$k] ?? '');
 			$doc .= $k . '=' . $v . "\x00";
 		}
 		return substr(hash('sha256', $doc), 0, 16);
@@ -578,6 +692,172 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 		$this->assertSame($before, $this->configStore);
 		$this->assertSame(Constants::VACATION_YEAR_MODE_CALENDAR, $this->configStore[Constants::CONFIG_VACATION_YEAR_MODE] ?? null);
 		$this->assertSame(0, $this->allocationRefreshCalls);
+	}
+
+
+	public function testPendingVacationUnitMigrationFailsClosedBeforeCasWithoutHiddenHealing(): void
+	{
+		$this->stubCalendarYearMode();
+		$this->configStore[Constants::CONFIG_VACATION_CARRYOVER_MAX_DAYS] = '10';
+		$this->rawConfigStore[Constants::CONFIG_VACATION_UNIT] = Constants::VACATION_UNIT_DAYS;
+		$this->rawConfigStore[Constants::CONFIG_VACATION_CARRYOVER_MAX_DAYS] = '10';
+		$pending = [
+			'from' => Constants::VACATION_UNIT_DAYS,
+			'target' => Constants::VACATION_UNIT_HOURS,
+			'hours_per_day' => 8.0,
+			'scale_factor' => 8.0,
+			'client_confirmed' => true,
+			'actor' => 'azc-r92-test',
+			'started_at' => (new \DateTimeImmutable('now'))->format(\DateTimeInterface::ATOM),
+			'token' => 'azc-r92-pending-token',
+		];
+		$this->rawConfigStore[Constants::CONFIG_VACATION_UNIT_MIGRATE_PENDING] = (string)json_encode($pending, JSON_UNESCAPED_SLASHES);
+
+		// Committed migration audit for the exact crash-window token: if a
+		// regression reintroduces getUnit()/isHoursMode() healing, the migration
+		// service has everything it needs to mutate the carryover cap here.
+		$audit = new \OCA\ArbeitszeitCheck\Db\AuditLog();
+		$audit->setOldValues((string)json_encode(['vacation_unit' => Constants::VACATION_UNIT_DAYS]));
+		$audit->setNewValues((string)json_encode([
+			'vacation_unit' => Constants::VACATION_UNIT_HOURS,
+			'migration_token' => 'azc-r92-pending-token',
+			'scale_factor' => 8.0,
+		]));
+		$audit->setCreatedAt(new \DateTime('now'));
+		$this->auditLogsByAction['vacation_unit_migrated'] = [$audit];
+
+		$renderedPreHealRevision = $this->expectedGeneralNotificationRevision();
+		$this->request->method('getParams')->willReturn([
+			'vacationCarryoverMaxDays' => '10',
+			'generalNotificationRevision' => $renderedPreHealRevision,
+		]);
+		$this->auditLogMapper->expects($this->never())->method('logAction');
+		$beforeTyped = $this->configStore;
+		$beforeRaw = $this->rawConfigStore;
+
+		$response = $this->controller->updateNotificationSettings();
+		$data = $response->getData();
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertFalse($data['success']);
+		$this->assertSame(Constants::VAC_UNIT_MIGRATE_IN_PROGRESS, $data['code']);
+		$this->assertSame($beforeTyped, $this->configStore, 'typed notification config must stay byte-identical');
+		$this->assertSame($beforeRaw, $this->rawConfigStore, 'pending migration state must not be healed by the write endpoint');
+		$this->assertSame([], $this->rawConfigWrites);
+		$this->assertSame(0, $this->allocationRefreshCalls);
+		$writeEvents = array_values(array_filter(
+			$this->boundaryEvents,
+			static fn (string $event): bool => str_contains($event, ':set:')
+		));
+		$this->assertSame([], $writeEvents);
+	}
+
+	public function testNotificationSettingsLockContentionReturnsBusyWithoutMutation(): void
+	{
+		$this->stubCalendarYearMode();
+		$params = [
+			'missingClockInRemindersEnabled' => '1',
+			'generalNotificationRevision' => $this->expectedGeneralNotificationRevision(),
+		];
+		$this->request->method('getParams')->willReturn($params);
+		$this->auditLogMapper->expects($this->never())->method('logAction');
+		$before = $this->configStore;
+
+		// Simulates the parallel winner already inside the critical section.
+		$lockKey = \OCA\ArbeitszeitCheck\Service\DbLockKeys::notificationSettings();
+		$this->locking->acquireLock($lockKey, ILockingProvider::LOCK_EXCLUSIVE, 'test winner');
+
+		$response = $this->controller->updateNotificationSettings();
+		$data = $response->getData();
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertFalse($data['success']);
+		$this->assertSame('NOTIFICATION_SETTINGS_BUSY', $data['code']);
+		$this->assertSame($before, $this->configStore);
+		$this->assertSame(0, $this->allocationRefreshCalls);
+		$writeEvents = array_values(array_filter(
+			$this->boundaryEvents,
+			static fn (string $event): bool => str_contains($event, ':set:')
+		));
+		$this->assertSame([], $writeEvents);
+	}
+
+	public function testNotificationRevisionCompareAndCommitStayInsideExclusiveLock(): void
+	{
+		$this->stubCalendarYearMode();
+		$this->request->method('getParams')->willReturn([
+			'missingClockInRemindersEnabled' => '1',
+			'generalNotificationRevision' => $this->expectedGeneralNotificationRevision(),
+		]);
+
+		$response = $this->controller->updateNotificationSettings();
+		$data = $response->getData();
+		$this->assertTrue($data['success'], 'Response: ' . json_encode($data));
+
+		$notificationKey = \OCA\ArbeitszeitCheck\Service\DbLockKeys::notificationSettings();
+		$migrationKey = \OCA\ArbeitszeitCheck\Service\DbLockKeys::vacationUnitMigration();
+		$positions = [];
+		foreach ($this->boundaryEvents as $i => $event) {
+			$positions[$event] ??= $i;
+		}
+		$acquireNotification = $positions['acquire:' . ILockingProvider::LOCK_EXCLUSIVE . ':' . $notificationKey] ?? null;
+		$releaseNotification = $positions['release:' . ILockingProvider::LOCK_EXCLUSIVE . ':' . $notificationKey] ?? null;
+		$acquireMigration = $positions['acquire:' . ILockingProvider::LOCK_SHARED . ':' . $migrationKey] ?? null;
+		$releaseMigration = $positions['release:' . ILockingProvider::LOCK_SHARED . ':' . $migrationKey] ?? null;
+		$this->assertIsInt($acquireNotification, 'notification exclusive acquire missing: ' . json_encode($this->boundaryEvents));
+		$this->assertIsInt($releaseNotification, 'notification exclusive release missing');
+		$this->assertIsInt($acquireMigration, 'migration idle shared acquire missing');
+		$this->assertIsInt($releaseMigration, 'migration idle shared release missing');
+		$this->assertLessThan($acquireMigration, $acquireNotification);
+		$this->assertLessThan($releaseNotification, $releaseMigration);
+
+		$writePositions = [];
+		foreach ($this->boundaryEvents as $i => $event) {
+			if (str_starts_with($event, 'appconfig:set:') || str_starts_with($event, 'iconfig:set:')) {
+				$writePositions[] = $i;
+			}
+		}
+		$this->assertNotEmpty($writePositions);
+		foreach ($writePositions as $writePos) {
+			$this->assertGreaterThan($acquireNotification, $writePos, 'write escaped before notification CAS lock');
+			$this->assertLessThan($releaseNotification, $writePos, 'write escaped after notification CAS lock');
+			$this->assertGreaterThan($acquireMigration, $writePos, 'write escaped before migration idle boundary');
+			$this->assertLessThan($releaseMigration, $writePos, 'write escaped after migration idle boundary');
+		}
+	}
+
+	public function testSameBaseGeneralWriteLosesAfterWinnerCommit(): void
+	{
+		$this->stubCalendarYearMode();
+		$baseRevision = $this->expectedGeneralNotificationRevision();
+		$params = [
+			'missingClockInRemindersEnabled' => '1',
+			'generalNotificationRevision' => $baseRevision,
+		];
+		$this->request->method('getParams')->willReturnCallback(static function () use (&$params): array {
+			return $params;
+		});
+
+		$winner = $this->controller->updateNotificationSettings();
+		$winnerData = $winner->getData();
+		$this->assertTrue($winnerData['success'], 'Winner response: ' . json_encode($winnerData));
+		$this->assertSame('1', $this->configStore['missing_clock_in_reminders_enabled'] ?? null);
+
+		// A parallel tab that rendered the same base document is serialized behind
+		// the winner. It must lose by CAS rather than overwrite the winner state.
+		$params['missingClockInRemindersEnabled'] = '0';
+		$loser = $this->controller->updateNotificationSettings();
+		$loserData = $loser->getData();
+		$this->assertSame(Http::STATUS_CONFLICT, $loser->getStatus());
+		$this->assertFalse($loserData['success']);
+		$this->assertSame('NOTIFICATION_SETTINGS_CONFLICT', $loserData['code']);
+		$this->assertSame('1', $this->configStore['missing_clock_in_reminders_enabled'] ?? null);
+
+		$writeCount = 0;
+		foreach ($this->boundaryEvents as $event) {
+			if ($event === 'appconfig:set:missing_clock_in_reminders_enabled') {
+				$writeCount++;
+			}
+		}
+		$this->assertSame(1, $writeCount, 'only the winner may write the contended key');
 	}
 
 }

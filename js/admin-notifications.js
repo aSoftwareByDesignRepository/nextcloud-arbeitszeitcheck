@@ -783,6 +783,7 @@
 			setLiveMessage(liveRegion, '', null);
 
 			const busyRetryCodes = {
+				NOTIFICATION_SETTINGS_BUSY: true,
 				VAC_YEAR_MODE_BUSY: true,
 				PREMIUM_POLICY_BUSY: true,
 				VAC_UNIT_MIGRATE_IN_PROGRESS: true,

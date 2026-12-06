@@ -79,6 +79,63 @@ final class VacationUnitMigrationService
 	}
 
 	/**
+	 * Acquire the vacation-unit migration idle shared lock until the caller
+	 * explicitly releases it. Blocks exclusive migration for the whole caller
+	 * critical section and fail-closes when the crash-window marker is pending.
+	 *
+	 * This manual pair exists for write endpoints whose critical section is too
+	 * large to wrap honestly in one closure. The lock itself is read-only: it
+	 * never heals or completes a pending migration.
+	 *
+	 * @throws \RuntimeException message VAC_UNIT_MIGRATE_IN_PROGRESS
+	 */
+	public function acquireIdleShared(string $label = 'Vacation unit idle shared'): void
+	{
+		$pending = $this->readPendingMigration();
+		if ($pending !== null) {
+			throw new \RuntimeException(Constants::VAC_UNIT_MIGRATE_IN_PROGRESS);
+		}
+		$locking = $this->lockingProvider;
+		if ($locking === null) {
+			return;
+		}
+		$lockKey = DbLockKeys::vacationUnitMigration();
+		try {
+			DbLockGuard::acquire($locking, $lockKey, ILockingProvider::LOCK_SHARED, $label);
+		} catch (LockedException $e) {
+			throw new \RuntimeException(Constants::VAC_UNIT_MIGRATE_IN_PROGRESS, 0, $e);
+		}
+		try {
+			if ($this->readPendingMigration() !== null) {
+				throw new \RuntimeException(Constants::VAC_UNIT_MIGRATE_IN_PROGRESS);
+			}
+		} catch (\Throwable $e) {
+			try {
+				$locking->releaseLock($lockKey, ILockingProvider::LOCK_SHARED);
+			} catch (\Throwable) {
+				// best-effort
+			}
+			throw $e;
+		}
+	}
+
+	/**
+	 * Release one shared idle hold acquired by {@see acquireIdleShared()}.
+	 */
+	public function releaseIdleShared(): void
+	{
+		$locking = $this->lockingProvider;
+		if ($locking === null) {
+			return;
+		}
+		try {
+			$locking->releaseLock(DbLockKeys::vacationUnitMigration(), ILockingProvider::LOCK_SHARED);
+		} catch (\Throwable) {
+			// best-effort
+		}
+	}
+
+	/**
 	 * Run $fn while holding a shared lock on the vacation-unit migration key.
 	 * Blocks exclusive migration for the duration; concurrent writers may share.
 	 * Re-checks the pending crash-window flag after acquire (closes probe TOCTOU).
@@ -90,31 +147,11 @@ final class VacationUnitMigrationService
 	 */
 	public function withIdleShared(callable $fn): mixed
 	{
-		$pending = $this->readPendingMigration();
-		if ($pending !== null) {
-			throw new \RuntimeException(Constants::VAC_UNIT_MIGRATE_IN_PROGRESS);
-		}
-		$locking = $this->lockingProvider;
-		if ($locking === null) {
-			return $fn();
-		}
-		$lockKey = DbLockKeys::vacationUnitMigration();
+		$this->acquireIdleShared();
 		try {
-			DbLockGuard::acquire($locking, $lockKey, ILockingProvider::LOCK_SHARED, 'Vacation unit idle shared');
-		} catch (LockedException $e) {
-			throw new \RuntimeException(Constants::VAC_UNIT_MIGRATE_IN_PROGRESS, 0, $e);
-		}
-		try {
-			if ($this->readPendingMigration() !== null) {
-				throw new \RuntimeException(Constants::VAC_UNIT_MIGRATE_IN_PROGRESS);
-			}
 			return $fn();
 		} finally {
-			try {
-				$locking->releaseLock($lockKey, ILockingProvider::LOCK_SHARED);
-			} catch (\Throwable) {
-				// best-effort
-			}
+			$this->releaseIdleShared();
 		}
 	}
 

@@ -19,6 +19,7 @@ class AdminNotificationsBusyRetryContractTest extends TestCase
 	{
 		$js = file_get_contents(dirname(__DIR__, 2) . '/../js/admin-notifications.js');
 		$this->assertNotFalse($js);
+		$this->assertStringContainsString('NOTIFICATION_SETTINGS_BUSY', $js);
 		$this->assertStringContainsString('VAC_YEAR_MODE_BUSY', $js);
 		$this->assertStringContainsString('PREMIUM_POLICY_BUSY', $js);
 		$this->assertStringContainsString('VAC_UNIT_MIGRATE_IN_PROGRESS', $js);

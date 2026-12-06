@@ -275,6 +275,7 @@
 	"A valid user id is required." : "Требуется действительный идентификатор пользователя.",
 	"A work location with this code already exists." : "Место работы с этим кодом уже существует.",
 	"A working time model" : "Модель рабочего времени",
+	"A working time model is being updated. Please try again." : "Модель рабочего времени обновляется. Повторите попытку.",
 	"A yearly pack of hours you can book with us, plus priority email replies for your organisation. This is invoiceable service — not a donation." : "Ежегодный пакет часов, которые вы можете забронировать у нас, плюс приоритетные ответы на электронную почту для вашей организации. Это бесплатная услуга, а не пожертвование.",
 	"AB" : "AB",
 	"AT Tarif\/KV example" : "Пример AT Tarif\/KV",

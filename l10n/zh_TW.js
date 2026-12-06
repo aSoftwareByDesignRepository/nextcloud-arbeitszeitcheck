@@ -275,6 +275,7 @@
 	"A valid user id is required." : "需要有效的使用者 ID。",
 	"A work location with this code already exists." : "該程式碼的工作地點已存在。",
 	"A working time model" : "一種工時模式",
+	"A working time model is being updated. Please try again." : "正在更新工時模式。請重試。",
 	"A yearly pack of hours you can book with us, plus priority email replies for your organisation. This is invoiceable service — not a donation." : "可向我們購買的年度工時包，併為您的組織提供優先郵件回覆。這是可開票的服務，不是捐贈。",
 	"AB" : "AB",
 	"AT Tarif\/KV example" : "奧地利勞資協議示例",

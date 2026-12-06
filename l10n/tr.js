@@ -275,6 +275,7 @@
 	"A valid user id is required." : "Geçerli bir kullanıcı kimliği gerekli.",
 	"A work location with this code already exists." : "Bu koda sahip bir çalışma konumu zaten var.",
 	"A working time model" : "Bir çalışma süresi modeli",
+	"A working time model is being updated. Please try again." : "Bir çalışma süresi modeli güncelleniyor. Lütfen tekrar deneyin.",
 	"A yearly pack of hours you can book with us, plus priority email replies for your organisation. This is invoiceable service — not a donation." : "Bizden satın alabileceğiniz yıllık saat paketi ve kurumunuza öncelikli e-posta yanıtları. Bu faturalandırılabilir bir hizmettir — bağış değildir.",
 	"AB" : "YO",
 	"AT Tarif\/KV example" : "AT Tarif\/KV örneği",

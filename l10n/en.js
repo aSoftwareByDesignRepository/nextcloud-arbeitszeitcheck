@@ -275,6 +275,7 @@
 	"A valid user id is required." : "A valid user id is required.",
 	"A work location with this code already exists." : "A work location with this code already exists.",
 	"A working time model" : "A working time model",
+	"A working time model is being updated. Please try again." : "A working time model is being updated. Please try again.",
 	"A yearly pack of hours you can book with us, plus priority email replies for your organisation. This is invoiceable service — not a donation." : "A yearly pack of hours you can book with us, plus priority email replies for your organisation. This is invoiceable service — not a donation.",
 	"AB" : "AB",
 	"AT Tarif\/KV example" : "AT Tarif\/KV example",

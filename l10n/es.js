@@ -275,6 +275,7 @@
 	"A valid user id is required." : "Se requiere un ID de usuario válido.",
 	"A work location with this code already exists." : "Ya existe un lugar de trabajo con este código.",
 	"A working time model" : "Un modelo de tiempo de trabajo",
+	"A working time model is being updated. Please try again." : "Se está actualizando un modelo de tiempo de trabajo. Inténtalo de nuevo.",
 	"A yearly pack of hours you can book with us, plus priority email replies for your organisation. This is invoiceable service — not a donation." : "Un pack anual de horas que puede reservar con nosotros, más respuestas de correo prioritarias para su organización. Es un servicio facturable, no una donación.",
 	"AB" : "AU",
 	"AT Tarif\/KV example" : "Ejemplo tarifa\/KV AT",

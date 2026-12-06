@@ -54,7 +54,98 @@ use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\IURLGenerator;
+use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use PHPUnit\Framework\TestCase;
+
+/**
+ * Small in-memory lock provider with real shared/exclusive incompatibility.
+ * Events are shared by reference so tests can order config writes against
+ * acquire/release boundaries.
+ */
+final class AdminSettingsLockingDouble implements ILockingProvider
+{
+	/** @var list<string> */
+	public array $events;
+	/** @var array<string, bool> */
+	private array $exclusive = [];
+	/** @var array<string, int> */
+	private array $shared = [];
+
+	public function __construct(array &$events)
+	{
+		$this->events = &$events;
+	}
+
+	public function isLocked(string $path, int $type): bool
+	{
+		if ($type === self::LOCK_EXCLUSIVE) {
+			return isset($this->exclusive[$path]);
+		}
+		if ($type === self::LOCK_SHARED) {
+			return ($this->shared[$path] ?? 0) > 0;
+		}
+		return false;
+	}
+
+	public function acquireLock(string $path, int $type, ?string $readablePath = null): void
+	{
+		$this->events[] = 'acquire:' . $type . ':' . $path;
+		if ($type === self::LOCK_EXCLUSIVE) {
+			if (isset($this->exclusive[$path]) || ($this->shared[$path] ?? 0) > 0) {
+				throw new LockedException($path);
+			}
+			$this->exclusive[$path] = true;
+			return;
+		}
+		if ($type === self::LOCK_SHARED) {
+			if (isset($this->exclusive[$path])) {
+				throw new LockedException($path);
+			}
+			$this->shared[$path] = ($this->shared[$path] ?? 0) + 1;
+			return;
+		}
+		throw new \InvalidArgumentException('Unknown lock type');
+	}
+
+	public function releaseLock(string $path, int $type): void
+	{
+		$this->events[] = 'release:' . $type . ':' . $path;
+		if ($type === self::LOCK_EXCLUSIVE) {
+			unset($this->exclusive[$path]);
+			return;
+		}
+		if ($type === self::LOCK_SHARED && ($this->shared[$path] ?? 0) > 0) {
+			$this->shared[$path]--;
+			if ($this->shared[$path] === 0) {
+				unset($this->shared[$path]);
+			}
+		}
+	}
+
+	public function changeLock(string $path, int $targetType): void
+	{
+		$this->events[] = 'change:' . $targetType . ':' . $path;
+		if ($targetType === self::LOCK_EXCLUSIVE) {
+			if (($this->shared[$path] ?? 0) > 1 || isset($this->exclusive[$path])) {
+				throw new LockedException($path);
+			}
+			unset($this->shared[$path]);
+			$this->exclusive[$path] = true;
+			return;
+		}
+		if ($targetType === self::LOCK_SHARED && isset($this->exclusive[$path])) {
+			unset($this->exclusive[$path]);
+			$this->shared[$path] = 1;
+		}
+	}
+
+	public function releaseAll(): void
+	{
+		$this->exclusive = [];
+		$this->shared = [];
+	}
+}
 
 /**
  * Class AdminControllerTest
@@ -87,6 +178,9 @@ class AdminControllerTest extends TestCase
 
 	/** @var IAppConfig|\PHPUnit\Framework\MockObject\MockObject */
 	private $appConfig;
+
+	/** @var \OCP\IAppConfig|\PHPUnit\Framework\MockObject\MockObject */
+	private $coreAppConfig;
 
 	/** @var TariffRuleSetMapper|\PHPUnit\Framework\MockObject\MockObject */
 	private $tariffRuleSetMapper;
@@ -143,6 +237,12 @@ class AdminControllerTest extends TestCase
 	/** @var \OCP\IConfig|\PHPUnit\Framework\MockObject\MockObject */
 	private $iConfig;
 
+	private AdminSettingsLockingDouble $lockingProvider;
+	/** @var list<string> */
+	private array $lockEvents = [];
+	/** @var array<string,string> */
+	private array $rawConfigStore = [];
+
 	protected function setUp(): void
 	{
 		parent::setUp();
@@ -154,6 +254,7 @@ class AdminControllerTest extends TestCase
 		$this->auditLogMapper = $this->createMock(AuditLogMapper::class);
 		$this->userManager = $this->createMock(IUserManager::class);
 		$this->appConfig = $this->createMock(IAppConfig::class);
+		$this->coreAppConfig = $this->createMock(\OCP\IAppConfig::class);
 		$this->request = $this->createMock(IRequest::class);
 		$this->groupManager = $this->createMock(IGroupManager::class);
 		$this->groupManager->method('search')->willReturn([]);
@@ -246,9 +347,12 @@ class AdminControllerTest extends TestCase
 		$this->workforcePolicyService->method('revision')->willReturnCallback(fn (): int => $this->workforceRevision);
 		$this->workforcePolicyService->method('get')->willReturnCallback(fn (): \OCA\ArbeitszeitCheck\Support\WorkforcePolicy => $this->workforcePolicy);
 		$this->iConfig = $this->createMock(\OCP\IConfig::class);
-		$this->iConfig->method('getAppValue')->willReturnCallback(static function (string $app, string $key, $default = '') {
-			return $default;
+		$this->rawConfigStore = [];
+		$this->iConfig->method('getAppValue')->willReturnCallback(function (string $app, string $key, $default = '') {
+			return $this->rawConfigStore[$key] ?? $default;
 		});
+		$this->lockEvents = [];
+		$this->lockingProvider = new AdminSettingsLockingDouble($this->lockEvents);
 		$adminUserProfileUpdateService = new AdminUserProfileUpdateService(
 			$this->userManager,
 			$this->userWorkingTimeModelMapper,
@@ -276,6 +380,18 @@ class AdminControllerTest extends TestCase
 			$this->createMock(\Psr\Log\LoggerInterface::class),
 			$this->userWorkingTimeModelMapper,
 			$this->workingTimeModelMapper,
+		);
+
+		$vacationUnitMigrationService = new \OCA\ArbeitszeitCheck\Service\VacationUnitMigrationService(
+			$this->iConfig,
+			$db,
+			new \OCA\ArbeitszeitCheck\Service\VacationUnitService($this->iConfig),
+			$this->createMock(\OCA\ArbeitszeitCheck\Db\AbsenceMapper::class),
+			$this->vacationYearBalanceMapper,
+			$this->auditLogMapper,
+			null,
+			null,
+			$this->lockingProvider,
 		);
 
 		$this->controller = new AdminController(
@@ -320,8 +436,8 @@ class AdminControllerTest extends TestCase
 			$db,
 			null,
 			$this->iConfig,
-			null,
-			null,
+			$this->lockingProvider,
+			$vacationUnitMigrationService,
 			null,
 			null,
 			$this->buildTestBreakPolicyResolver($l10n),
@@ -336,6 +452,10 @@ class AdminControllerTest extends TestCase
 			null,
 			null,
 			$this->workforcePolicyService,
+			null,
+			null,
+			null,
+			$this->coreAppConfig,
 		);
 	}
 
@@ -677,6 +797,252 @@ class AdminControllerTest extends TestCase
 		// The response hands back the fresh token for the next save.
 		$this->assertSame($this->currentAdminSettingsRevision(), $data['settings']['adminSettingsRevision']);
 		$this->assertArrayHasKey('workforcePolicy', $data['settings']);
+	}
+
+	public function testUpdateAdminSettingsLockContentionReturnsBusyWithoutMutation(): void
+	{
+		$store = &$this->wireAppConfigStore(['retention_period' => '2']);
+		$this->request->method('getParams')->willReturn([
+			'settings_section' => 'retention',
+			'retentionPeriod' => 5,
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
+		]);
+
+		$lockKey = \OCA\ArbeitszeitCheck\Service\DbLockKeys::adminSettings();
+		$this->lockingProvider->acquireLock($lockKey, ILockingProvider::LOCK_EXCLUSIVE, 'parallel winner');
+		try {
+			$response = $this->controller->updateAdminSettings();
+		} finally {
+			$this->lockingProvider->releaseLock($lockKey, ILockingProvider::LOCK_EXCLUSIVE);
+		}
+
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$data = $response->getData();
+		$this->assertFalse($data['success']);
+		$this->assertSame('ADMIN_SETTINGS_BUSY', $data['code']);
+		$this->assertSame('2', $store['retention_period']);
+		$this->assertSame([], array_values(array_filter(
+			$this->lockEvents,
+			static fn (string $event): bool => str_starts_with($event, 'appconfig:set:')
+		)));
+	}
+
+	public function testUpdateAdminSettingsRevisionCompareAndCommitStayInsideExclusiveLock(): void
+	{
+		$this->wireAppConfigStore(['retention_period' => '2']);
+		$this->request->method('getParams')->willReturn([
+			'settings_section' => 'retention',
+			'retentionPeriod' => 5,
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
+		]);
+
+		$response = $this->controller->updateAdminSettings();
+		$data = $response->getData();
+		$this->assertTrue($data['success'], 'Response: ' . json_encode($data));
+
+		$adminKey = \OCA\ArbeitszeitCheck\Service\DbLockKeys::adminSettings();
+		$notificationKey = \OCA\ArbeitszeitCheck\Service\DbLockKeys::notificationSettings();
+		$migrationKey = \OCA\ArbeitszeitCheck\Service\DbLockKeys::vacationUnitMigration();
+		$positions = [];
+		foreach ($this->lockEvents as $i => $event) {
+			$positions[$event] ??= $i;
+		}
+		$acquireAdmin = $positions['acquire:' . ILockingProvider::LOCK_EXCLUSIVE . ':' . $adminKey] ?? null;
+		$releaseAdmin = $positions['release:' . ILockingProvider::LOCK_EXCLUSIVE . ':' . $adminKey] ?? null;
+		$acquireNotification = $positions['acquire:' . ILockingProvider::LOCK_EXCLUSIVE . ':' . $notificationKey] ?? null;
+		$releaseNotification = $positions['release:' . ILockingProvider::LOCK_EXCLUSIVE . ':' . $notificationKey] ?? null;
+		$acquireMigration = $positions['acquire:' . ILockingProvider::LOCK_SHARED . ':' . $migrationKey] ?? null;
+		$releaseMigration = $positions['release:' . ILockingProvider::LOCK_SHARED . ':' . $migrationKey] ?? null;
+		foreach ([$acquireAdmin, $releaseAdmin, $acquireNotification, $releaseNotification, $acquireMigration, $releaseMigration] as $pos) {
+			$this->assertIsInt($pos, 'missing lock boundary event: ' . json_encode($this->lockEvents));
+		}
+		$this->assertLessThan($acquireNotification, $acquireAdmin);
+		$this->assertLessThan($acquireMigration, $acquireNotification);
+		$this->assertLessThan($releaseNotification, $releaseMigration);
+		$this->assertLessThan($releaseAdmin, $releaseNotification);
+
+		$writePositions = [];
+		foreach ($this->lockEvents as $i => $event) {
+			if (str_starts_with($event, 'appconfig:set:')) {
+				$writePositions[] = $i;
+			}
+		}
+		$this->assertNotEmpty($writePositions);
+		foreach ($writePositions as $writePos) {
+			$this->assertGreaterThan($acquireAdmin, $writePos, 'write escaped before admin settings lock');
+			$this->assertLessThan($releaseAdmin, $writePos, 'write escaped after admin settings lock');
+			$this->assertGreaterThan($acquireNotification, $writePos, 'write escaped before notification overlap lock');
+			$this->assertLessThan($releaseNotification, $writePos, 'write escaped after notification overlap lock');
+			$this->assertGreaterThan($acquireMigration, $writePos, 'write escaped before migration idle boundary');
+			$this->assertLessThan($releaseMigration, $writePos, 'write escaped after migration idle boundary');
+		}
+	}
+
+	public function testSameBaseAdminSettingsWriteLosesAfterWinnerCommitAndFreshRetrySucceeds(): void
+	{
+		$store = &$this->wireAppConfigStore(['retention_period' => '2']);
+		$baseRevision = $this->currentAdminSettingsRevision();
+		$params = [
+			'settings_section' => 'retention',
+			'retentionPeriod' => 5,
+			'adminSettingsRevision' => $baseRevision,
+		];
+		$this->request->method('getParams')->willReturnCallback(static function () use (&$params): array {
+			return $params;
+		});
+
+		$winner = $this->controller->updateAdminSettings();
+		$winnerData = $winner->getData();
+		$this->assertTrue($winnerData['success'], 'Winner response: ' . json_encode($winnerData));
+		$this->assertSame('5', $store['retention_period']);
+
+		$params['retentionPeriod'] = 7;
+		$loser = $this->controller->updateAdminSettings();
+		$loserData = $loser->getData();
+		$this->assertSame(Http::STATUS_CONFLICT, $loser->getStatus());
+		$this->assertFalse($loserData['success']);
+		$this->assertSame('ADMIN_SETTINGS_CONFLICT', $loserData['code']);
+		$this->assertSame('5', $store['retention_period']);
+
+		$params['adminSettingsRevision'] = (string)$winnerData['settings']['adminSettingsRevision'];
+		$retry = $this->controller->updateAdminSettings();
+		$retryData = $retry->getData();
+		$this->assertTrue($retryData['success'], 'Fresh-token retry response: ' . json_encode($retryData));
+		$this->assertSame('7', $store['retention_period']);
+		$this->assertNotSame($baseRevision, (string)$retryData['settings']['adminSettingsRevision']);
+
+		$writeCount = 0;
+		foreach ($this->lockEvents as $event) {
+			if ($event === 'appconfig:set:retention_period') {
+				$writeCount++;
+			}
+		}
+		$this->assertSame(2, $writeCount, 'only the winner and the fresh-token retry may write');
+	}
+
+	public function testUpdateAdminSettingsReloadsPreLockAppConfigCacheBeforeCasAndFreshToken(): void
+	{
+		// Model the real HTTP-worker hazard: the request-local AppConfig cache
+		// may have been populated before the endpoint acquires the write lock.
+		// Writes must therefore not become visible to the CAS reader until
+		// clearCache() is invoked inside the serialized boundary.
+		$store = ['retention_period' => '2'];
+		$cached = $store;
+		$this->appConfigStoreRef = &$store;
+		$this->appConfig->method('setAppValueString')
+			->willReturnCallback(function ($key, $value, $lazy = false, $sensitive = false) use (&$store): bool {
+				unset($lazy, $sensitive);
+				$store[(string)$key] = (string)$value;
+				$this->lockEvents[] = 'appconfig:set:' . (string)$key;
+				return true;
+			});
+		$this->appConfig->method('getAppValueString')
+			->willReturnCallback(static function ($key, $default = '') use (&$cached): string {
+				return $cached[(string)$key] ?? (string)$default;
+			});
+		$this->coreAppConfig->method('clearCache')
+			->willReturnCallback(static function () use (&$cached, &$store): void {
+				$cached = $store;
+			});
+
+		$baseRevision = $this->currentAdminSettingsRevision();
+		$params = [
+			'settings_section' => 'retention',
+			'retentionPeriod' => 5,
+			'adminSettingsRevision' => $baseRevision,
+		];
+		$this->request->method('getParams')->willReturnCallback(static function () use (&$params): array {
+			return $params;
+		});
+
+		$winner = $this->controller->updateAdminSettings();
+		$winnerData = $winner->getData();
+		$this->assertTrue($winnerData['success'], 'Winner response: ' . json_encode($winnerData));
+		$this->assertSame('5', $store['retention_period']);
+		$this->assertSame($this->currentAdminSettingsRevision(), (string)$winnerData['settings']['adminSettingsRevision'], 'response token must be derived after the post-commit cache reload');
+		$this->assertNotSame($baseRevision, (string)$winnerData['settings']['adminSettingsRevision']);
+
+		// The loser represents a sibling HTTP request whose config cache was
+		// populated before the winner committed, but whose controller code runs
+		// only after the winner releases the lock. The post-lock cache clear
+		// must make this stale snapshot impossible to compare against.
+		$cached = ['retention_period' => '2'];
+		$params['retentionPeriod'] = 7;
+		$loser = $this->controller->updateAdminSettings();
+		$loserData = $loser->getData();
+		$this->assertSame(Http::STATUS_CONFLICT, $loser->getStatus());
+		$this->assertSame('ADMIN_SETTINGS_CONFLICT', $loserData['code']);
+		$this->assertSame('5', $store['retention_period']);
+	}
+
+	public function testSameBaseAdminSettingsTimeCaptureWriteLosesWithoutDuplicateServiceMutation(): void
+	{
+		$this->wireAppConfigStore([]);
+		$clockEnabled = true;
+		$this->timeCaptureMethodService->method('isOrganizationClockStampingEnabled')
+			->willReturnCallback(static function () use (&$clockEnabled): bool {
+				return $clockEnabled;
+			});
+		$this->timeCaptureMethodService->method('isOrganizationManualTimeEntryEnabled')->willReturn(true);
+		$this->timeCaptureMethodService->method('validateOrganizationDefaults')
+			->willReturnCallback(static fn (array $settings): array => $settings);
+		$this->timeCaptureMethodService->expects($this->exactly(2))
+			->method('setOrganizationDefaults')
+			->willReturnCallback(static function (array $settings, string $actor) use (&$clockEnabled): array {
+				$clockEnabled = (bool)$settings['clockStampingEnabled'];
+				return $settings;
+			});
+
+		$baseRevision = $this->currentAdminSettingsRevision();
+		$params = [
+			'settings_section' => 'time-recording',
+			'clockStampingEnabled' => false,
+			'manualTimeEntryEnabled' => true,
+			'adminSettingsRevision' => $baseRevision,
+		];
+		$this->request->method('getParams')->willReturnCallback(static function () use (&$params): array {
+			return $params;
+		});
+
+		$winner = $this->controller->updateAdminSettings();
+		$winnerData = $winner->getData();
+		$this->assertTrue($winnerData['success'], 'Winner response: ' . json_encode($winnerData));
+		$this->assertFalse($clockEnabled);
+
+		$params['clockStampingEnabled'] = true;
+		$loser = $this->controller->updateAdminSettings();
+		$loserData = $loser->getData();
+		$this->assertSame(Http::STATUS_CONFLICT, $loser->getStatus());
+		$this->assertSame('ADMIN_SETTINGS_CONFLICT', $loserData['code']);
+		$this->assertFalse($clockEnabled, 'serialized loser must not flip the service-routed state back');
+
+		$params['adminSettingsRevision'] = (string)$winnerData['settings']['adminSettingsRevision'];
+		$retry = $this->controller->updateAdminSettings();
+		$this->assertTrue($retry->getData()['success'], 'Fresh-token retry response: ' . json_encode($retry->getData()));
+		$this->assertTrue($clockEnabled);
+	}
+
+	public function testUpdateAdminSettingsPendingVacationUnitMigrationFailsClosedBeforeWrites(): void
+	{
+		$store = &$this->wireAppConfigStore(['retention_period' => '2']);
+		$this->rawConfigStore[Constants::CONFIG_VACATION_UNIT_MIGRATE_PENDING] = (string)json_encode([
+			'from' => Constants::VACATION_UNIT_DAYS,
+			'target' => Constants::VACATION_UNIT_HOURS,
+			'scale_factor' => 8.0,
+			'token' => 'azc-r93-pending-token',
+		]);
+		$this->request->method('getParams')->willReturn([
+			'settings_section' => 'retention',
+			'retentionPeriod' => 5,
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
+		]);
+
+		$response = $this->controller->updateAdminSettings();
+		$data = $response->getData();
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertFalse($data['success']);
+		$this->assertSame(Constants::VAC_UNIT_MIGRATE_IN_PROGRESS, $data['code']);
+		$this->assertSame('2', $store['retention_period']);
 	}
 
 	public function testUpdateAdminSettingsWorkforceOnlyWriteReachesPolicyService(): void
@@ -2692,6 +3058,62 @@ class AdminControllerTest extends TestCase
 		$this->assertTrue($response->getData()['success']);
 	}
 
+	public function testUpdateWorkingTimeModelLockContentionReturnsBusyWithoutMutation(): void
+	{
+		$lockKey = \OCA\ArbeitszeitCheck\Service\DbLockKeys::workingTimeModelCatalog();
+		$this->lockingProvider->acquireLock($lockKey, ILockingProvider::LOCK_EXCLUSIVE, 'parallel model winner');
+		$this->workingTimeModelMapper->expects($this->never())->method('find');
+		$this->workingTimeModelMapper->expects($this->never())->method('update');
+		try {
+			$response = $this->controller->updateWorkingTimeModel(1);
+		} finally {
+			$this->lockingProvider->releaseLock($lockKey, ILockingProvider::LOCK_EXCLUSIVE);
+		}
+
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$data = $response->getData();
+		$this->assertFalse($data['success']);
+		$this->assertSame('WORKING_TIME_MODEL_BUSY', $data['code']);
+	}
+
+	public function testUpdateWorkingTimeModelCompareAndWriteStayInsideCatalogLock(): void
+	{
+		$stored = self::v1ScheduleDoc();
+		$model = $this->storedModelWithSchedule($stored);
+		$this->request->method('getParams')->willReturn([
+			'name' => 'Stored',
+			'breakRules' => ['weekday_schedule' => self::v1ScheduleDoc()],
+			'scheduleBaseRevision' => \OCA\ArbeitszeitCheck\Support\WeekdaySchedule::revisionOf($stored),
+		]);
+		$this->workingTimeModelMapper->method('find')->willReturnCallback(function () use ($model) {
+			$this->lockEvents[] = 'mapper:find-working-time-model';
+			return $model;
+		});
+		$this->workingTimeModelMapper->method('update')->willReturnCallback(function ($entity) {
+			$this->lockEvents[] = 'mapper:update-working-time-model';
+			return $entity;
+		});
+
+		$response = $this->controller->updateWorkingTimeModel(1);
+		$this->assertTrue($response->getData()['success'], 'Response: ' . json_encode($response->getData()));
+
+		$lockKey = \OCA\ArbeitszeitCheck\Service\DbLockKeys::workingTimeModelCatalog();
+		$positions = [];
+		foreach ($this->lockEvents as $i => $event) {
+			$positions[$event] ??= $i;
+		}
+		$acquire = $positions['acquire:' . ILockingProvider::LOCK_EXCLUSIVE . ':' . $lockKey] ?? null;
+		$release = $positions['release:' . ILockingProvider::LOCK_EXCLUSIVE . ':' . $lockKey] ?? null;
+		$find = $positions['mapper:find-working-time-model'] ?? null;
+		$update = $positions['mapper:update-working-time-model'] ?? null;
+		foreach ([$acquire, $release, $find, $update] as $pos) {
+			$this->assertIsInt($pos, 'missing lock/mapper event: ' . json_encode($this->lockEvents));
+		}
+		$this->assertLessThan($find, $acquire, 'model read/CAS input escaped before the catalog lock');
+		$this->assertLessThan($update, $find);
+		$this->assertLessThan($release, $update, 'model write escaped after the catalog lock release');
+	}
+
 	public function testUpdateWorkingTimeModelRejectsV1WriteOverStoredV2(): void
 	{
 		$model = $this->storedModelWithSchedule(self::v2ScheduleDoc());
@@ -4574,6 +4996,7 @@ class AdminControllerTest extends TestCase
 			->willReturnCallback(function ($key, $value, $lazy = false, $sensitive = false) use (&$store): bool {
 				unset($lazy, $sensitive);
 				$store[(string)$key] = (string)$value;
+				$this->lockEvents[] = 'appconfig:set:' . (string)$key;
 				return true;
 			});
 		$this->appConfig->method('getAppValueString')

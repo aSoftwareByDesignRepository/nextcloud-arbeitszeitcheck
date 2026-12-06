@@ -119,11 +119,12 @@ final class DbLockKeys
 	}
 
 	/**
-	 * Working-time-model catalog. Model delete takes LOCK_EXCLUSIVE;
+	 * Working-time-model catalog. Model update/delete take LOCK_EXCLUSIVE;
 	 * assignment writes take LOCK_SHARED so a delete can never interleave
 	 * between the "no assignments" check and an in-flight assignment insert
-	 * (at_user_models.working_time_model_id has no FK). Same shape as
-	 * {@see absenceTypeCatalog()}.
+	 * (at_user_models.working_time_model_id has no FK), and the update-side
+	 * scheduleBaseRevision compare cannot overlap a covered model write.
+	 * Same shape as {@see absenceTypeCatalog()}.
 	 */
 	public static function workingTimeModelCatalog(): string
 	{
@@ -150,16 +151,38 @@ final class DbLockKeys
 	/**
 	 * Exclusive serialization boundary for admin notification-settings CAS.
 	 *
-	 * Lock order is deliberately acyclic: notificationSettings is the outer
-	 * settings boundary; vacationUnitMigration(shared) is acquired next so a
-	 * unit migration cannot mutate hash-covered carryover config mid-write;
-	 * premiumPolicy and vacationYearMode may then nest in that order.
-	 * Migration/premium/year-only paths never acquire notificationSettings while
-	 * holding their specialized lock, so no reverse edge exists.
+	 * Lock order is deliberately acyclic: when the composite admin endpoint is
+	 * involved, adminSettings is outermost and notificationSettings nests inside
+	 * it. The notification endpoint enters directly at notificationSettings and
+	 * never acquires adminSettings. vacationUnitMigration(shared) is acquired
+	 * after notificationSettings so a unit migration cannot mutate hash-covered
+	 * carryover config mid-write; premiumPolicy and vacationYearMode may then
+	 * nest in that order. Migration/premium/year-only paths never acquire either
+	 * settings boundary while holding their specialized lock, so no reverse edge
+	 * exists.
 	 */
 	public static function notificationSettings(): string
 	{
 		return 'azc/ns/settings';
+	}
+
+	/**
+	 * Exclusive serialization boundary for the composite admin-settings CAS.
+	 *
+	 * Lock order is deliberately acyclic: adminSettings is the outer boundary
+	 * for updateAdminSettings; notificationSettings is nested next because the
+	 * two settings endpoints overlap on vacation/workforce/gap keys; the
+	 * vacationUnitMigration idle shared boundary follows. The notification
+	 * endpoint enters at notificationSettings and never acquires adminSettings,
+	 * migration/premium/year-only paths never acquire either settings boundary
+	 * while holding their specialized lock, so no reverse edge exists. The
+	 * break-policy row transaction and service-routed access/time-capture /
+	 * workforce writes run inside the adminSettings boundary and do not take
+	 * inverse settings locks.
+	 */
+	public static function adminSettings(): string
+	{
+		return 'azc/as/settings';
 	}
 
 	/**

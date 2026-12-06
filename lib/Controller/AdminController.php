@@ -128,6 +128,7 @@ class AdminController extends Controller
 	private ?\OCA\ArbeitszeitCheck\Service\AbsenceNotificationMailService $absenceNotificationMailService = null;
 	private IUserManager $userManager;
 	private IAppConfig $appConfig;
+	private ?\OCP\IAppConfig $coreAppConfig = null;
 	protected IL10N $l10n;
 	private UserSettingsMapper $userSettingsMapper;
 	private TeamMapper $teamMapper;
@@ -222,6 +223,7 @@ class AdminController extends Controller
 		?\OCA\ArbeitszeitCheck\Service\YearEndResetService $yearEndResetService = null,
 		?\OCA\ArbeitszeitCheck\Service\HolidayRuleService $holidayRuleService = null,
 		?\OCA\ArbeitszeitCheck\Service\AbsenceNotificationMailService $absenceNotificationMailService = null,
+		?\OCP\IAppConfig $coreAppConfig = null,
 	) {
 		parent::__construct($appName, $request);
 		$this->timeEntryMapper = $timeEntryMapper;
@@ -276,6 +278,7 @@ class AdminController extends Controller
 		$this->yearEndResetService = $yearEndResetService;
 		$this->holidayRuleService = $holidayRuleService;
 		$this->absenceNotificationMailService = $absenceNotificationMailService;
+		$this->coreAppConfig = $coreAppConfig;
 		$this->setCspService($cspService);
 	}
 
@@ -4082,7 +4085,62 @@ class AdminController extends Controller
 	#[NoAdminRequired]
 	public function updateAdminSettings(): JSONResponse
 	{
+		$locking = null;
+		$adminSettingsLock = \OCA\ArbeitszeitCheck\Service\DbLockKeys::adminSettings();
+		$notificationLock = \OCA\ArbeitszeitCheck\Service\DbLockKeys::notificationSettings();
+		$heldAdminSettingsExclusive = false;
+		$heldNotificationExclusive = false;
+		$migrationIdleSharedHeld = false;
+		$migration = null;
 		try {
+			$locking = $this->lockingProvider ?? \OCP\Server::get(\OCP\Lock\ILockingProvider::class);
+
+			// One authoritative serialization boundary for the whole composite
+			// compare+commit transaction. adminSettings is outermost; the nested
+			// notificationSettings lock is required because the two settings
+			// endpoints overlap on vacation/workforce/gap keys; the migration
+			// idle shared boundary then prevents a days↔hours migration from
+			// rescaling hash-covered carryover config mid-write. Lock order:
+			// adminSettings → notificationSettings → vacationUnitMigration(shared)
+			// (see DbLockKeys::adminSettings()). Contention is retryable busy,
+			// never a silent success and never the same contract as a stale CAS token.
+			try {
+				DbLockGuard::acquire($locking, $adminSettingsLock, \OCP\Lock\ILockingProvider::LOCK_EXCLUSIVE, 'Admin settings save');
+				$heldAdminSettingsExclusive = true;
+				DbLockGuard::acquire($locking, $notificationLock, \OCP\Lock\ILockingProvider::LOCK_EXCLUSIVE, 'Admin settings save');
+				$heldNotificationExclusive = true;
+			} catch (\OCP\Lock\LockedException) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('Please wait until the current save finishes.'),
+					'code' => 'ADMIN_SETTINGS_BUSY',
+				], Http::STATUS_CONFLICT);
+			}
+
+			$migration = $this->vacationUnitMigrationService
+				?? \OCP\Server::get(\OCA\ArbeitszeitCheck\Service\VacationUnitMigrationService::class);
+			try {
+				$migration->acquireIdleShared('Admin settings write boundary');
+				$migrationIdleSharedHeld = true;
+			} catch (\RuntimeException $e) {
+				if ($e->getMessage() === Constants::VAC_UNIT_MIGRATE_IN_PROGRESS) {
+					return new JSONResponse([
+						'success' => false,
+						'error' => $this->l10n->t('Vacation unit migration is in progress. Please try again in a moment.'),
+						'code' => Constants::VAC_UNIT_MIGRATE_IN_PROGRESS,
+					], Http::STATUS_CONFLICT);
+				}
+				throw $e;
+			}
+
+			// HTTP workers can populate the shared AppConfig cache before this
+			// endpoint wins the lock. Without an explicit post-lock reload, a
+			// request that waited just past the winner could still compare the
+			// stale pre-lock snapshot and overwrite the winner. Clear the cache
+			// only inside the exclusive boundary so every revision input below
+			// is re-read after serialization actually begins.
+			$this->clearAdminSettingsAppConfigCache();
+
 			$params = $this->request->getParams();
 			$catalog = new \OCA\ArbeitszeitCheck\Service\AdminSettingsSectionCatalog();
 			$scopeRaw = (string)($params['settings_section'] ?? $params['settingsSection'] ?? '');
@@ -4346,7 +4404,8 @@ class AdminController extends Controller
 							$value = '';
 						} else {
 							$max = (float)str_replace(',', '.', $s);
-							$hoursMode = (new \OCA\ArbeitszeitCheck\Service\VacationUnitService($this->config))->isHoursMode();
+							$hoursMode = (new \OCA\ArbeitszeitCheck\Service\VacationUnitService($this->config))->peekUnit()
+								=== Constants::VACATION_UNIT_HOURS;
 							$ceiling = $hoursMode ? 4000.0 : 366.0;
 							if (!is_finite($max) || $max < 0 || $max > $ceiling) {
 								return new JSONResponse([
@@ -4674,7 +4733,11 @@ class AdminController extends Controller
 			}
 
 			// Fresh CAS tokens so a second save from the same page does not
-			// self-conflict on the revision it just advanced.
+			// self-conflict on the revision it just advanced. AppConfig writes do
+			// not necessarily invalidate values already cached by this request,
+			// so reload once inside the still-held boundary before deriving the
+			// token returned to the client.
+			$this->clearAdminSettingsAppConfigCache();
 			$updatedSettings['adminSettingsRevision'] = $this->adminSettingsRevision();
 			$updatedSettings['workforcePolicy'] = $this->workforcePolicyPayload();
 
@@ -4691,6 +4754,27 @@ class AdminController extends Controller
 				'success' => false,
 				'error' => $this->l10n->t('An unexpected error occurred. Please try again. If the problem continues, contact your administrator.')
 			], Http::STATUS_INTERNAL_SERVER_ERROR);
+		} finally {
+			// Release in reverse acquisition order. The migration shared hold is
+			// innermost; notification/admin settings are sibling settings
+			// boundaries nested only in this fixed direction.
+			if ($migrationIdleSharedHeld && $migration !== null) {
+				$migration->releaseIdleShared();
+			}
+			if ($heldNotificationExclusive && $locking !== null) {
+				try {
+					$locking->releaseLock($notificationLock, \OCP\Lock\ILockingProvider::LOCK_EXCLUSIVE);
+				} catch (\Throwable) {
+					// best-effort; the provider's request-end releaseAll is the backstop
+				}
+			}
+			if ($heldAdminSettingsExclusive && $locking !== null) {
+				try {
+					$locking->releaseLock($adminSettingsLock, \OCP\Lock\ILockingProvider::LOCK_EXCLUSIVE);
+				} catch (\Throwable) {
+					// best-effort; the provider's request-end releaseAll is the backstop
+				}
+			}
 		}
 	}
 
@@ -4754,6 +4838,16 @@ class AdminController extends Controller
 			'autoClockOutHour' => Constants::CONFIG_AUTO_CLOCK_OUT_HOUR,
 			'autoClockOutScope' => Constants::CONFIG_AUTO_CLOCK_OUT_SCOPE,
 		];
+	}
+
+	/**
+	 * Reload the process-local app-config cache while the settings boundary is
+	 * held. The public AppFramework service wrapper deliberately does not expose
+	 * cache control; CAS correctness needs the core config object here.
+	 */
+	private function clearAdminSettingsAppConfigCache(): void
+	{
+		$this->coreAppConfig?->clearCache();
 	}
 
 	/**
@@ -7947,7 +8041,28 @@ class AdminController extends Controller
 	#[NoAdminRequired]
 	public function updateWorkingTimeModel(int $id): JSONResponse
 	{
+		$locking = null;
+		$catalogLock = \OCA\ArbeitszeitCheck\Service\DbLockKeys::workingTimeModelCatalog();
+		$heldCatalogExclusive = false;
 		try {
+			// scheduleBaseRevision is only meaningful when the compare and the
+			// model update are serialized. The catalog lock is already the
+			// canonical delete-vs-assignment boundary; taking it exclusive here
+			// also prevents two same-base model editors from both passing CAS
+			// and overwriting one another. Assignment writes only ever take the
+			// shared edge and never acquire this lock in reverse order.
+			$locking = $this->lockingProvider ?? \OCP\Server::get(\OCP\Lock\ILockingProvider::class);
+			try {
+				DbLockGuard::acquire($locking, $catalogLock, \OCP\Lock\ILockingProvider::LOCK_EXCLUSIVE, 'Working time model update');
+				$heldCatalogExclusive = true;
+			} catch (\OCP\Lock\LockedException) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('A working time model is being updated. Please try again.'),
+					'code' => 'WORKING_TIME_MODEL_BUSY',
+				], Http::STATUS_CONFLICT);
+			}
+
 			$model = $this->workingTimeModelMapper->find($id);
 			if ($model->isPersonal()) {
 				return new JSONResponse([
@@ -8078,6 +8193,14 @@ class AdminController extends Controller
 				'success' => false,
 				'error' => $this->l10n->t('An unexpected error occurred. Please try again. If the problem continues, contact your administrator.')
 			], Http::STATUS_INTERNAL_SERVER_ERROR);
+		} finally {
+			if ($heldCatalogExclusive && $locking !== null) {
+				try {
+					$locking->releaseLock($catalogLock, \OCP\Lock\ILockingProvider::LOCK_EXCLUSIVE);
+				} catch (\Throwable) {
+					// best-effort; the provider's request-end releaseAll is the backstop
+				}
+			}
 		}
 	}
 

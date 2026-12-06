@@ -1346,11 +1346,19 @@
             }
         };
 
-        // Submit (use server-generated URL for subpath compatibility)
-        Utils.ajax(
-            (window.ArbeitszeitCheck && window.ArbeitszeitCheck.adminSettingsApiUrl)
-                || buildApiUrl('/apps/arbeitszeitcheck/api/admin/settings'),
-            {
+        // Submit (use server-generated URL for subpath compatibility). Busy
+        // lock contention is retryable; a real CAS conflict is never retried
+        // because that would overwrite the newer document the conflict warns about.
+        const busyRetryCodes = {
+            ADMIN_SETTINGS_BUSY: true,
+            VAC_UNIT_MIGRATE_IN_PROGRESS: true,
+        };
+        const maxBusyRetries = 2;
+        const busyRetryDelayMs = 700;
+        const adminSettingsApiUrl = (window.ArbeitszeitCheck && window.ArbeitszeitCheck.adminSettingsApiUrl)
+            || buildApiUrl('/apps/arbeitszeitcheck/api/admin/settings');
+        const postSave = function(attempt) {
+            Utils.ajax(adminSettingsApiUrl, {
             method: 'POST',
             data: formData,
             onSuccess: function(data) {
@@ -1388,6 +1396,18 @@
                 }
             },
             onError: function(error) {
+                const code = (error && error.data && error.data.code)
+                    || (error && error.code)
+                    || '';
+                if (busyRetryCodes[code] && attempt < maxBusyRetries) {
+                    const retryMsg = window.ArbeitszeitCheck?.l10n?.settingsBusyRetrying
+                        || (window.t ? window.t('arbeitszeitcheck', 'Still busy — trying again…') : 'Still busy — trying again…');
+                    setLiveMessage(liveRegion, retryMsg, null);
+                    window.setTimeout(function() {
+                        postSave(attempt + 1);
+                    }, busyRetryDelayMs * (attempt + 1));
+                    return;
+                }
                 unlockSave();
                 if (error && error.data && typeof error.data === 'object' && error.data.success === false) {
                     handleFailurePayload(error.data);
@@ -1398,6 +1418,8 @@
                 setLiveMessage(liveRegion, msg, 'error');
             }
         });
+        };
+        postSave(0);
     }
 
     /**

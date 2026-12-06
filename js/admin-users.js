@@ -776,6 +776,14 @@
                 });
                 Components.openModal('modal-admin-users-bulk');
 
+                const bulkModalEl = document.getElementById('modal-admin-users-bulk');
+                const bulkCancelBtn = bulkModalEl ? bulkModalEl.querySelector('[data-action="close-modal"]') : null;
+                if (bulkCancelBtn) {
+                    bulkCancelBtn.addEventListener('click', function() {
+                        Components.closeModal(bulkModalEl);
+                    });
+                }
+
                 function buildFields() {
                     const fields = {};
                     const modelId = (document.getElementById('bulk-model-id') || {}).value;

@@ -71,6 +71,9 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 	/** @var AuditLogMapper&MockObject */
 	private AuditLogMapper $auditLogMapper;
 	private AdminController $controller;
+	/** @var array<string, string> */
+	private array $configStore = [];
+	private int $allocationRefreshCalls = 0;
 
 	protected function setUp(): void
 	{
@@ -108,10 +111,14 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 		$vacationYearBalanceMapper = $this->createMock(VacationYearBalanceMapper::class);
 		$vacationAllocation = $this->createMock(VacationAllocationService::class);
 		$vacationAllocation->method('applyCapToOpeningBalance')->willReturnCallback(static fn (float $d) => $d);
-		$vacationAllocation->method('refreshOpenAllocationsForUsers')->willReturn([
-			'refreshed' => 1,
-			'failed' => [],
-		]);
+		$this->allocationRefreshCalls = 0;
+		$vacationAllocation->method('refreshOpenAllocationsForUsers')->willReturnCallback(function () {
+			$this->allocationRefreshCalls++;
+			return [
+				'refreshed' => 1,
+				'failed' => [],
+			];
+		});
 		$tariffRuleSetMapper = $this->createMock(TariffRuleSetMapper::class);
 		$userVacationPolicyAssignmentMapper = $this->createMock(UserVacationPolicyAssignmentMapper::class);
 		$userOvertime = $this->createMock(UserOvertimeSettingsService::class);
@@ -218,16 +225,16 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 
 	private function stubCalendarYearMode(): void
 	{
-		$store = [
+		$this->configStore = [
 			Constants::CONFIG_VACATION_YEAR_MODE => Constants::VACATION_YEAR_MODE_CALENDAR,
 		];
 		$this->appConfig->method('getAppValueString')
-			->willReturnCallback(static function (string $key, string $default = '') use (&$store): string {
-				return $store[$key] ?? $default;
+			->willReturnCallback(function (string $key, string $default = ''): string {
+				return $this->configStore[$key] ?? $default;
 			});
 		$this->appConfig->method('setAppValueString')
-			->willReturnCallback(static function (string $key, string $value) use (&$store): bool {
-				$store[$key] = $value;
+			->willReturnCallback(function (string $key, string $value): bool {
+				$this->configStore[$key] = $value;
 				return true;
 			});
 	}
@@ -384,7 +391,7 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 	 * store only sets vacation_year_mode='calendar'; every other covered
 	 * key falls back to the helper's '' default.
 	 */
-	private function expectedGeneralNotificationRevision(): string
+	private function expectedGeneralNotificationRevision(string $yearMode = Constants::VACATION_YEAR_MODE_CALENDAR): string
 	{
 		$keys = [
 			Constants::CONFIG_ASSIGNMENTS_GAP_POLICY,
@@ -422,7 +429,7 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 		$doc = '';
 		foreach ($keys as $k) {
 			$v = $k === Constants::CONFIG_VACATION_YEAR_MODE
-				? Constants::VACATION_YEAR_MODE_CALENDAR
+				? $yearMode
 				: '';
 			$doc .= $k . '=' . $v . "\x00";
 		}
@@ -489,4 +496,88 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 		$this->assertTrue($data['success'], 'Response: ' . json_encode($data));
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 	}
+
+	public function testRenderedGeneralRevisionAllowsAnniversaryFlipAndReturnsFreshRevision(): void
+	{
+		$this->stubCalendarYearMode();
+		$this->stubOneUserMissingHire();
+		$params = [
+			'vacationYearMode' => Constants::VACATION_YEAR_MODE_ANNIVERSARY,
+			'vacationYearMissingHireAcknowledged' => true,
+			'generalNotificationRevision' => $this->expectedGeneralNotificationRevision(),
+		];
+		$this->request->method('getParams')->willReturnCallback(static function () use (&$params): array {
+			return $params;
+		});
+
+		$response = $this->controller->updateNotificationSettings();
+		$data = $response->getData();
+		$this->assertTrue($data['success'], 'Response: ' . json_encode($data));
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(Constants::VACATION_YEAR_MODE_ANNIVERSARY, $this->configStore[Constants::CONFIG_VACATION_YEAR_MODE] ?? null);
+		$this->assertSame(1, $this->allocationRefreshCalls);
+		$this->assertSame(Constants::VACATION_YEAR_MODE_ANNIVERSARY, $data['vacationYearModeFlip']['to'] ?? null);
+
+		$freshRevision = $data['settings']['generalNotificationRevision'] ?? null;
+		$this->assertIsString($freshRevision);
+		$this->assertNotSame($params['generalNotificationRevision'], $freshRevision);
+		$this->assertSame($this->expectedGeneralNotificationRevision(Constants::VACATION_YEAR_MODE_ANNIVERSARY), $freshRevision);
+
+		// The UI copies this fresh token into the hidden input after success;
+		// a second legitimate save must therefore not conflict with itself.
+		$params['generalNotificationRevision'] = $freshRevision;
+		$second = $this->controller->updateNotificationSettings();
+		$secondData = $second->getData();
+		$this->assertTrue($secondData['success'], 'Second response: ' . json_encode($secondData));
+		$this->assertSame(Http::STATUS_OK, $second->getStatus());
+	}
+
+	public function testStaleGeneralRevisionBlocksAnniversaryFlipBeforeAnyMutation(): void
+	{
+		$this->stubCalendarYearMode();
+		$this->stubOneUserMissingHire();
+		$params = [
+			'vacationYearMode' => Constants::VACATION_YEAR_MODE_ANNIVERSARY,
+			'vacationYearMissingHireAcknowledged' => true,
+			'generalNotificationRevision' => 'stale-revision-token',
+		];
+		$this->request->method('getParams')->willReturn($params);
+		$this->auditLogMapper->expects($this->never())->method('logAction');
+		$before = $this->configStore;
+
+		$response = $this->controller->updateNotificationSettings();
+		$data = $response->getData();
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertFalse($data['success']);
+		$this->assertSame('NOTIFICATION_SETTINGS_CONFLICT', $data['code']);
+		$this->assertSame($before, $this->configStore);
+		$this->assertSame(Constants::VACATION_YEAR_MODE_CALENDAR, $this->configStore[Constants::CONFIG_VACATION_YEAR_MODE] ?? null);
+		$this->assertSame(0, $this->allocationRefreshCalls);
+	}
+
+	public function testStaleHrRevisionBlocksAnniversaryFlipBeforeAnyMutation(): void
+	{
+		$this->stubCalendarYearMode();
+		$this->stubOneUserMissingHire();
+		$this->request->method('getParams')->willReturn([
+			'enabled' => false,
+			'recipients' => ['hr@example.com'],
+			'matrix' => [],
+			'hrNotificationRevision' => 'stale-hr-revision-token',
+			'vacationYearMode' => Constants::VACATION_YEAR_MODE_ANNIVERSARY,
+			'vacationYearMissingHireAcknowledged' => true,
+		]);
+		$this->auditLogMapper->expects($this->never())->method('logAction');
+		$before = $this->configStore;
+
+		$response = $this->controller->updateNotificationSettings();
+		$data = $response->getData();
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertFalse($data['success']);
+		$this->assertSame('NOTIFICATION_SETTINGS_CONFLICT', $data['code']);
+		$this->assertSame($before, $this->configStore);
+		$this->assertSame(Constants::VACATION_YEAR_MODE_CALENDAR, $this->configStore[Constants::CONFIG_VACATION_YEAR_MODE] ?? null);
+		$this->assertSame(0, $this->allocationRefreshCalls);
+	}
+
 }

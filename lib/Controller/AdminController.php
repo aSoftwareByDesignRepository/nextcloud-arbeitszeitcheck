@@ -5175,6 +5175,125 @@ class AdminController extends Controller
 				}
 			}
 
+			// Optimistic-lock CAS: each notification section echoes the
+			// revision its form rendered (`hrNotificationRevision` /
+			// `overtimeNotificationRevision`). A stale tab/parallel admin
+			// holding an older revision must never silently overwrite the
+			// newer document — same guard breakPolicyRevision applies to
+			// break rules. Checked before ANY sibling write so a conflict
+			// leaves nothing half-committed. Absent token = legacy client
+			// → allowed (backward compatible).
+			if ($hrWrite !== null) {
+				$baseRevision = $params['hrNotificationRevision'] ?? null;
+				if ($baseRevision !== null && $baseRevision !== ''
+					&& (string)$baseRevision !== $this->hrNotificationSettingsRevision()) {
+					return new JSONResponse([
+						'success' => false,
+						'error' => $this->l10n->t('The notification settings were changed in the meantime. Reload the page and save again.'),
+						'code' => 'NOTIFICATION_SETTINGS_CONFLICT',
+					], Http::STATUS_CONFLICT);
+				}
+			}
+			if ($trafficWrite !== null) {
+				$baseRevision = $params['overtimeNotificationRevision'] ?? null;
+				if ($baseRevision !== null && $baseRevision !== ''
+					&& (string)$baseRevision !== $this->overtimeNotificationSettingsRevision()) {
+					return new JSONResponse([
+						'success' => false,
+						'error' => $this->l10n->t('The notification settings were changed in the meantime. Reload the page and save again.'),
+						'code' => 'NOTIFICATION_SETTINGS_CONFLICT',
+					], Http::STATUS_CONFLICT);
+				}
+			}
+			// Same CAS for the rest of the monolithic form: the page always
+			// posts a full snapshot of every remaining settings key (bank,
+			// payout flags, paid-absence/leave-soll, gap policy, DATEV map,
+			// e-mail/iCal toggles, vacation carryover/rollover/proration…).
+			// A stale tab would therefore revert ALL of them, so one shared
+			// `generalNotificationRevision` covers the whole family. Premium
+			// policy JSON and workforce policy carry their own locks/CAS and
+			// stay excluded; vacation year mode remains hash-covered so a
+			// stale rendered snapshot cannot silently flip it.
+			$hasGeneralWrite = $bankWrite !== null || $datevMapWrite !== null;
+			if (!$hasGeneralWrite) {
+				foreach ([
+					'overtimePayoutNotifyInApp', 'overtimePayoutNotifyEmail',
+					'overtimeBlockMonthClosurePendingPayout',
+					'paidAbsencePlannedHoursCreditEnabled', 'leaveSollEffectsEnabled',
+					'assignmentsGapPolicy',
+					'missingClockInRemindersEnabled', 'sendIcalApprovedAbsences',
+					'sendIcalToSubstitute', 'sendIcalToManagers',
+					'sendEmailSubstitutionRequest', 'sendEmailSubstituteApprovedToEmployee',
+					'sendEmailSubstituteApprovedToManager',
+					'managerPendingEmailAbsences', 'managerPendingEmailManualEntries',
+					'managerPendingEmailCorrections', 'managerPendingEmailMode',
+					'vacationCarryoverExpiryMonth', 'vacationCarryoverExpiryDay',
+					'vacationCarryoverMaxDays', 'vacationRolloverEnabled',
+					'vacationRolloverIncludeUnusedAnnual', 'vacationProrationMethod',
+					'vacationYearMode', 'premiumSurchargesEnabled',
+				] as $generalKey) {
+					if (array_key_exists($generalKey, $params)) {
+						$hasGeneralWrite = true;
+						break;
+					}
+				}
+			}
+			if ($hasGeneralWrite) {
+				$baseRevision = $params['generalNotificationRevision'] ?? null;
+				if ($baseRevision !== null && $baseRevision !== ''
+					&& (string)$baseRevision !== $this->generalNotificationSettingsRevision()) {
+					return new JSONResponse([
+						'success' => false,
+						'error' => $this->l10n->t('The notification settings were changed in the meantime. Reload the page and save again.'),
+						'code' => 'NOTIFICATION_SETTINGS_CONFLICT',
+					], Http::STATUS_CONFLICT);
+				}
+			}
+
+			// Workforce policy validation belongs to the validation phase:
+			// previously `$hasWorkforceWrite` was never even defined in this
+			// endpoint, so the save call below could never run — and had it
+			// run, an invalid payload would have failed AFTER sibling keys
+			// were already committed (azc-r90-mf-02). validateSave() performs
+			// the fail-closed revision CAS and every semantic check without
+			// persisting; save() re-validates at commit time.
+			$workforceKeys = [
+				'pastCorrectionEnabled', 'employeeCorrectionRequestsEnabled',
+				'scopedManagerCorrectionApprovalEnabled', 'hourlyAbsenceTypes',
+				'hourlyUnpaidLeaveEnabled', 'hourlyOvertimeCompEnabled',
+				'yearEndManualEnabled', 'yearEndAnnualEnabled',
+				'yearEndResetPositive', 'yearEndWaiveNegative',
+				'yearEndTargetGroupIds', 'workforcePolicyRevision',
+			];
+			$hasWorkforceWrite = false;
+			foreach ($workforceKeys as $wk) {
+				if (array_key_exists($wk, $params)) {
+					$hasWorkforceWrite = true;
+					break;
+				}
+			}
+			if ($hasWorkforceWrite) {
+				$this->workforcePolicyService()->validateSave($params);
+			}
+
+			// Gap policy is deterministic validation — it must pass BEFORE
+			// any sibling write below, not after them.
+			$validatedGapPolicy = null;
+			if (array_key_exists('assignmentsGapPolicy', $params)) {
+				$requestedGapPolicy = is_string($params['assignmentsGapPolicy'])
+					? trim($params['assignmentsGapPolicy'])
+					: '';
+				if (!in_array($requestedGapPolicy, Constants::ASSIGNMENTS_GAP_POLICIES, true)) {
+					throw new AdminUserProfileUpdateException(
+						$this->l10n->t('Invalid gap policy. Allowed: %s', [implode(', ', Constants::ASSIGNMENTS_GAP_POLICIES)]),
+						Http::STATUS_BAD_REQUEST,
+						['assignmentsGapPolicy' => $this->l10n->t('Must be one of: %s', [implode(', ', Constants::ASSIGNMENTS_GAP_POLICIES)])],
+						'ASSIGNMENTS_GAP_POLICY_INVALID'
+					);
+				}
+				$validatedGapPolicy = $requestedGapPolicy;
+			}
+
 			$locking = $this->lockingProvider ?? \OCP\Server::get(\OCP\Lock\ILockingProvider::class);
 			$policyLock = \OCA\ArbeitszeitCheck\Service\DbLockKeys::premiumPolicy();
 			$yearLock = \OCA\ArbeitszeitCheck\Service\DbLockKeys::vacationYearMode();
@@ -5268,124 +5387,6 @@ class AdminController extends Controller
 						$performedBy
 					);
 				}
-
-			// Optimistic-lock CAS: each notification section echoes the
-			// revision its form rendered (`hrNotificationRevision` /
-			// `overtimeNotificationRevision`). A stale tab/parallel admin
-			// holding an older revision must never silently overwrite the
-			// newer document — same guard breakPolicyRevision applies to
-			// break rules. Checked before ANY sibling write so a conflict
-			// leaves nothing half-committed. Absent token = legacy client
-			// → allowed (backward compatible).
-			if ($hrWrite !== null) {
-				$baseRevision = $params['hrNotificationRevision'] ?? null;
-				if ($baseRevision !== null && $baseRevision !== ''
-					&& (string)$baseRevision !== $this->hrNotificationSettingsRevision()) {
-					return new JSONResponse([
-						'success' => false,
-						'error' => $this->l10n->t('The notification settings were changed in the meantime. Reload the page and save again.'),
-						'code' => 'NOTIFICATION_SETTINGS_CONFLICT',
-					], Http::STATUS_CONFLICT);
-				}
-			}
-			if ($trafficWrite !== null) {
-				$baseRevision = $params['overtimeNotificationRevision'] ?? null;
-				if ($baseRevision !== null && $baseRevision !== ''
-					&& (string)$baseRevision !== $this->overtimeNotificationSettingsRevision()) {
-					return new JSONResponse([
-						'success' => false,
-						'error' => $this->l10n->t('The notification settings were changed in the meantime. Reload the page and save again.'),
-						'code' => 'NOTIFICATION_SETTINGS_CONFLICT',
-					], Http::STATUS_CONFLICT);
-				}
-			}
-			// Same CAS for the rest of the monolithic form: the page always
-			// posts a full snapshot of every remaining settings key (bank,
-			// payout flags, paid-absence/leave-soll, gap policy, DATEV map,
-			// e-mail/iCal toggles, vacation carryover/rollover/proration…).
-			// A stale tab would therefore revert ALL of them, so one shared
-			// `generalNotificationRevision` covers the whole family. The
-			// premium policy JSON + workforce policy + vacation year-mode
-			// flip carry their own locks/CAS and stay excluded.
-			$hasGeneralWrite = $bankWrite !== null || $datevMapWrite !== null;
-			if (!$hasGeneralWrite) {
-				foreach ([
-					'overtimePayoutNotifyInApp', 'overtimePayoutNotifyEmail',
-					'overtimeBlockMonthClosurePendingPayout',
-					'paidAbsencePlannedHoursCreditEnabled', 'leaveSollEffectsEnabled',
-					'assignmentsGapPolicy',
-					'missingClockInRemindersEnabled', 'sendIcalApprovedAbsences',
-					'sendIcalToSubstitute', 'sendIcalToManagers',
-					'sendEmailSubstitutionRequest', 'sendEmailSubstituteApprovedToEmployee',
-					'sendEmailSubstituteApprovedToManager',
-					'managerPendingEmailAbsences', 'managerPendingEmailManualEntries',
-					'managerPendingEmailCorrections', 'managerPendingEmailMode',
-					'vacationCarryoverExpiryMonth', 'vacationCarryoverExpiryDay',
-					'vacationCarryoverMaxDays', 'vacationRolloverEnabled',
-					'vacationRolloverIncludeUnusedAnnual', 'vacationProrationMethod',
-					'vacationYearMode', 'premiumSurchargesEnabled',
-				] as $generalKey) {
-					if (array_key_exists($generalKey, $params)) {
-						$hasGeneralWrite = true;
-						break;
-					}
-				}
-			}
-			if ($hasGeneralWrite) {
-				$baseRevision = $params['generalNotificationRevision'] ?? null;
-				if ($baseRevision !== null && $baseRevision !== ''
-					&& (string)$baseRevision !== $this->generalNotificationSettingsRevision()) {
-					return new JSONResponse([
-						'success' => false,
-						'error' => $this->l10n->t('The notification settings were changed in the meantime. Reload the page and save again.'),
-						'code' => 'NOTIFICATION_SETTINGS_CONFLICT',
-					], Http::STATUS_CONFLICT);
-				}
-			}
-
-			// Workforce policy validation belongs to the validation phase:
-			// previously `$hasWorkforceWrite` was never even defined in this
-			// endpoint, so the save call below could never run — and had it
-			// run, an invalid payload would have failed AFTER sibling keys
-			// were already committed (azc-r90-mf-02). validateSave() performs
-			// the fail-closed revision CAS and every semantic check without
-			// persisting; save() re-validates at commit time.
-			$workforceKeys = [
-				'pastCorrectionEnabled', 'employeeCorrectionRequestsEnabled',
-				'scopedManagerCorrectionApprovalEnabled', 'hourlyAbsenceTypes',
-				'hourlyUnpaidLeaveEnabled', 'hourlyOvertimeCompEnabled',
-				'yearEndManualEnabled', 'yearEndAnnualEnabled',
-				'yearEndResetPositive', 'yearEndWaiveNegative',
-				'yearEndTargetGroupIds', 'workforcePolicyRevision',
-			];
-			$hasWorkforceWrite = false;
-			foreach ($workforceKeys as $wk) {
-				if (array_key_exists($wk, $params)) {
-					$hasWorkforceWrite = true;
-					break;
-				}
-			}
-			if ($hasWorkforceWrite) {
-				$this->workforcePolicyService()->validateSave($params);
-			}
-
-			// Gap policy is deterministic validation — it must pass BEFORE
-			// any sibling write below, not after them.
-			$validatedGapPolicy = null;
-			if (array_key_exists('assignmentsGapPolicy', $params)) {
-				$requestedGapPolicy = is_string($params['assignmentsGapPolicy'])
-					? trim($params['assignmentsGapPolicy'])
-					: '';
-				if (!in_array($requestedGapPolicy, Constants::ASSIGNMENTS_GAP_POLICIES, true)) {
-					throw new AdminUserProfileUpdateException(
-						$this->l10n->t('Invalid gap policy. Allowed: %s', [implode(', ', Constants::ASSIGNMENTS_GAP_POLICIES)]),
-						Http::STATUS_BAD_REQUEST,
-						['assignmentsGapPolicy' => $this->l10n->t('Must be one of: %s', [implode(', ', Constants::ASSIGNMENTS_GAP_POLICIES)])],
-						'ASSIGNMENTS_GAP_POLICY_INVALID'
-					);
-				}
-				$validatedGapPolicy = $requestedGapPolicy;
-			}
 
 			// ── Commit phase (sibling settings) ──
 			if ($hrWrite !== null) {

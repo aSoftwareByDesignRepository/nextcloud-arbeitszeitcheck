@@ -27,6 +27,14 @@ class AdminNotificationsBusyRetryContractTest extends TestCase
 		$this->assertStringContainsString('postSave(attempt + 1)', $js);
 	}
 
+	public function testAdminNotificationsJsAdvancesGeneralRevisionAfterSuccessfulSave(): void
+	{
+		$js = file_get_contents(dirname(__DIR__, 2) . '/../js/admin-notifications.js');
+		$this->assertNotFalse($js);
+		$this->assertStringContainsString("payload.generalNotificationRevision = domValue('#generalNotificationRevision', '');", $js);
+		$this->assertStringContainsString('gRev.value = response.settings.generalNotificationRevision;', $js);
+	}
+
 	public function testVacationRulesTemplateExposesBusyRetryL10n(): void
 	{
 		$tpl = file_get_contents(dirname(__DIR__, 2) . '/../templates/admin-vacation-rules.php');

@@ -9,6 +9,7 @@ use OCA\ArbeitszeitCheck\Db\AuditLogMapper;
 use OCA\ArbeitszeitCheck\Exception\AdminUserProfileUpdateException;
 use OCA\ArbeitszeitCheck\Service\TimeZoneService;
 use OCA\ArbeitszeitCheck\Service\WorkforcePolicyService;
+use OCA\ArbeitszeitCheck\Support\WorkforcePolicy;
 use OCP\AppFramework\Services\IAppConfig;
 use OCP\IGroupManager;
 use OCP\IL10N;
@@ -57,6 +58,44 @@ final class WorkforcePolicyServiceTest extends TestCase
 			self::assertSame(422, $e->httpStatus);
 			self::assertSame(WorkforcePolicyService::ERROR_POLICY_INVALID, $e->errorCode);
 			self::assertArrayHasKey('pastCorrectionEnabled', $e->fieldErrors);
+		}
+
+		self::assertArrayNotHasKey(Constants::CONFIG_WORKFORCE_POLICY_JSON, $values->getArrayCopy());
+		self::assertArrayNotHasKey(Constants::CONFIG_WORKFORCE_POLICY_REVISION, $values->getArrayCopy());
+	}
+
+	public function testValidateSaveNormalizesWithoutPersisting(): void
+	{
+		[$service, $values] = $this->service();
+
+		$plan = $service->validateSave([
+			'pastCorrectionEnabled' => true,
+			'employeeCorrectionRequestsEnabled' => false,
+			'scopedManagerCorrectionApprovalEnabled' => false,
+			'hourlyAbsenceTypes' => ['unpaid_leave'],
+			'workforcePolicyRevision' => 0,
+		], 'admin');
+
+		self::assertInstanceOf(WorkforcePolicy::class, $plan['next']);
+		self::assertTrue($plan['next']->pastCorrectionEnabled);
+		self::assertSame(['unpaid_leave'], $plan['next']->hourlyAbsenceTypes);
+		self::assertArrayNotHasKey(Constants::CONFIG_WORKFORCE_POLICY_JSON, $values->getArrayCopy());
+		self::assertArrayNotHasKey(Constants::CONFIG_WORKFORCE_POLICY_REVISION, $values->getArrayCopy());
+	}
+
+	public function testValidateSaveRejectsInvalidBeforeAnyPersistence(): void
+	{
+		[$service, $values] = $this->service();
+
+		try {
+			$service->validateSave([
+				'pastCorrectionEnabled' => 'maybe',
+				'workforcePolicyRevision' => 0,
+			], 'admin');
+			self::fail('A non-strict boolean was silently accepted.');
+		} catch (AdminUserProfileUpdateException $e) {
+			self::assertSame(422, $e->httpStatus);
+			self::assertSame(WorkforcePolicyService::ERROR_POLICY_INVALID, $e->errorCode);
 		}
 
 		self::assertArrayNotHasKey(Constants::CONFIG_WORKFORCE_POLICY_JSON, $values->getArrayCopy());

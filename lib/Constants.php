@@ -738,9 +738,6 @@ final class Constants
 	/** Stored duration_mode value for hour-based absences (built-in types only). */
 	public const ABSENCE_DURATION_MODE_HOURS = 'hours';
 
-	/** Persisted annual-automation schedule state (JSON: last_due, last_run_id). */
-	public const CONFIG_YEAR_END_SCHEDULE = 'year_end_schedule_json';
-
 
 	private function __construct()
 	{

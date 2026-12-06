@@ -189,15 +189,17 @@ class WorkforcePolicyService
 	}
 
 	/**
-	 * Validate + persist a policy save. Requires the CURRENT revision —
-	 * missing or stale revisions are a 409, never a silent overwrite of
-	 * another admin's change (AC-02/03).
+	 * Validate and normalize a policy save without persisting anything.
+	 * Composite settings controllers call this during their validation phase
+	 * so an invalid workforce payload cannot half-commit sibling settings.
+	 * save() repeats the same validation immediately before persistence,
+	 * keeping the revision check atomic with the write path.
 	 *
 	 * @param array<string,mixed> $params flat settings payload
-	 * @return array{policy: array<string,mixed>, revision: int}
+	 * @return array{current: WorkforcePolicy, next: WorkforcePolicy, currentRevision: int}
 	 * @throws AdminUserProfileUpdateException 409 / 422
 	 */
-	public function save(array $params, string $actor): array
+	public function validateSave(array $params): array
 	{
 		$current = $this->get();
 		$currentRevision = $this->revision();
@@ -344,6 +346,29 @@ class WorkforcePolicyService
 			$yeGroups,
 			$this->timeZoneService->storageTimeZoneName(),
 		);
+
+		return [
+			'current' => $current,
+			'next' => $next,
+			'currentRevision' => $currentRevision,
+		];
+	}
+
+	/**
+	 * Validate + persist a policy save. Requires the CURRENT revision —
+	 * missing or stale revisions are a 409, never a silent overwrite of
+	 * another admin's change (AC-02/03).
+	 *
+	 * @param array<string,mixed> $params flat settings payload
+	 * @return array{policy: array<string,mixed>, revision: int}
+	 * @throws AdminUserProfileUpdateException 409 / 422
+	 */
+	public function save(array $params, string $actor): array
+	{
+		$plan = $this->validateSave($params);
+		$current = $plan['current'];
+		$next = $plan['next'];
+		$currentRevision = $plan['currentRevision'];
 
 		$nextRevision = $currentRevision + 1;
 		$this->appConfig->setAppValueString(

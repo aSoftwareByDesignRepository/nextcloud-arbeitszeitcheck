@@ -45,7 +45,16 @@ class TimeCaptureMethodService
 	 * @param array{clockStampingEnabled?: bool, manualTimeEntryEnabled?: bool} $settings
 	 * @return array{clockStampingEnabled: bool, manualTimeEntryEnabled: bool}
 	 */
-	public function setOrganizationDefaults(array $settings, string $actorUserId): array
+	/**
+	 * Validate a proposed organisation-defaults write and return the merged
+	 * boolean pair without persisting it. Composite settings controllers use
+	 * this in their validation phase; setOrganizationDefaults() reuses the
+	 * same method at commit time.
+	 *
+	 * @param array{clockStampingEnabled?: bool, manualTimeEntryEnabled?: bool} $settings
+	 * @return array{clockStampingEnabled: bool, manualTimeEntryEnabled: bool}
+	 */
+	public function validateOrganizationDefaults(array $settings): array
 	{
 		$before = $this->getOrganizationDefaults();
 		$clockEnabled = array_key_exists('clockStampingEnabled', $settings)
@@ -60,6 +69,19 @@ class TimeCaptureMethodService
 				$this->l10n->t('At least one time recording method must stay enabled for the organisation.')
 			);
 		}
+
+		return [
+			'clockStampingEnabled' => $clockEnabled,
+			'manualTimeEntryEnabled' => $manualEnabled,
+		];
+	}
+
+	public function setOrganizationDefaults(array $settings, string $actorUserId): array
+	{
+		$before = $this->getOrganizationDefaults();
+		$validated = $this->validateOrganizationDefaults($settings);
+		$clockEnabled = $validated['clockStampingEnabled'];
+		$manualEnabled = $validated['manualTimeEntryEnabled'];
 
 		$this->persistOrganizationBoolean(Constants::CONFIG_CLOCK_STAMPING_ENABLED, $clockEnabled);
 		$this->persistOrganizationBoolean(Constants::CONFIG_MANUAL_TIME_ENTRY_ENABLED, $manualEnabled);

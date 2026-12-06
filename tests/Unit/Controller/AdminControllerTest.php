@@ -1755,6 +1755,13 @@ class AdminControllerTest extends TestCase
 				'manualTimeEntryEnabled' => true,
 			]);
 		$this->timeCaptureMethodService->expects($this->once())
+			->method('validateOrganizationDefaults')
+			->with(['clockStampingEnabled' => false, 'manualTimeEntryEnabled' => true])
+			->willReturn([
+				'clockStampingEnabled' => false,
+				'manualTimeEntryEnabled' => true,
+			]);
+		$this->timeCaptureMethodService->expects($this->once())
 			->method('setOrganizationDefaults')
 			->with(
 				['clockStampingEnabled' => false, 'manualTimeEntryEnabled' => true],
@@ -1782,9 +1789,13 @@ class AdminControllerTest extends TestCase
 				'clockStampingEnabled' => false,
 				'manualTimeEntryEnabled' => false,
 			]);
+		// Validation phase rejection: the validator throws before any
+		// persistence, so the commit-phase writer must never run.
 		$this->timeCaptureMethodService->expects($this->once())
-			->method('setOrganizationDefaults')
+			->method('validateOrganizationDefaults')
 			->willThrowException(new \OCA\ArbeitszeitCheck\Exception\BusinessRuleException('At least one method is required'));
+		$this->timeCaptureMethodService->expects($this->never())
+			->method('setOrganizationDefaults');
 
 		$response = $this->controller->updateAdminSettings();
 

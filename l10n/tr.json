@@ -4305,7 +4305,7 @@
   "ProjectCheck links your hours to a customer project when both apps are enabled. Projects with per-person pricing only appear if you are on the team.": "Her iki uygulama da etkinken ProjectCheck, saatlerinizi bir müşteri projesine bağlar. Kişi başına fiyatlandırmalı projeler yalnızca ekipteyseniz görünür.",
   "ProjectCheck not installed": "ProjectCheck kurulu değil",
   "Promotion produced no time entry.": "Yükseltme herhangi bir mesai kaydı üretmedi.",
-  "Proposed (Soll)": "Önerilen (Soll)",
+  "Proposed (Soll)": "Önerilen (hedef)",
   "Proposed Changes": "Önerilen değişiklikler",
   "Proposed:": "Önerilen:",
   "Prorated for partial year: {prorated} of {full} days (daily method).": "Kısmi yıl için orantılı: {full} günden {prorated} (günlük yöntem).",

@@ -90,7 +90,6 @@ class ManagerCsvRecordSeparatorTest extends TestCase {
 		// Original coverage from 4b9b1388 (the 12-04 demanded test) — preserved.
 		$controller = (new \ReflectionClass(\OCA\ArbeitszeitCheck\Controller\ManagerController::class))->newInstanceWithoutConstructor();
 		$method = new \ReflectionMethod(\OCA\ArbeitszeitCheck\Controller\ManagerController::class, 'csvEscape');
-		$method->setAccessible(true);
 
 		$carriageReturn = $method->invoke($controller, "Alice\rforged-row");
 		$lineFeed = $method->invoke($controller, "Alice\nforged-row");

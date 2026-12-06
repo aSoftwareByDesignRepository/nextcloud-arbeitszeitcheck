@@ -132,6 +132,10 @@ class OutboundMailRateLimitService
 	/** Release a reservation after a definite SMTP failure so a later retry can send. */
 	public function release(string $eventHash): void
 	{
+		// A failed release only leaves a dedupe reservation behind; surfacing
+		// that secondary failure after SMTP already failed would corrupt the
+		// caller's business operation without making mail delivery safer.
+		// best-effort cleanup: never break workflow.
 		try {
 			$qb = $this->db->getQueryBuilder();
 			$qb->delete('at_mail_events')
@@ -152,6 +156,9 @@ class OutboundMailRateLimitService
 		$eventCutoff = gmdate('Y-m-d H:i:s', $now - self::EVENT_RETENTION_SECONDS);
 		$budgetCutoff = gmdate('Y-m-d H:i:s', $now - self::BUDGET_RETENTION_SECONDS);
 		$deleted = 0;
+		// Retention deletion is janitorial work. A database failure is logged
+		// and left for the next scheduled pass rather than failing the host job.
+		// best-effort cleanup: next run retries.
 		try {
 			$qb = $this->db->getQueryBuilder();
 			$qb->delete('at_mail_events')

@@ -455,6 +455,12 @@ final class TransferManifest extends AbstractTransferManifest
 			'azc_terminal_device' => ['class' => 'internal'],
 			'azc_outlook_ical_tokens' => ['class' => 'internal'],
 			'azc_widget_tokens' => ['class' => 'internal'],
+			// Outbound-mail dedupe and budget counters are abuse-control
+			// state bound to this instance's SMTP history. Transferring them
+			// would suppress legitimate first-send notifications on the target
+			// and clone recipient hashes without operational meaning there.
+			'at_mail_events' => ['class' => 'internal'],
+			'at_mail_budget' => ['class' => 'internal'],
 			// Append-only audit / rollover logs — transferred state must be
 			// re-audited on the target, not cloned.
 			'at_audit' => ['class' => 'log'],

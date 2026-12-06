@@ -4305,7 +4305,7 @@
   "ProjectCheck links your hours to a customer project when both apps are enabled. Projects with per-person pricing only appear if you are on the team.": "ProjectCheck vincula sus horas a un proyecto de cliente cuando ambas apps están activas. Los proyectos con precio por persona solo aparecen si está en el equipo.",
   "ProjectCheck not installed": "ProjectCheck no instalado",
   "Promotion produced no time entry.": "La promoción no generó ningún registro de tiempo.",
-  "Proposed (Soll)": "Propuesto (Soll)",
+  "Proposed (Soll)": "Propuesto (objetivo)",
   "Proposed Changes": "Cambios propuestos",
   "Proposed:": "Propuesto:",
   "Prorated for partial year: {prorated} of {full} days (daily method).": "Prorrateado por año parcial: {prorated} de {full} días (método diario).",

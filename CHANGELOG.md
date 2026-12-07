@@ -5,56 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
-
-### Fixed
-
-- overtime tracking-from anchor day: the Stichtag now accrues normally — required
-  hours are calculated like any other day and overtime is (worked + approved
-  absence credit) − required, instead of the previous waiver that counted the
-  whole day's net work as overtime. Balances for users with a tracking date may
-  change; this is an explicit behavior correction, not silent drift. The opening
-  balance applies exactly once at the first accrual instant, and report ranges
-  ending before it no longer include it
-- overtime report date boundary: the user-selected inclusive end date is passed
-  through unchanged — entries and absences starting the day after the range end
-  no longer leak into overtime, team, or export calculations
-- overtime report reconciliation: absence-credit hours, Soll reduction, counted
-  hours, and pre-reduction required hours are now explicit additive fields in the
-  overtime preview, CSV/JSON exports, and team rows, so worked + credit −
-  (required before reduction − reduction) = period delta reconciles visibly;
-  a failed absence-credit lookup now surfaces a visible warning instead of
-  silently understating overtime
-- absence reports: flat detail rows sort by surname and comma-separated
-  type/status filters validate with field-level errors instead of silent ignore
+## 1.13.2 - 2026-12-07
 
 ### Added
 
 - manager manual clock-out for forgotten open sessions (web): row action on open
-  time entries with mandatory audited reason (10–2000 chars), optional
-  compare-and-swap guard, paused-session support, and employee notification.
-  Web-first: the Expo companion has no manager clock-out screen in this release;
-  the API contract is stable for a later companion implementation
-- HR office notification settings: matrix validation (enabled requires at least
-  one event rule), additive vacation preset, live effective-state summary,
-  zero-rule warning, and rate-limited test email without employee data
-- absence form half-day discoverability: eligible-but-disabled types now explain
-  inline where to enable them (admin deep link vs. contact-admin copy), plus an
-  additive "enable common types" preset in compliance settings
-- kiosk companion wide-landscape layout: on tablets ≥820×500 dp landscape the
-  action, PIN-identify, and idle screens use two-pane layouts so all stamp
-  actions fit without whole-page scrolling; portrait and small devices unchanged
-
-## 1.13.2 - 2026-12-04
+  time entries with mandatory audited reason, optional compare-and-swap guard,
+  paused-session support, and employee notification
+- HR office notification settings: matrix validation, additive vacation preset,
+  live effective-state summary, zero-rule warning, and rate-limited test email
+- absence form half-day discoverability: eligible-but-disabled types explain where
+  to enable them, with an additive preset for common types in compliance settings
+- kiosk companion wide-landscape two-pane layout for tablets, keeping stamp actions
+  visible without whole-page scrolling
 
 ### Fixed
 
-- restrict organisation-wide Outlook calendar subscription feeds to users with
-  administrator scope; team-manager scope no longer widens to the organisation
-- add durable outbound notification-mail edge dedupe and actor/recipient/entity
+- overtime tracking-from anchor day accrues normally; opening balance applies exactly
+  once and report ranges ending before it no longer include it
+- overtime report date boundary preserves the selected inclusive end date; later
+  entries and absences no longer leak into overtime, team, or export calculations
+- overtime report reconciliation exposes absence-credit hours, Soll reduction,
+  counted hours, and pre-reduction required hours consistently in preview,
+  CSV/JSON exports, and team rows
+- absence reports sort flat detail rows by surname and validate comma-separated
+  type/status filters with field-level errors
+- admin settings and notification settings compare-and-swap writes are serialized;
+  composite settings validate all sections before persistence, preventing silent
+  lost updates and partial saves
+- manager clock-out consequence dialogs use correct spacing, metadata layout,
+  localized date/time controls, styled consequence callouts, and working Escape
+  behavior
+- generated JavaScript l10n catalogs close their runtime registration wrapper
+  correctly, preventing catalog parse errors on page load
+- organization-wide Outlook calendar subscription feeds are restricted to users
+  with administrator scope
+- outbound notification mail has durable edge dedupe and actor/recipient/entity
   budgets so user-triggered workflows cannot fan out repeated SMTP mail
-- quote carriage returns in manager CSV export fields, preventing embedded
-  control characters from becoming unintended spreadsheet records
+- manager CSV export fields quote carriage returns, preventing embedded control
+  characters from becoming unintended spreadsheet records
+- payroll, absence export, workforce policy, people-empty-state, localization, and
+  responsive UI regressions found in the final verification cycle
 
 ## 1.13.1 - 2026-12-03
 

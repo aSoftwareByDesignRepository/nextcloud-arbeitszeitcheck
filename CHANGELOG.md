@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.13.3 - 2026-12-07
 
 ### Fixed
 
@@ -16,6 +16,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - background-job suite now asserts every `OCA\ArbeitszeitCheck\` import in
   `lib/BackgroundJob` resolves to a declared symbol, pinning the whole job
   directory against wrong-namespace imports
+- close boot wrapper in generated JS catalogs
+- localize clock-out dialog controls and heal body-dialog styles
+- inset clock-out dialog content and status
+- correct Chinese work-session clock-out copy
+- export manager clock-out preview copy
+- fail closed on missing admin CAS tokens
+- catalog working-model busy retry message
+- serialize admin settings CAS writes
+- serialize notification CAS compare and writes
+- compare notification CAS before any writes
+- validate all composite sections before any persistence (azc-r90-mf-01/02)
+- wire bulk-apply modal cancel button
+- make workforce and gap policy saves effective
+- close atlas class-gate reds in transfer manifest, l10n, and tests
+- close dialog on Escape
+- enable honest team overtime exports
+- harden payroll overtime truth and manager clock-out
+- Fix l10n coverage and stateful runtime selectors
+- preserve structured business-rule error messages
+- customer findings FM-01/FM-03/FM-04/FM-05 repairs
+
+### Added
+
+- customer findings pack 2026-12-05 (FM-01..FM-08)
+
+### Changed
+
+- isolate actor budget integration cases
+- prove row-level incomplete team overtime guard
+- pin empty team overtime export edge
+- declare node env for matrix capture lint
+- make screenshot matrix fixtures lane-safe
+- capture real people empty state
+- repair screenshot matrix people filter capture
+- align absence export sort contract with payroll spec
+- adversarial probes + broadened CSV record-separator pins
+- emit machine write-oracle evidence tokens from e2e API helper
 
 ## 1.13.2 - 2026-12-07
 

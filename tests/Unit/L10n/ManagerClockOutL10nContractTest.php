@@ -147,4 +147,38 @@ class ManagerClockOutL10nContractTest extends TestCase
 		$this->assertSame([], $identityJson, 'English fallback clock-out msgids outside en: ' . implode(' | ', $identityJson));
 		$this->assertSame([], $missingJs, 'Missing clock-out msgids in .js mirrors: ' . implode(' | ', $missingJs));
 	}
+
+	public function testChineseClockOutCopyNeverUsesCourseSenseForWorkSessions(): void
+	{
+		$forbiddenCourseTerms = [
+			'zh_CN' => '课程',
+			'zh_TW' => '課程',
+		];
+		$canonicalSessionTerms = [
+			'zh_CN' => '工作时段',
+			'zh_TW' => '工作階段',
+		];
+		$sessionBoundaryMsgid = 'The end must be after the start of the session.';
+
+		foreach ($forbiddenCourseTerms as $locale => $courseTerm) {
+			$translations = self::translations($locale);
+			$violations = [];
+			foreach (self::consumedClockOutPairs() as $key => $msgid) {
+				$raw = $translations[$msgid] ?? '';
+				foreach (is_array($raw) ? $raw : [$raw] as $value) {
+					if (is_string($value) && str_contains($value, $courseTerm)) {
+						$violations[] = "{$key}:{$msgid}";
+					}
+				}
+			}
+			$this->assertSame([], $violations, "{$locale} clock-out copy must not render work sessions as course/class nouns: " . implode(' | ', $violations));
+
+			$this->assertArrayHasKey($sessionBoundaryMsgid, $translations, "{$locale} lost the session-boundary clock-out msgid");
+			$this->assertStringContainsString(
+				$canonicalSessionTerms[$locale],
+				(string)$translations[$sessionBoundaryMsgid],
+				"{$locale} session-boundary copy must use the catalog canonical work-session term"
+			);
+		}
+	}
 }

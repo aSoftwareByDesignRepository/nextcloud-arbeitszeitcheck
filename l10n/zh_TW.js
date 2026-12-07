@@ -5441,7 +5441,7 @@
 	"The employment end date must be on or after the employment start date." : "離職日期須不早於入職日期。",
 	"The end date must be on or after the start date." : "結束日期須不早於開始日期。",
 	"The end date must not be before the start date." : "結束日期不得早於開始日期。",
-	"The end must be after the start of the session." : "結束時間必須晚於課程開始時間。",
+	"The end must be after the start of the session." : "結束時間必須晚於工作階段開始時間。",
 	"The end must be after the start." : "結束時間必須晚於開始時間。",
 	"The end of a presence time must be after its start." : "出勤時間的結束必須晚於其開始。",
 	"The end time is a suggestion. Correct it if it does not match the real end of work." : "結束時間僅供參考。如果與實際結束工作時間不符，請更正。",

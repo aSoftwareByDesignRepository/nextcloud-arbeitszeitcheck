@@ -347,8 +347,27 @@
 		return `<span class="text-muted" aria-label="${escapeHtml(t('workLocationUnspecified', 'Not specified'))}">—</span>`;
 	}
 
+	function timeEntryStatusLabel(status) {
+		switch (status) {
+			case 'active':
+				return t('timeEntryStatusActive', 'Clocked In');
+			case 'break':
+				return t('timeEntryStatusBreak', 'On Break');
+			case 'paused':
+				return t('timeEntryStatusPaused', 'Paused');
+			case 'completed':
+				return t('timeEntryStatusCompleted', 'Completed');
+			case 'pending_approval':
+				return t('timeEntryStatusPendingApproval', 'Pending Approval');
+			case 'rejected':
+				return t('timeEntryStatusRejected', 'Rejected');
+			default:
+				return '';
+		}
+	}
+
 	function statusBadgeHtml(status) {
-		const label = status || '-';
+		const label = timeEntryStatusLabel(status) || status || '-';
 		const variant = Utils.badgeVariantForTimeEntryStatus
 			? Utils.badgeVariantForTimeEntryStatus(status)
 			: 'secondary';
@@ -395,6 +414,7 @@
 			const summaryPayload = {
 				userId: entry.userId || null,
 				projectCheckProjectId: entry.projectCheckProjectId || null,
+				status: entry.status || null,
 				startTime: entry.displayStartTime || entry.startTime || null,
 				endTime: entry.displayEndTime || entry.endTime || null,
 				breaks: entry.displayBreaks || entry.breaks || null,
@@ -817,7 +837,11 @@
 		const esc = (v) => Utils.escapeHtml ? Utils.escapeHtml(String(v ?? '')) : String(v ?? '');
 		const employee = button.closest('tr')?.querySelector('td')?.textContent || summary.userId || '';
 		const dateLabel = formatDateTime(summary.startTime, 'date');
-		const statusLabel = summary.status || '';
+		const statusLabel = timeEntryStatusLabel(summary.status);
+		const metadataRow = (label, value) => {
+			const text = String(value ?? '').trim();
+			return text !== '' ? `<dt>${esc(label)}</dt><dd>${esc(text)}</dd>` : '';
+		};
 		const suggestionNote = suggestedPast
 			? t('clockOutSuggestedEnd', 'The end time is a suggestion. Correct it if it does not match the real end of work.')
 			: t('clockOutNoSuggestedEnd', 'No reliable end-time suggestion is available. Enter the real end of work.');
@@ -832,9 +856,9 @@
 			`<p class="form-help">${esc(t('clockOutSessionIntro', 'Close the forgotten session at the truthful end time. The employee is notified and the reason is written to the audit log.'))}</p>`,
 			`<p class="form-help">${esc(suggestionNote)}</p>`,
 			'<dl class="manager-clockout-dialog__meta">',
-			`<dt>${esc(t('clockOutEmployee', 'Employee'))}</dt><dd>${esc(employee)}</dd>`,
-			`<dt>${esc(t('Date', 'Date'))}</dt><dd>${esc(dateLabel)}</dd>`,
-			`<dt>${esc(t('clockOutStatus', 'Status'))}</dt><dd>${esc(statusLabel)}</dd>`,
+			metadataRow(t('clockOutEmployee', 'Employee'), employee),
+			metadataRow(t('Date', 'Date'), dateLabel),
+			metadataRow(t('clockOutStatus', 'Status'), statusLabel),
 			'</dl>',
 			`<div class="azc-filter-field"><label class="azc-filter-field__label" for="mgr-clockout-date-${esc(entryId)}">${esc(t('clockOutDate', 'End date'))}</label><div class="azc-filter-field__control"><input id="mgr-clockout-date-${esc(entryId)}" class="form-input" type="date" value="${esc(initialDate)}" required></div></div>`,
 			`<div class="azc-filter-field"><label class="azc-filter-field__label" for="mgr-clockout-time-${esc(entryId)}">${esc(t('clockOutTime', 'End time'))}</label><div class="azc-filter-field__control"><input id="mgr-clockout-time-${esc(entryId)}" class="form-input" type="time" value="${esc(initialTime)}" required></div></div>`,

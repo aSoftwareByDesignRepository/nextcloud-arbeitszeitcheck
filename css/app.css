@@ -2018,6 +2018,19 @@ dialog.azc-dialog .azc-dialog__title {
 	font-weight: 600;
 }
 
+/* Structured native dialogs own their inset inside the semantic regions.
+   The shell stays padding-free so the footer divider can span the frame,
+   while every readable/control region keeps canonical space tokens. */
+dialog.azc-dialog:has(> .azc-dialog__body) > .azc-dialog__title {
+	margin: 0;
+	padding: var(--azc-space-5) var(--azc-space-5) 0;
+}
+
+dialog.azc-dialog .azc-dialog__body {
+	padding: var(--azc-space-4) var(--azc-space-5) var(--azc-space-5);
+	overflow-y: auto;
+}
+
 dialog.azc-dialog .azc-dialog__actions {
 	display: flex;
 	justify-content: flex-end;
@@ -2025,6 +2038,25 @@ dialog.azc-dialog .azc-dialog__actions {
 	margin-top: var(--azc-space-4);
 	padding-top: var(--azc-space-4);
 	border-top: 1px solid var(--azc-border);
+}
+
+dialog.azc-dialog:has(.azc-dialog__body) .azc-dialog__actions {
+	margin-top: 0;
+	padding: var(--azc-space-4) var(--azc-space-5);
+}
+
+@media (max-width: 480px) {
+	dialog.azc-dialog:has(> .azc-dialog__body) > .azc-dialog__title {
+		padding: var(--azc-space-4) var(--azc-space-4) 0;
+	}
+
+	dialog.azc-dialog .azc-dialog__body {
+		padding: var(--azc-space-3) var(--azc-space-4) var(--azc-space-4);
+	}
+
+	dialog.azc-dialog:has(.azc-dialog__body) .azc-dialog__actions {
+		padding: var(--azc-space-3) var(--azc-space-4) var(--azc-space-4);
+	}
 }
 
 /* === app-feedback:azc start === */

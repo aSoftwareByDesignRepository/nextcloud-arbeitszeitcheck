@@ -227,6 +227,43 @@ test.describe('FM runtime UI verification', () => {
 		// Native design-system dialog with date/time/reason and consequence preview renders.
 		const dialog = page.locator('dialog.azc-dialog:visible').first()
 		await expect(dialog).toBeVisible({ timeout: 5000 })
+		// Rendered inset contract for the structured native dialog: neither copy
+		// nor mutation controls may touch the modal frame. Text geometry uses a
+		// DOM Range because the semantic region itself spans the frame width.
+		const insetGeometry = await dialog.evaluate((dlg) => {
+			const rect = (el) => {
+				const r = el.getBoundingClientRect()
+				return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+			}
+			const textRect = (el) => {
+				const range = document.createRange()
+				range.selectNodeContents(el)
+				const r = range.getBoundingClientRect()
+				return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+			}
+			return {
+				dialog: rect(dlg),
+				titleText: textRect(dlg.querySelector('.azc-dialog__title')),
+				introText: textRect(dlg.querySelector('.azc-dialog__body .form-help')),
+				dateInput: rect(dlg.querySelector('input[type="date"]')),
+				timeInput: rect(dlg.querySelector('input[type="time"]')),
+				cancelButton: rect(dlg.querySelector('.btn-mgr-clockout-cancel')),
+				submitButton: rect(dlg.querySelector('.btn-mgr-clockout-submit')),
+			}
+		})
+		for (const key of ['titleText', 'introText', 'dateInput', 'timeInput', 'cancelButton', 'submitButton']) {
+			expect(insetGeometry[key].left, `${key} touches the left modal edge`).toBeGreaterThan(insetGeometry.dialog.left + 8)
+			expect(insetGeometry[key].right, `${key} touches the right modal edge`).toBeLessThan(insetGeometry.dialog.right - 8)
+		}
+		expect(insetGeometry.titleText.top, 'title touches the top modal edge').toBeGreaterThan(insetGeometry.dialog.top + 8)
+		const metadataRows = await dialog.locator('.manager-clockout-dialog__meta dt').evaluateAll((dts) => dts.map((dt) => ({
+			label: dt.textContent.trim(),
+			value: dt.nextElementSibling?.textContent.trim() || '',
+		})))
+		expect(metadataRows.length).toBeGreaterThanOrEqual(3)
+		for (const row of metadataRows) {
+			expect(row.value, `metadata row ${row.label} rendered blank`).not.toBe('')
+		}
 		const reason = dialog.locator('textarea[id^="mgr-clockout-reason-"]')
 		await expect(reason).toBeVisible()
 		const preview = dialog.locator('[id^="mgr-clockout-preview-"]')

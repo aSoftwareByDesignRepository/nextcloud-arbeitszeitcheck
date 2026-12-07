@@ -352,6 +352,34 @@ describe('manager clock-out dialog keyboard dismissal', () => {
 		expect(document.getElementById('manager-clockout-entry-8')).toBeNull()
 		expect(pendingResponses.some((call) => call.url.includes('/clock-out'))).toBe(false)
 	})
+
+
+	it('carries a localized non-empty status through the summary into every metadata row', async () => {
+		await boot()
+		respond(0, OK([openEntry()], 1))
+		await flush()
+
+		const button = document.querySelector('.btn-manager-clockout')
+		const payload = JSON.parse(button.getAttribute('data-entry-summary'))
+		expect(payload.status).toBe('active')
+
+		button.click()
+		const dialog = document.getElementById('manager-clockout-entry-8')
+		expect(dialog).not.toBeNull()
+
+		const rows = Array.from(dialog.querySelectorAll('.manager-clockout-dialog__meta dt')).map((dt) => ({
+			label: dt.textContent.trim(),
+			value: dt.nextElementSibling?.textContent.trim() || '',
+			tag: dt.nextElementSibling?.tagName || '',
+		}))
+		expect(rows.length).toBeGreaterThanOrEqual(3)
+		for (const row of rows) {
+			expect(row.tag).toBe('DD')
+			expect(row.value, `metadata row ${row.label} must never render blank`).not.toBe('')
+		}
+		expect(rows.find((row) => row.label === 'Status')?.value).toBe('Clocked In')
+		expect(dialog.textContent).not.toContain('StatusEnd date')
+	})
 })
 
 describe('manager time entries error handling', () => {

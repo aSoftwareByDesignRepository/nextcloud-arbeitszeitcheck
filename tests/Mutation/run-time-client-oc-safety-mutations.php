@@ -68,13 +68,14 @@ try {
 // Locale JS unwrap mutation (separate target).
 $enJs = $root . '/l10n/en.js';
 $enOriginal = (string)file_get_contents($enJs);
-$enBare = preg_replace('/^[\s\S]*?__azcBootL10n\(function \(OC\) \{\n/', '', $enOriginal) ?? '';
-$enBare = preg_replace('/\n\t\}\);\n\}\);\n?\z/', "\n", $enBare) ?? $enBare;
 // Simpler unwrap: strip wrapper markers if present
 if (str_contains($enOriginal, '__azcBootL10n')) {
+	$registerStart = strpos($enOriginal, 'OC.L10N.register(');
+	$registerEnd = $registerStart === false ? false : strpos($enOriginal, "\n);", $registerStart);
 	$unwrapped = $enOriginal;
-	$unwrapped = (string)preg_replace('/^\(function \(\) \{\n\t\'use strict\';\n[\s\S]*?__azcBootL10n\(function \(OC\) \{\s*/', '', $unwrapped);
-	$unwrapped = (string)preg_replace('/\n\t\}\);\n\}\)\(\);\s*$/', "\n", $unwrapped);
+	if ($registerStart !== false && $registerEnd !== false) {
+		$unwrapped = substr($enOriginal, $registerStart, $registerEnd - $registerStart + 3) . "\n";
+	}
 	if ($unwrapped === $enOriginal) {
 		fwrite(STDERR, "en_js_unwrap mutation did not change l10n/en.js — anchor drifted\n");
 		exit(1);

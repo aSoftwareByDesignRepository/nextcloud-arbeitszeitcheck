@@ -1629,11 +1629,11 @@
                 + '    <input type="number" id="assignment-custom-days" class="form-input" min="1" max="7" step="0.5" inputmode="numeric"></div>'
                 + '</div>'
                 + '<div class="form-group"><label class="form-label" for="assignment-start">' + Utils.escapeHtml(t('startDate', 'Start Date')) + '</label>'
-                + '  <input type="date" id="assignment-start" class="form-input" required></div>'
+                + '  <input type="text" id="assignment-start" class="form-input datepicker-input" inputmode="numeric" autocomplete="off" spellcheck="false" pattern="\\d{2}\\.\\d{2}\\.\\d{4}" placeholder="' + Utils.escapeHtml(t('ddmmYYYY', 'dd.mm.yyyy')) + '" required></div>'
                 + '<details class="assignments-dialog__more" id="assignment-more">'
                 + '  <summary class="assignments-dialog__more-summary">' + Utils.escapeHtml(t('moreOptions', 'More options')) + '</summary>'
                 + '<div class="form-group"><label class="form-label" for="assignment-end">' + Utils.escapeHtml(t('endDateOptional', 'End Date (Optional)')) + '</label>'
-                + '  <input type="date" id="assignment-end" class="form-input">'
+                + '  <input type="text" id="assignment-end" class="form-input datepicker-input" inputmode="numeric" autocomplete="off" spellcheck="false" pattern="\\d{2}\\.\\d{2}\\.\\d{4}" placeholder="' + Utils.escapeHtml(t('ddmmYYYY', 'dd.mm.yyyy')) + '">'
                 + '  <p class="form-help">' + Utils.escapeHtml(t('endDateHelp', 'Leave empty if the assignment has no end date')) + '</p></div>'
                 + '<div class="form-group"><label class="form-label" for="assignment-vacation">' + Utils.escapeHtml(t('vacationDaysPerYear', 'Vacation Days Per Year')) + '</label>'
                 + '  <input type="number" id="assignment-vacation" class="form-input" min="0" max="365" step="1" inputmode="numeric">'
@@ -1645,6 +1645,11 @@
                 + '</div>'
                 + '</form>';
             document.body.appendChild(dialog);
+            const dialogDatepicker = window.ArbeitszeitCheckDatepicker;
+            if (dialogDatepicker && dialogDatepicker.initializeDatepicker) {
+                dialogDatepicker.initializeDatepicker(dialog.querySelector('#assignment-start'), {});
+                dialogDatepicker.initializeDatepicker(dialog.querySelector('#assignment-end'), {});
+            }
 
             dialog.querySelector('#assignment-model').addEventListener('change', function () {
                 const custom = this.value === '__custom__';
@@ -1705,8 +1710,9 @@
             // New windows default to the next calendar day in the same
             // zone as the rest of this form. Editing keeps the row's dates.
             const defaultStart = plusOneCalendarDay(todayYmd());
-            dlg.querySelector('#assignment-start').value = assignment ? (assignment.start_date || '') : defaultStart;
-            dlg.querySelector('#assignment-end').value = assignment ? (assignment.end_date || '') : '';
+            const isoToDateInput = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? fmtDate(iso) : '');
+            dlg.querySelector('#assignment-start').value = assignment ? isoToDateInput(assignment.start_date) : isoToDateInput(defaultStart);
+            dlg.querySelector('#assignment-end').value = assignment ? isoToDateInput(assignment.end_date) : '';
             dlg.querySelector('#assignment-vacation').value = assignment && assignment.vacation_days_per_year != null ? assignment.vacation_days_per_year : '';
             dlg.querySelector('#assignment-more').open = !!(assignment && (assignment.end_date || assignment.vacation_days_per_year != null));
             // The auto-end teacher line describes the create flow; editing a

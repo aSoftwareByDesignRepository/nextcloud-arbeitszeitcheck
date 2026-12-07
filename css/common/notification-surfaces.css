@@ -7,9 +7,9 @@
 /* ── Panel accents (visible border + tint on light, dark, custom NC themes) ── */
 #app-content.azc-app .azc-callout--info:not(.azc-semantic-panel),
 .azc-nc-admin-settings .azc-callout--info,
-.modal-backdrop .azc-callout--info:not(.azc-semantic-panel),
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--info:not(.azc-semantic-panel),
 #app-content.azc-app .inline-notice--info,
-.modal-backdrop .inline-notice--info,
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice--info,
 .toast--info {
 	border-color: var(--color-primary-element);
 	border-left-width: 5px;
@@ -19,12 +19,12 @@
 
 #app-content.azc-app .azc-callout--warning:not(.azc-semantic-panel),
 .azc-nc-admin-settings .azc-callout--warning,
-.modal-backdrop .azc-callout--warning:not(.azc-semantic-panel),
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--warning:not(.azc-semantic-panel),
 #app-content.azc-app .inline-notice--warning,
-.modal-backdrop .inline-notice--warning,
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice--warning,
 .toast--warning,
 #app-content.azc-app .alert--warning,
-.modal-backdrop .alert--warning {
+:is(.modal-backdrop, dialog.azc-dialog) .alert--warning {
 	border-color: var(--color-warning-text, var(--color-warning));
 	border-left-width: 5px;
 	border-left-color: var(--color-warning-text, var(--color-warning));
@@ -33,10 +33,10 @@
 
 #app-content.azc-app .azc-callout--success:not(.azc-semantic-panel),
 .azc-nc-admin-settings .azc-callout--success,
-.modal-backdrop .azc-callout--success:not(.azc-semantic-panel),
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--success:not(.azc-semantic-panel),
 .toast--success,
 #app-content.azc-app .alert--success,
-.modal-backdrop .alert--success {
+:is(.modal-backdrop, dialog.azc-dialog) .alert--success {
 	border-color: var(--color-success-text, var(--color-success));
 	border-left-width: 5px;
 	border-left-color: var(--color-success-text, var(--color-success));
@@ -47,11 +47,11 @@
 #app-content.azc-app .azc-callout--error:not(.azc-semantic-panel),
 .azc-nc-admin-settings .azc-callout--danger,
 .azc-nc-admin-settings .azc-callout--error,
-.modal-backdrop .azc-callout--danger:not(.azc-semantic-panel),
-.modal-backdrop .azc-callout--error:not(.azc-semantic-panel),
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--danger:not(.azc-semantic-panel),
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--error:not(.azc-semantic-panel),
 .toast--error,
 #app-content.azc-app .alert--error,
-.modal-backdrop .alert--error {
+:is(.modal-backdrop, dialog.azc-dialog) .alert--error {
 	border-color: var(--color-error-text, var(--color-error));
 	border-left-width: 5px;
 	border-left-color: var(--color-error-text, var(--color-error));
@@ -59,7 +59,7 @@
 }
 
 #app-content.azc-app .azc-callout--neutral:not(.azc-semantic-panel),
-.modal-backdrop .azc-callout--neutral:not(.azc-semantic-panel) {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--neutral:not(.azc-semantic-panel) {
 	border-color: var(--color-border);
 	border-left-width: 2px;
 	background: color-mix(in srgb, var(--color-main-text) 5%, var(--color-main-background));
@@ -70,12 +70,12 @@
 /* ── Icon wells: pale tint + semantic stroke (same model as .azc-page-header__icon) ── */
 .azc-notif-icon-well,
 #app-content.azc-app .azc-callout__icon,
-.modal-backdrop .azc-callout__icon,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout__icon,
 #app-content.azc-app .alert-icon,
-.modal-backdrop .alert-icon,
+:is(.modal-backdrop, dialog.azc-dialog) .alert-icon,
 .toast-icon,
 #app-content.azc-app .inline-notice__icon,
-.modal-backdrop .inline-notice__icon,
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__icon,
 .azc-status-icon-well {
 	flex-shrink: 0;
 	display: inline-flex;
@@ -98,9 +98,9 @@
 #app-content.azc-app .azc-callout__icon .azc-icon,
 #app-content.azc-app .azc-callout__icon .azc-callout__icon-svg,
 #app-content.azc-app .azc-callout__icon-svg,
-.modal-backdrop .azc-callout__icon .azc-icon,
-.modal-backdrop .azc-callout__icon .azc-callout__icon-svg,
-.modal-backdrop .azc-callout__icon-svg,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout__icon .azc-icon,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout__icon .azc-callout__icon-svg,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout__icon-svg,
 .alert-icon .azc-icon,
 .alert-icon svg,
 .toast-icon .azc-icon,
@@ -109,7 +109,7 @@
 #app-content.azc-app .inline-notice__icon .azc-icon,
 #app-content.azc-app .inline-notice__icon .inline-notice__glyph,
 #app-content.azc-app .inline-notice__icon svg,
-.modal-backdrop .inline-notice__icon svg {
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__icon svg {
 	width: var(--azc-icon-lg, 1.375rem);
 	height: var(--azc-icon-lg, 1.375rem);
 	min-width: var(--azc-icon-lg, 1.375rem);
@@ -137,11 +137,11 @@
 .azc-callout.azc-callout--info > .azc-notif-icon-well,
 #app-content.azc-app .azc-semantic-panel--info .azc-callout__icon,
 .azc-nc-admin-settings .azc-callout--info .azc-callout__icon,
-.modal-backdrop .azc-callout--info .azc-callout__icon,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--info .azc-callout__icon,
 #app-content.azc-app .alert--info .alert-icon,
-.modal-backdrop .alert--info .alert-icon,
+:is(.modal-backdrop, dialog.azc-dialog) .alert--info .alert-icon,
 #app-content.azc-app .inline-notice--info .inline-notice__icon,
-.modal-backdrop .inline-notice--info .inline-notice__icon,
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice--info .inline-notice__icon,
 .toast--info .toast-icon {
 	background: var(--azc-tint-info);
 	border-color: var(--azc-notif-fg-info);
@@ -153,11 +153,11 @@
 .azc-callout.azc-callout--warning > .azc-notif-icon-well,
 #app-content.azc-app .azc-semantic-panel--warning .azc-callout__icon,
 .azc-nc-admin-settings .azc-callout--warning .azc-callout__icon,
-.modal-backdrop .azc-callout--warning .azc-callout__icon,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--warning .azc-callout__icon,
 #app-content.azc-app .alert--warning .alert-icon,
-.modal-backdrop .alert--warning .alert-icon,
+:is(.modal-backdrop, dialog.azc-dialog) .alert--warning .alert-icon,
 #app-content.azc-app .inline-notice--warning .inline-notice__icon,
-.modal-backdrop .inline-notice--warning .inline-notice__icon,
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice--warning .inline-notice__icon,
 .toast--warning .toast-icon {
 	background: var(--azc-tint-warning);
 	border-color: var(--azc-notif-fg-warning);
@@ -168,9 +168,9 @@
 .azc-callout.azc-callout--success > .azc-callout__icon,
 .azc-callout.azc-callout--success > .azc-notif-icon-well,
 #app-content.azc-app .azc-semantic-panel--success .azc-callout__icon,
-.modal-backdrop .azc-callout--success .azc-callout__icon,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--success .azc-callout__icon,
 #app-content.azc-app .alert--success .alert-icon,
-.modal-backdrop .alert--success .alert-icon,
+:is(.modal-backdrop, dialog.azc-dialog) .alert--success .alert-icon,
 .toast--success .toast-icon {
 	background: var(--azc-tint-success);
 	border-color: var(--azc-notif-fg-success);
@@ -185,10 +185,10 @@
 .azc-callout.azc-callout--error > .azc-notif-icon-well,
 .azc-nc-admin-settings .azc-callout--danger .azc-callout__icon,
 .azc-nc-admin-settings .azc-callout--error .azc-callout__icon,
-.modal-backdrop .azc-callout--danger .azc-callout__icon,
-.modal-backdrop .azc-callout--error .azc-callout__icon,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--danger .azc-callout__icon,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--error .azc-callout__icon,
 #app-content.azc-app .alert--error .alert-icon,
-.modal-backdrop .alert--error .alert-icon,
+:is(.modal-backdrop, dialog.azc-dialog) .alert--error .alert-icon,
 .toast--error .toast-icon {
 	background: var(--azc-tint-danger);
 	border-color: var(--azc-notif-fg-danger);
@@ -198,7 +198,7 @@
 .azc-notif-icon-well--neutral,
 .azc-callout.azc-callout--neutral > .azc-callout__icon,
 .azc-callout.azc-callout--neutral > .azc-notif-icon-well,
-.modal-backdrop .azc-callout--neutral .azc-callout__icon {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--neutral .azc-callout__icon {
 	background: color-mix(in srgb, var(--color-main-text) 8%, var(--color-main-background));
 	border-color: var(--color-border-maxcontrast, var(--color-border));
 	color: var(--color-main-text);
@@ -212,22 +212,22 @@
 
 /* Body copy: main text only (AA); hints stay maxcontrast */
 #app-content.azc-app .azc-callout__title,
-.modal-backdrop .azc-callout__title,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout__title,
 #app-content.azc-app .azc-callout__text,
-.modal-backdrop .azc-callout__text,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout__text,
 #app-content.azc-app .alert-message,
-.modal-backdrop .alert-message,
+:is(.modal-backdrop, dialog.azc-dialog) .alert-message,
 .toast-title,
 .toast-message,
 #app-content.azc-app .inline-notice__title,
-.modal-backdrop .inline-notice__title,
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__title,
 #app-content.azc-app .inline-notice__text,
-.modal-backdrop .inline-notice__text {
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__text {
 	color: var(--color-main-text);
 }
 
 #app-content.azc-app .azc-callout__hint,
-.modal-backdrop .azc-callout__hint {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout__hint {
 	/* Keep readable on tinted callout surfaces (info/warning backgrounds). */
 	color: var(--color-main-text);
 }
@@ -235,40 +235,40 @@
 /* ── Responsive: stack icon + body on narrow viewports ── */
 @media (max-width: 720px) {
 	#app-content.azc-app .azc-callout,
-	.modal-backdrop .azc-callout,
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout,
 	#app-content.azc-app .alert,
-	.modal-backdrop .alert,
+	:is(.modal-backdrop, dialog.azc-dialog) .alert,
 	#app-content.azc-app .inline-notice,
-	.modal-backdrop .inline-notice,
+	:is(.modal-backdrop, dialog.azc-dialog) .inline-notice,
 	.toast {
 		flex-wrap: wrap;
 	}
 
 	#app-content.azc-app .azc-callout__icon,
-	.modal-backdrop .azc-callout__icon,
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout__icon,
 	.toast-icon,
 	#app-content.azc-app .alert-icon,
-	.modal-backdrop .alert-icon,
+	:is(.modal-backdrop, dialog.azc-dialog) .alert-icon,
 	#app-content.azc-app .inline-notice__icon,
-	.modal-backdrop .inline-notice__icon {
+	:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__icon {
 		margin-bottom: var(--azc-space-1, 0.25rem);
 	}
 }
 
 @media (prefers-contrast: more) {
 	#app-content.azc-app .azc-callout:not(.azc-semantic-panel),
-	.modal-backdrop .azc-callout:not(.azc-semantic-panel),
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout:not(.azc-semantic-panel),
 	.toast,
 	#app-content.azc-app .alert,
-	.modal-backdrop .alert {
+	:is(.modal-backdrop, dialog.azc-dialog) .alert {
 		border-width: 3px;
 	}
 
 	#app-content.azc-app .azc-callout__icon,
-	.modal-backdrop .azc-callout__icon,
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout__icon,
 	.toast-icon,
 	#app-content.azc-app .alert-icon,
-	.modal-backdrop .alert-icon {
+	:is(.modal-backdrop, dialog.azc-dialog) .alert-icon {
 		border-width: 3px;
 	}
 
@@ -282,7 +282,7 @@
 
 /* ── Legacy inline-notice (backward compat) ───────────────── */
 #app-content.azc-app .inline-notice-section,
-.modal-backdrop .inline-notice-section {
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice-section {
 	padding: 0;
 	background: transparent;
 	border: 0;
@@ -291,7 +291,7 @@
 }
 
 #app-content.azc-app .inline-notice,
-.modal-backdrop .inline-notice {
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice {
 	display: flex;
 	flex-direction: row;
 	flex-wrap: wrap;
@@ -306,7 +306,7 @@
 }
 
 #app-content.azc-app .inline-notice__content,
-.modal-backdrop .inline-notice__content {
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__content {
 	flex: 1 1 12rem;
 	min-width: 0;
 	display: flex;
@@ -315,7 +315,7 @@
 }
 
 #app-content.azc-app .inline-notice__title,
-.modal-backdrop .inline-notice__title {
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__title {
 	margin: 0;
 	font-size: var(--azc-fs-lg, 1.125rem);
 	font-weight: 600;
@@ -324,7 +324,7 @@
 }
 
 #app-content.azc-app .inline-notice__text,
-.modal-backdrop .inline-notice__text {
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__text {
 	margin: 0;
 	font-size: var(--azc-fs-md, 1rem);
 	line-height: var(--azc-line-base, 1.45);
@@ -333,7 +333,7 @@
 }
 
 #app-content.azc-app .inline-notice__actions,
-.modal-backdrop .inline-notice__actions {
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__actions {
 	flex-shrink: 0;
 	display: flex;
 	flex-wrap: wrap;
@@ -343,27 +343,27 @@
 
 #app-content.azc-app .inline-notice__actions .azc-btn,
 #app-content.azc-app .inline-notice__actions .btn,
-.modal-backdrop .inline-notice__actions .azc-btn,
-.modal-backdrop .inline-notice__actions .btn {
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__actions .azc-btn,
+:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__actions .btn {
 	min-height: 44px;
 	white-space: nowrap;
 }
 
 @media (max-width: 42rem) {
 	#app-content.azc-app .inline-notice,
-	.modal-backdrop .inline-notice {
+	:is(.modal-backdrop, dialog.azc-dialog) .inline-notice {
 		flex-direction: column;
 	}
 
 	#app-content.azc-app .inline-notice__actions,
-	.modal-backdrop .inline-notice__actions {
+	:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__actions {
 		width: 100%;
 	}
 
 	#app-content.azc-app .inline-notice__actions .azc-btn,
 	#app-content.azc-app .inline-notice__actions .btn,
-	.modal-backdrop .inline-notice__actions .azc-btn,
-	.modal-backdrop .inline-notice__actions .btn {
+	:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__actions .azc-btn,
+	:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__actions .btn {
 		flex: 1 1 auto;
 		justify-content: center;
 	}
@@ -495,24 +495,24 @@
 
 @media (forced-colors: active) {
 	#app-content.azc-app .azc-callout,
-	.modal-backdrop .azc-callout,
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout,
 	#app-content.azc-app .alert,
-	.modal-backdrop .alert,
+	:is(.modal-backdrop, dialog.azc-dialog) .alert,
 	.toast,
 	#app-content.azc-app .inline-notice,
-	.modal-backdrop .inline-notice {
+	:is(.modal-backdrop, dialog.azc-dialog) .inline-notice {
 		border: 2px solid CanvasText;
 		background: Canvas;
 		color: CanvasText;
 	}
 
 	#app-content.azc-app .azc-callout__icon,
-	.modal-backdrop .azc-callout__icon,
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout__icon,
 	.toast-icon,
 	#app-content.azc-app .alert-icon,
-	.modal-backdrop .alert-icon,
+	:is(.modal-backdrop, dialog.azc-dialog) .alert-icon,
 	#app-content.azc-app .inline-notice__icon,
-	.modal-backdrop .inline-notice__icon {
+	:is(.modal-backdrop, dialog.azc-dialog) .inline-notice__icon {
 		border: 2px solid CanvasText;
 		background: Canvas;
 		color: CanvasText;

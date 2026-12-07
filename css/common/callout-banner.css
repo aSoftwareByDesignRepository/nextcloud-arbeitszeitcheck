@@ -9,7 +9,7 @@
  * Collapsed callouts and dismissible hints keep their own header row.
  */
 #app-content.azc-app .azc-callout:not(:has(.azc-callout__body)):not(details):not(.azc-hint__body),
-.modal-backdrop .azc-callout:not(:has(.azc-callout__body)):not(details):not(.azc-hint__body) {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout:not(:has(.azc-callout__body)):not(details):not(.azc-hint__body) {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
 	align-items: center;
@@ -18,13 +18,13 @@
 }
 
 #app-content.azc-app .azc-callout:not(:has(.azc-callout__body)):not(details):not(.azc-hint__body) > .azc-callout__icon,
-.modal-backdrop .azc-callout:not(:has(.azc-callout__body)):not(details):not(.azc-hint__body) > .azc-callout__icon {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout:not(:has(.azc-callout__body)):not(details):not(.azc-hint__body) > .azc-callout__icon {
 	grid-column: 1;
 	grid-row: 1;
 }
 
 #app-content.azc-app .azc-callout:not(:has(.azc-callout__body)):not(details):not(.azc-hint__body) > :not(.azc-callout__icon),
-.modal-backdrop .azc-callout:not(:has(.azc-callout__body)):not(details):not(.azc-hint__body) > :not(.azc-callout__icon) {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout:not(:has(.azc-callout__body)):not(details):not(.azc-hint__body) > :not(.azc-callout__icon) {
 	grid-column: 2;
 	min-width: 0;
 	width: auto;
@@ -34,21 +34,21 @@
 
 #app-content.azc-app .azc-callout:not(:has(.azc-callout__body)) > .azc-callout__actions,
 #app-content.azc-app .azc-callout:not(:has(.azc-callout__body)) > p.azc-callout__actions,
-.modal-backdrop .azc-callout:not(:has(.azc-callout__body)) > .azc-callout__actions,
-.modal-backdrop .azc-callout:not(:has(.azc-callout__body)) > p.azc-callout__actions {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout:not(:has(.azc-callout__body)) > .azc-callout__actions,
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout:not(:has(.azc-callout__body)) > p.azc-callout__actions {
 	margin-top: var(--azc-space-2, 0.5rem);
 }
 
 /* Banner layout: icon | content grid with action aligned on wide screens */
 #app-content.azc-app .azc-callout--banner,
-.modal-backdrop .azc-callout--banner {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner {
 	flex-wrap: nowrap;
 	align-items: flex-start;
 	gap: var(--azc-space-4, 1rem);
 }
 
 #app-content.azc-app .azc-callout--banner .azc-callout__body,
-.modal-backdrop .azc-callout--banner .azc-callout__body {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__body {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-areas:
@@ -61,18 +61,18 @@
 }
 
 #app-content.azc-app .azc-callout--banner .azc-callout__title,
-.modal-backdrop .azc-callout--banner .azc-callout__title {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__title {
 	grid-area: title;
 }
 
 #app-content.azc-app .azc-callout--banner .azc-callout__text,
-.modal-backdrop .azc-callout--banner .azc-callout__text {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__text {
 	grid-area: text;
 	max-width: none;
 }
 
 #app-content.azc-app .azc-callout--banner .azc-callout__actions,
-.modal-backdrop .azc-callout--banner .azc-callout__actions {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__actions {
 	grid-area: actions;
 	align-self: center;
 	justify-content: flex-end;
@@ -80,26 +80,26 @@
 }
 
 #app-content.azc-app .azc-callout--banner .azc-callout__actions .azc-btn,
-.modal-backdrop .azc-callout--banner .azc-callout__actions .azc-btn {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__actions .azc-btn {
 	min-height: 44px;
 	white-space: nowrap;
 }
 
 /* Title-only or text-only banners */
 #app-content.azc-app .azc-callout--banner .azc-callout__body:not(:has(.azc-callout__text)),
-.modal-backdrop .azc-callout--banner .azc-callout__body:not(:has(.azc-callout__text)) {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__body:not(:has(.azc-callout__text)) {
 	grid-template-areas:
 		'title actions';
 }
 
 #app-content.azc-app .azc-callout--banner .azc-callout__body:not(:has(.azc-callout__title)),
-.modal-backdrop .azc-callout--banner .azc-callout__body:not(:has(.azc-callout__title)) {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__body:not(:has(.azc-callout__title)) {
 	grid-template-areas:
 		'text actions';
 }
 
 #app-content.azc-app .azc-callout--banner .azc-callout__body:not(:has(.azc-callout__actions)),
-.modal-backdrop .azc-callout--banner .azc-callout__body:not(:has(.azc-callout__actions)) {
+:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__body:not(:has(.azc-callout__actions)) {
 	grid-template-columns: 1fr;
 	grid-template-areas:
 		'title'
@@ -108,12 +108,12 @@
 
 @media (max-width: 720px) {
 	#app-content.azc-app .azc-callout--banner,
-	.modal-backdrop .azc-callout--banner {
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner {
 		flex-wrap: wrap;
 	}
 
 	#app-content.azc-app .azc-callout--banner .azc-callout__body,
-	.modal-backdrop .azc-callout--banner .azc-callout__body {
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__body {
 		grid-template-columns: 1fr;
 		grid-template-areas:
 			'title'
@@ -122,13 +122,13 @@
 	}
 
 	#app-content.azc-app .azc-callout--banner .azc-callout__actions,
-	.modal-backdrop .azc-callout--banner .azc-callout__actions {
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__actions {
 		justify-content: stretch;
 		width: 100%;
 	}
 
 	#app-content.azc-app .azc-callout--banner .azc-callout__actions .azc-btn,
-	.modal-backdrop .azc-callout--banner .azc-callout__actions .azc-btn {
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__actions .azc-btn {
 		flex: 1 1 auto;
 		justify-content: center;
 	}
@@ -136,7 +136,7 @@
 
 @media (forced-colors: active) {
 	#app-content.azc-app .azc-callout--banner .azc-callout__icon,
-	.modal-backdrop .azc-callout--banner .azc-callout__icon {
+	:is(.modal-backdrop, dialog.azc-dialog) .azc-callout--banner .azc-callout__icon {
 		border: 1px solid CanvasText;
 	}
 }

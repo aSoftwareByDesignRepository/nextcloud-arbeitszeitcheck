@@ -832,6 +832,21 @@
 		const suggestedPast = suggested && new Date(suggested).getTime() <= Date.now();
 		const initialDate = suggestedPast ? isoDatePart(suggested) : (isoDatePart(summary.startTime) === nowParts.date ? nowParts.date : (isoDatePart(summary.startTime) || nowParts.date));
 		const initialTime = suggestedPast ? isoTimePart(suggested) : nowParts.time;
+		const Datepicker = window.ArbeitszeitCheckDatepicker;
+		const isoToEuropean = (iso) => (Datepicker && typeof Datepicker.convertISOToEuropean === 'function')
+			? Datepicker.convertISOToEuropean(iso)
+			: (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('.') : '');
+		const europeanToIso = (value) => {
+			const raw = String(value || '').trim();
+			if (Datepicker && typeof Datepicker.convertEuropeanToISO === 'function') {
+				return Datepicker.convertEuropeanToISO(raw);
+			}
+			if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+				return raw;
+			}
+			const match = raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+			return match ? `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}` : '';
+		};
 		const modalId = 'manager-clockout-entry-' + entryId;
 		document.getElementById(modalId)?.remove();
 		const esc = (v) => Utils.escapeHtml ? Utils.escapeHtml(String(v ?? '')) : String(v ?? '');
@@ -860,8 +875,8 @@
 			metadataRow(t('Date', 'Date'), dateLabel),
 			metadataRow(t('clockOutStatus', 'Status'), statusLabel),
 			'</dl>',
-			`<div class="azc-filter-field"><label class="azc-filter-field__label" for="mgr-clockout-date-${esc(entryId)}">${esc(t('clockOutDate', 'End date'))}</label><div class="azc-filter-field__control"><input id="mgr-clockout-date-${esc(entryId)}" class="form-input" type="date" value="${esc(initialDate)}" required></div></div>`,
-			`<div class="azc-filter-field"><label class="azc-filter-field__label" for="mgr-clockout-time-${esc(entryId)}">${esc(t('clockOutTime', 'End time'))}</label><div class="azc-filter-field__control"><input id="mgr-clockout-time-${esc(entryId)}" class="form-input" type="time" value="${esc(initialTime)}" required></div></div>`,
+			`<div class="azc-filter-field"><label class="azc-filter-field__label" for="mgr-clockout-date-${esc(entryId)}">${esc(t('clockOutDate', 'End date'))}</label><div class="azc-filter-field__control"><input id="mgr-clockout-date-${esc(entryId)}" class="form-input datepicker-input" type="text" value="${esc(isoToEuropean(initialDate))}" inputmode="numeric" autocomplete="off" spellcheck="false" pattern="\\d{2}\\.\\d{2}\\.\\d{4}" placeholder="${esc(t('dd.mm.yyyy', 'dd.mm.yyyy'))}" required></div></div>`,
+			`<div class="azc-filter-field"><span class="azc-filter-field__label" id="mgr-clockout-time-label-${esc(entryId)}">${esc(t('clockOutTime', 'End time'))}</span><div class="azc-filter-field__control"><div class="azc-timepicker" data-azc-timepicker data-required="1" data-label-id="mgr-clockout-time-label-${esc(entryId)}" data-hour-label="${esc(t('endHour', 'End hour'))}" data-minute-label="${esc(t('endMinute', 'End minute'))}" data-open-label="${esc(t('chooseEndTime', 'Choose end time'))}" data-hours-label="${esc(t('timeHours', 'Hours'))}" data-minutes-label="${esc(t('timeMinutes', 'Minutes'))}" data-done-label="${esc(t('timeDone', 'Done'))}" data-not-set-label="${esc(t('timeNotSet', 'Not set'))}"><input type="hidden" id="mgr-clockout-time-${esc(entryId)}" value="${esc(initialTime)}" required></div></div></div>`,
 			`<div class="manager-clockout-preview" id="mgr-clockout-preview-${esc(entryId)}" aria-live="polite"></div>`,
 			`<div class="azc-filter-field"><label class="azc-filter-field__label" for="mgr-clockout-reason-${esc(entryId)}">${esc(t('clockOutReason', 'Reason (min. 10 characters)'))}</label><div class="azc-filter-field__control"><textarea id="mgr-clockout-reason-${esc(entryId)}" class="form-input" rows="4" minlength="10" maxlength="2000" required></textarea><p class="azc-field-error" id="mgr-clockout-error-${esc(entryId)}" role="alert" hidden></p></div></div>`,
 			'</div>',
@@ -879,6 +894,12 @@
 		const dateEl = dialog.querySelector('#mgr-clockout-date-' + entryId);
 		const timeEl = dialog.querySelector('#mgr-clockout-time-' + entryId);
 		const reasonEl = dialog.querySelector('#mgr-clockout-reason-' + entryId);
+		if (Datepicker && typeof Datepicker.initializeDatepicker === 'function' && dateEl) {
+			Datepicker.initializeDatepicker(dateEl, { openOnFocus: false });
+		}
+		if (window.ArbeitszeitCheckTimePicker && typeof window.ArbeitszeitCheckTimePicker.initInRoot === 'function') {
+			window.ArbeitszeitCheckTimePicker.initInRoot(dialog);
+		}
 		let previewSequence = 0;
 		let previewTimer = null;
 		let previewValid = false;
@@ -903,7 +924,8 @@
 			}
 			dialog.remove();
 		};
-		const localEndIso = () => `${dateEl.value}T${timeEl.value}:00`;
+		const dateIsoValue = () => europeanToIso(dateEl?.value || '');
+		const localEndIso = () => `${dateIsoValue()}T${timeEl.value}:00`;
 		const renderClientPreview = () => {
 			previewValid = false;
 			if (!previewEl || !dateEl.value || !timeEl.value) {
@@ -932,7 +954,7 @@
 			const netHours = Math.max(0, grossHours - breakHours);
 			const padDate = (n) => String(n).padStart(2, '0');
 			const startLocalDate = `${start.getFullYear()}-${padDate(start.getMonth() + 1)}-${padDate(start.getDate())}`;
-			const crossesMidnight = startLocalDate !== dateEl.value;
+			const crossesMidnight = startLocalDate !== dateIsoValue();
 			const midnightWarning = crossesMidnight
 				? `<p class="form-help"><strong>${esc(t('clockOutCrossesMidnight', 'This close crosses midnight. Check the date carefully.'))}</strong></p>`
 				: '';
@@ -1025,7 +1047,7 @@
 		timeEl?.addEventListener('change', schedulePreview);
 
 		submitBtn?.addEventListener('click', () => {
-			const date = dateEl?.value || '';
+			const date = dateIsoValue();
 			const time = timeEl?.value || '';
 			const reason = (reasonEl?.value || '').trim();
 			if (!date || !time || reason.length < 10 || reason.length > 2000) {
@@ -1087,7 +1109,7 @@
 		} else {
 			dialog.setAttribute('open', 'open');
 		}
-		timeEl?.focus();
+		dialog.querySelector('.azc-timepicker__section[data-section="hour"]')?.focus();
 		schedulePreview();
 	}
 

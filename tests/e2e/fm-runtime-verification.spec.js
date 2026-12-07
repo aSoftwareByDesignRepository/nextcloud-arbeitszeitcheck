@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test'
 import { login, credsFromEnv, skipIfMissingCreds } from './helpers/auth.js'
 import { api, apiAllowFailure, traceApiExchange } from './helpers/api.js'
 import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -21,6 +22,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // tests/e2e → apps dir; docker compose resolves the project from parents.
 const COMPOSE_CWD = path.resolve(__dirname, '../../..')
 const OCC_CWD = COMPOSE_CWD
+const require = createRequire(import.meta.url)
+const { assertAtlasRenderedSurface } = require(path.resolve(__dirname, '../../../_shared/e2e/atlas-rendered-surface-contract.js'))
+
+function isoToEuropean(dateYmd) {
+	const [y, m, d] = String(dateYmd).split('-')
+	return `${d}.${m}.${y}`
+}
+
+async function setPickerTime(dialog, hhmm) {
+	await dialog.locator('.azc-timepicker').first().evaluate((host, value) => {
+		const picker = window.ArbeitszeitCheckTimePicker
+		if (!picker || typeof picker.setValue !== 'function') throw new Error('time picker unavailable')
+		if (!picker.setValue(host, value)) throw new Error(`time picker rejected ${value}`)
+	}, hhmm)
+}
 
 function occUserSetting(user, key, value) {
 	execFileSync('docker', [
@@ -245,17 +261,43 @@ test.describe('FM runtime UI verification', () => {
 				dialog: rect(dlg),
 				titleText: textRect(dlg.querySelector('.azc-dialog__title')),
 				introText: textRect(dlg.querySelector('.azc-dialog__body .form-help')),
-				dateInput: rect(dlg.querySelector('input[type="date"]')),
-				timeInput: rect(dlg.querySelector('input[type="time"]')),
+				dateInput: rect(dlg.querySelector('input[id^="mgr-clockout-date-"]')),
+				timeHourInput: rect(dlg.querySelector('.azc-timepicker [data-section="hour"]')),
+				timeMinuteInput: rect(dlg.querySelector('.azc-timepicker [data-section="minute"]')),
 				cancelButton: rect(dlg.querySelector('.btn-mgr-clockout-cancel')),
 				submitButton: rect(dlg.querySelector('.btn-mgr-clockout-submit')),
 			}
 		})
-		for (const key of ['titleText', 'introText', 'dateInput', 'timeInput', 'cancelButton', 'submitButton']) {
+		for (const key of ['titleText', 'introText', 'dateInput', 'timeHourInput', 'timeMinuteInput', 'cancelButton', 'submitButton']) {
 			expect(insetGeometry[key].left, `${key} touches the left modal edge`).toBeGreaterThan(insetGeometry.dialog.left + 8)
 			expect(insetGeometry[key].right, `${key} touches the right modal edge`).toBeLessThan(insetGeometry.dialog.right - 8)
 		}
 		expect(insetGeometry.titleText.top, 'title touches the top modal edge').toBeGreaterThan(insetGeometry.dialog.top + 8)
+		await assertAtlasRenderedSurface(page, {
+			content: '#azc-main-content',
+			navExclude: '#app-navigation, nav, .azc-nav',
+			lists: false,
+			panels: false,
+			centerAllow: 'input.azc-timepicker__section',
+		})
+		const localizedControls = await dialog.evaluate((dlg) => {
+			const date = dlg.querySelector('input[id^="mgr-clockout-date-"]')
+			const hidden = dlg.querySelector('input[type="hidden"][id^="mgr-clockout-time-"]')
+			return {
+				dateType: date?.getAttribute('type'),
+				dateValue: date?.value || '',
+				hiddenType: hidden?.getAttribute('type'),
+				hiddenValue: hidden?.value || '',
+				nativeCount: dlg.querySelectorAll('input[type="date"], input[type="time"]').length,
+				pickerReady: dlg.querySelector('.azc-timepicker')?.getAttribute('data-azc-timepicker-ready'),
+			}
+		})
+		expect(localizedControls.dateType).toBe('text')
+		expect(localizedControls.dateValue).toMatch(/^\d{2}\.\d{2}\.\d{4}$/)
+		expect(localizedControls.hiddenType).toBe('hidden')
+		expect(localizedControls.hiddenValue).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/)
+		expect(localizedControls.nativeCount).toBe(0)
+		expect(localizedControls.pickerReady).toBe('1')
 		const metadataRows = await dialog.locator('.manager-clockout-dialog__meta dt').evaluateAll((dts) => dts.map((dt) => ({
 			label: dt.textContent.trim(),
 			value: dt.nextElementSibling?.textContent.trim() || '',
@@ -272,8 +314,8 @@ test.describe('FM runtime UI verification', () => {
 		// Move the default "now" end into the short fixture window before waiting
 		// for the validating dry-run. The debounce means this listener cannot miss
 		// the response, unlike a listener installed only after the initial preview.
-		await dialog.locator(`#mgr-clockout-date-${entryId}`).fill(endNow.date)
-		await dialog.locator(`#mgr-clockout-time-${entryId}`).fill(endNow.time)
+		await dialog.locator('input[id^="mgr-clockout-date-"]').fill(isoToEuropean(endNow.date))
+		await setPickerTime(dialog, endNow.time)
 		const dryRunResponse = await page.waitForResponse((response) => (
 			response.request().method() === 'POST'
 			&& response.url().includes(`/api/manager/time-entries/${entryId}/clock-out`)

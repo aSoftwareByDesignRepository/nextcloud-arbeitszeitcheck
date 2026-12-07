@@ -18,7 +18,7 @@ use OCA\ArbeitszeitCheck\Db\YearResetRunMapper;
 use OCA\ArbeitszeitCheck\Db\YearResetRun;
 use OCA\ArbeitszeitCheck\Service\UpgradeBackupService;
 use OCA\ArbeitszeitCheck\Service\YearEndResetService;
-use OCA\ArbeitszeitCheck\Support\DbLockGuard;
+use OCA\ArbeitszeitCheck\Service\DbLockGuard;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 use OCP\Lock\ILockingProvider;

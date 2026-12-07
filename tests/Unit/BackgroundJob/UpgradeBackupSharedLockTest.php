@@ -92,6 +92,7 @@ class UpgradeBackupSharedLockTest extends TestCase
 			$this->assertStringContainsString('ILockingProvider::LOCK_SHARED', $src, $class);
 			$this->assertStringContainsString('releaseLock(UpgradeBackupService::LOCK_KEY', $src, $class);
 			$this->assertStringContainsString('} finally {', $src, $class);
+			$this->assertImportedAppClassesResolve($src, $class);
 		}
 		// Sanity: the contract really does cover the whole BackgroundJob dir —
 		// no silently missed class when a fifteenth job lands.
@@ -104,6 +105,21 @@ class UpgradeBackupSharedLockTest extends TestCase
 		$declared = self::JOB_CLASSES;
 		sort($declared);
 		$this->assertSame($onDisk, $declared, 'JOB_CLASSES must enumerate every *Job.php in lib/BackgroundJob');
+	}
+
+	private function assertImportedAppClassesResolve(string $src, string $jobClass): void
+	{
+		preg_match_all(
+			'/^use\\s+(OCA\\\\ArbeitszeitCheck\\\\[A-Za-z0-9_\\\\]+)(?:\\s+as\\s+[A-Za-z0-9_]+)?;/m',
+			$src,
+			$matches,
+		);
+		foreach (array_unique($matches[1]) as $fqcn) {
+			$this->assertTrue(
+				class_exists($fqcn) || interface_exists($fqcn) || trait_exists($fqcn) || enum_exists($fqcn),
+				$jobClass . ' imports missing app symbol ' . $fqcn,
+			);
+		}
 	}
 
 	private function invokeRun(object $job, $argument = null): void

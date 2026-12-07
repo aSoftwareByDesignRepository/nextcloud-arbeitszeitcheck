@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- year-end reset cron job aborted every run with `Class
+  OCA\ArbeitszeitCheck\Support\DbLockGuard not found`: the job imported the
+  lock guard from a nonexistent `Support` namespace while the class lives in
+  `Service` — the year-end reset never ran (regression in 1.13.2)
+- background-job suite now asserts every `OCA\ArbeitszeitCheck\` import in
+  `lib/BackgroundJob` resolves to a declared symbol, pinning the whole job
+  directory against wrong-namespace imports
+
 ## 1.13.2 - 2026-12-07
 
 ### Added

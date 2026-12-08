@@ -206,18 +206,29 @@
 
 		// Show the outcome of a save/clear that triggered a page reload.
 		try {
-			const flash = window.sessionStorage.getItem(FLASH_KEY);
-			if (flash) {
+			const raw = window.sessionStorage.getItem(FLASH_KEY);
+			if (raw) {
 				window.sessionStorage.removeItem(FLASH_KEY);
-				showFeedback(flash, 'success');
+				let msg = raw;
+				let type = 'success';
+				try {
+					const parsed = JSON.parse(raw);
+					if (parsed && typeof parsed === 'object' && typeof parsed.message === 'string') {
+						msg = parsed.message;
+						type = parsed.type === 'error' || parsed.type === 'warning' ? parsed.type : 'success';
+					}
+				} catch (e) {
+					// Legacy plain-string flash.
+				}
+				showFeedback(msg, type);
 			}
 		} catch (e) {
 			// Session storage unavailable — reload without flash.
 		}
 
-		function setFlashAndReload(message) {
+		function setFlashAndReload(message, type) {
 			try {
-				window.sessionStorage.setItem(FLASH_KEY, message);
+				window.sessionStorage.setItem(FLASH_KEY, JSON.stringify({ message: message, type: type || 'success' }));
 			} catch (e) {
 				// Best effort only.
 			}
@@ -597,11 +608,34 @@
 						body: JSON.stringify({ licenseKey: key, key: key, license_key: key }),
 					});
 					if (isOk(data)) {
-						// Keep disabled: reload follows, re-enabling opens a double-submit window.
-						setFlashAndReload(t('License saved successfully.'));
-						return;
+						// A backend may save and still report an unusable license (invalid
+						// signature/format or expired). Never announce success in that case.
+						const lic = (data && typeof data === 'object')
+							? (data.license || data.licenseStatus || data.license_status || null)
+							: null;
+						const licState = (lic && typeof lic === 'object' && typeof lic.state === 'string')
+							? lic.state.toLowerCase()
+							: '';
+						if (licState === 'invalid') {
+							const reason = (lic && typeof lic.error === 'string') ? lic.error : '';
+							const msg = reason === 'invalid_signature'
+								? t('License signature could not be verified. Please check that you copied the complete, unchanged key.')
+								: reason === 'invalid_format'
+									? t('The license key format is invalid. Please paste the complete key as a single line.')
+									: (data.message || t('The license key is invalid. Please check the key and try again.'));
+							showFeedback(msg, 'error');
+						} else if (licState === 'expired') {
+							// Key is genuine but no longer active — saved state is shown after reload.
+							setFlashAndReload(t('License saved, but it has expired. Please renew your license.'), 'error');
+							return;
+						} else {
+							// Keep disabled: reload follows, re-enabling opens a double-submit window.
+							setFlashAndReload(t('License saved successfully.'));
+							return;
+						}
+					} else {
+						showFeedback(data.message || data.error || t('Could not save license.'), 'error');
 					}
-					showFeedback(data.message || data.error || t('Could not save license.'), 'error');
 				} catch (e) {
 					showNetworkErrorUnlessAbort(e);
 				}

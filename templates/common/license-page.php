@@ -162,6 +162,10 @@ $trashIcon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="
 $i18nMsgids = [
 	'saveSuccess' => 'License saved successfully.',
 	'saveFailed' => 'Could not save license.',
+	'saveInvalidSignature' => 'License signature could not be verified. Please check that you copied the complete, unchanged key.',
+	'saveInvalidFormat' => 'The license key format is invalid. Please paste the complete key as a single line.',
+	'saveInvalid' => 'The license key is invalid. Please check the key and try again.',
+	'saveExpired' => 'License saved, but it has expired. Please renew your license.',
 	'emptyKey' => 'Please paste a license key.',
 	'networkError' => 'Network error. Please try again.',
 	'seatAssigned' => 'Seat assigned.',

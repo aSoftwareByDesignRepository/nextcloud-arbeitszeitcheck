@@ -7277,7 +7277,6 @@
 	"≈ %1$s compensatory days available" : "Компенсационные дни %1$s доступны",
 	"≈ %n compensatory day available" : "Компенсационный день %n",
 	"≈ %n compensatory days available" : "Компенсационные дни %n доступны"
-	},
-	"nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);"
+	}
 );
 }});})();

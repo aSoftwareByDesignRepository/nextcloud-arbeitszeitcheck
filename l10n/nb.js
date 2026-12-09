@@ -7281,7 +7281,6 @@
 	"≈ %1$s compensatory days available" : "≈ %1$s avspaseringsdager tilgjengelige",
 	"≈ %n compensatory day available" : "≈ %n avspasseringsdag tilgjengelig",
 	"≈ %n compensatory days available" : "≈ %n avspasseringsdager tilgjengelige"
-	},
-	"nplurals=2; plural=(n != 1);"
+	}
 );
 }});})();

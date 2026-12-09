@@ -7281,7 +7281,6 @@
 	"≈ %1$s compensatory days available" : "≈ 可用 %1$s 个补休日",
 	"≈ %n compensatory day available" : "≈ %n 个调休日可用",
 	"≈ %n compensatory days available" : "≈ %n 个调休日可用"
-	},
-	"nplurals=1; plural=0;"
+	}
 );
 }});})();

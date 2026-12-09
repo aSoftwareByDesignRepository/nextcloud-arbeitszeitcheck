@@ -7281,7 +7281,6 @@
 	"≈ %1$s compensatory days available" : "≈ %1$s Ausgleichstage verfügbar",
 	"≈ %n compensatory day available" : "≈ %n Abbummeltag verfügbar",
 	"≈ %n compensatory days available" : "≈ %n Abbummeltage verfügbar"
-	},
-	"nplurals=2; plural=(n != 1);"
+	}
 );
 }});})();

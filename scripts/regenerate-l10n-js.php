@@ -25,7 +25,6 @@ foreach ($locales as $lang) {
 	}
 	$cat = json_decode((string)file_get_contents($jsonPath), true, 512, JSON_THROW_ON_ERROR);
 	$translations = $cat['translations'] ?? [];
-	$pluralForm = $cat['pluralForm'] ?? null;
 
 	$lines = [
 		"(function () {'use strict';__azcBootL10n(function (OC) {if (typeof OC !== 'undefined') {OC.L10N.register(\n",
@@ -47,12 +46,7 @@ foreach ($locales as $lang) {
 		$entryLines[] = rtrim($last, ",\n") . "\n";
 	}
 	$lines = array_merge($lines, $entryLines);
-	if ($pluralForm !== null && $pluralForm !== '') {
-		$lines[] = "\t},\n";
-		$lines[] = "\t" . json_encode($pluralForm) . "\n";
-	} else {
-		$lines[] = "\t}\n";
-	}
+	$lines[] = "\t}\n";
 	$lines[] = ");\n";
 	$lines[] = "}});})();\n";
 	file_put_contents($jsPath, implode('', $lines));

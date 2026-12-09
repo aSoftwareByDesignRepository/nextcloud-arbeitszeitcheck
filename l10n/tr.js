@@ -7281,7 +7281,6 @@
 	"≈ %1$s compensatory days available" : "≈ %1$s denkleştirme günü kullanılabilir",
 	"≈ %n compensatory day available" : "≈ %n denkleştirme günü mevcut",
 	"≈ %n compensatory days available" : "≈ %n denkleştirme günü mevcut"
-	},
-	"nplurals=1; plural=0;"
+	}
 );
 }});})();

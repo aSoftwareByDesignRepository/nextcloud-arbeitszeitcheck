@@ -7281,7 +7281,6 @@
 	"≈ %1$s compensatory days available" : "≈ %1$s compensatiedagen beschikbaar",
 	"≈ %n compensatory day available" : "≈ %n compensatiedag beschikbaar",
 	"≈ %n compensatory days available" : "≈ %n compensatiedagen beschikbaar"
-	},
-	"nplurals=2; plural=(n != 1);"
+	}
 );
 }});})();

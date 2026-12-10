@@ -15,13 +15,17 @@ use OCA\ArbeitszeitCheck\Db\WorkingTimeModelMapper;
 use OCA\ArbeitszeitCheck\Service\HolidayService;
 use OCA\ArbeitszeitCheck\Service\NotificationService;
 use OCA\ArbeitszeitCheck\Service\PermissionService;
+use OCA\ArbeitszeitCheck\Service\TimeZoneService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IConfig;
+use OCP\IDateTimeZone;
 use OCP\IUserManager;
+use OCP\IUserSession;
 use OCP\Lock\ILockingProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 class MissingTimeEntryJobTest extends TestCase
 {
@@ -48,6 +52,9 @@ class MissingTimeEntryJobTest extends TestCase
 	/** @var MissingTimeEntryJob */
 	private $job;
 
+	/** App timezone the injected real TimeZoneService resolves (per test). */
+	private string $appTimezone = 'UTC';
+
 	protected function setUp(): void
 	{
 		parent::setUp();
@@ -63,6 +70,18 @@ class MissingTimeEntryJobTest extends TestCase
 		$permissionService = $this->createMock(PermissionService::class);
 		$permissionService->method('isUserAllowedByAccessGroups')->willReturn(true);
 
+		// The 9:00 gate follows the APP timezone via the real (final,
+		// unmockable) TimeZoneService — tests drive its hour through the
+		// config mock instead of PHP's default timezone (FM-02 AC-3).
+		$this->config->method('getAppValue')->willReturnCallback(
+			fn ($app, $key, $default) => $key === 'app_timezone' ? $this->appTimezone : $default
+		);
+		$dateTimeZone = $this->createMock(IDateTimeZone::class);
+		$dateTimeZone->method('getTimeZone')->willReturn(new \DateTimeZone('UTC'));
+		$userSession = $this->createMock(IUserSession::class);
+		$userSession->method('getUser')->willReturn(null);
+		$timeZoneService = new TimeZoneService($this->config, $dateTimeZone, $userSession, new NullLogger());
+
 		$this->job = new MissingTimeEntryJob(
 			$this->createMock(ITimeFactory::class),
 			$this->timeEntryMapper,
@@ -75,7 +94,8 @@ class MissingTimeEntryJobTest extends TestCase
 			$permissionService,
 			$this->createMock(ILockingProvider::class),
 			$this->userWorkingTimeModelMapper,
-			$this->workingTimeModelMapper
+			$this->workingTimeModelMapper,
+			$timeZoneService
 		);
 		// Bind the assignment resolver to this test's mocked mappers — the
 		// lazy Server::get fallback inside the job would otherwise bind the
@@ -89,7 +109,12 @@ class MissingTimeEntryJobTest extends TestCase
 
 	public function testRunReturnsEarlyOutsideTargetHour(): void
 	{
-		$previousTz = $this->setTimezoneWithHourNotNine();
+		// App TZ is NOT at hour 9 while the SERVER clock is — the gate
+		// must follow the app timezone and stay silent (FM-02). The old
+		// server-clock gate would have proceeded here.
+		$this->appTimezone = $this->timezoneNotAtHour(9);
+		$previousTz = date_default_timezone_get();
+		date_default_timezone_set($this->timezoneAtHour(9));
 		try {
 			$this->userManager->expects($this->never())->method('callForAllUsers');
 
@@ -101,7 +126,11 @@ class MissingTimeEntryJobTest extends TestCase
 
 	public function testRunIteratesUsersDuringTargetHour(): void
 	{
-		$previousTz = $this->setTimezoneWithHourNine();
+		// Mirror image: app TZ at hour 9, server clock elsewhere — the
+		// job must scan (FM-02 app-TZ gate).
+		$this->appTimezone = $this->timezoneAtHour(9);
+		$previousTz = date_default_timezone_get();
+		date_default_timezone_set($this->timezoneNotAtHour(9));
 		try {
 			$user = $this->createMock(\OCP\IUser::class);
 			$user->method('getUID')->willReturn('u1');
@@ -122,7 +151,12 @@ class MissingTimeEntryJobTest extends TestCase
 
 	public function testRunSendsAlertForMissingYesterdayEntry(): void
 	{
-		$previousTz = $this->setTimezoneWithHourNineAndWeekdayYesterday();
+		// App TZ at hour 9 with a weekday yesterday; PHP default TZ is
+		// set to the same zone because the job still derives its
+		// yesterday window in the default TZ (out of FM-02's fence).
+		$this->appTimezone = $this->timezoneAtNineWithWeekdayYesterday();
+		$previousTz = date_default_timezone_get();
+		date_default_timezone_set($this->appTimezone);
 		try {
 			$user = $this->createMock(\OCP\IUser::class);
 			$user->method('getUID')->willReturn('u1');
@@ -366,48 +400,43 @@ class MissingTimeEntryJobTest extends TestCase
 	}
 
 	/**
-	 * The alert path only fires when "yesterday" was a working day — pick a
-	 * timezone where the wall clock is 9 AM *and* yesterday was Mon–Fri.
+	 * A timezone whose CURRENT local hour is $hour. The hour is read from
+	 * a DateTimeImmutable bound to that zone — never from PHP's default
+	 * timezone (FM-02 AC-3: tests must pass at any wall-clock time).
 	 */
-	private function setTimezoneWithHourNineAndWeekdayYesterday(): string
+	private function timezoneAtHour(int $hour): string
 	{
-		$previousTz = date_default_timezone_get();
-		foreach (\DateTimeZone::listIdentifiers() as $timezone) {
-			date_default_timezone_set($timezone);
-			$yesterday = new \DateTime('-1 day');
-			if ((int)date('G') === 9 && (int)$yesterday->format('N') <= 5) {
-				return $previousTz;
+		foreach (\DateTimeZone::listIdentifiers() as $tzId) {
+			if ((int)(new \DateTimeImmutable('now', new \DateTimeZone($tzId)))->format('G') === $hour) {
+				return $tzId;
+			}
+		}
+		self::markTestSkipped('No timezone currently has local hour ' . $hour);
+	}
+
+	private function timezoneNotAtHour(int $hour): string
+	{
+		foreach (\DateTimeZone::listIdentifiers() as $tzId) {
+			if ((int)(new \DateTimeImmutable('now', new \DateTimeZone($tzId)))->format('G') !== $hour) {
+				return $tzId;
+			}
+		}
+		self::fail('Could not find timezone with local hour != ' . $hour . '.');
+	}
+
+	/**
+	 * The alert path only fires when "yesterday" was a working day — pick
+	 * a timezone where the wall clock is 9 AM *and* yesterday was Mon–Fri.
+	 */
+	private function timezoneAtNineWithWeekdayYesterday(): string
+	{
+		foreach (\DateTimeZone::listIdentifiers() as $tzId) {
+			$now = new \DateTimeImmutable('now', new \DateTimeZone($tzId));
+			if ((int)$now->format('G') === 9 && (int)$now->modify('-1 day')->format('N') <= 5) {
+				return $tzId;
 			}
 		}
 		self::markTestSkipped('No timezone currently has 9 AM on a working-day boundary');
-		return $previousTz;
-	}
-
-	private function setTimezoneWithHourNine(): string
-	{
-		$previousTz = date_default_timezone_get();
-		foreach (\DateTimeZone::listIdentifiers() as $timezone) {
-			date_default_timezone_set($timezone);
-			if ((int)date('G') === 9) {
-				return $previousTz;
-			}
-		}
-		self::markTestSkipped('No timezone currently has wall clock at 9 AM');
-		return $previousTz;
-	}
-
-	private function setTimezoneWithHourNotNine(): string
-	{
-		$previousTz = date_default_timezone_get();
-		foreach (\DateTimeZone::listIdentifiers() as $timezone) {
-			date_default_timezone_set($timezone);
-			if ((int)date('G') !== 9) {
-				return $previousTz;
-			}
-		}
-
-		date_default_timezone_set($previousTz);
-		self::fail('Could not set timezone with local hour != 9.');
 	}
 }
 

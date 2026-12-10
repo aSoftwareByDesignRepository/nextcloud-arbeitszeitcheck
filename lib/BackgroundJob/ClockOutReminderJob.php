@@ -103,7 +103,7 @@ class ClockOutReminderJob extends TimedJob
 
 	private function doRun($argument): void
 	{
-		$currentHour = (int)date('G');
+		$currentHour = (int)$this->timeZoneService->nowInStorage()->format('G');
 		
 		// Only run during business hours (6 AM to 10 PM)
 		if ($currentHour < 6 || $currentHour >= 22) {

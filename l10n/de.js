@@ -7188,7 +7188,7 @@
 	"the model has no fixed end of day" : "das Modell hat kein festes Tagesende",
 	"the month is finalized" : "der Monat ist abgeschlossen",
 	"the planned end could not be resolved" : "das geplante Ende konnte nicht ermittelt werden",
-	"the planned end is later than the run hour" : "das geplante Ende liegt nach der Laufstunde",
+	"the planned end is later than the run time" : "das geplante Ende liegt nach der Laufstunde",
 	"the planned end is not valid" : "das geplante Ende ist ungültig",
 	"the planned end overlaps another entry" : "das geplante Ende überschneidet sich mit einem anderen Eintrag",
 	"the session started on an earlier day (scope)" : "die Sitzung begann an einem früheren Tag (Umfang)",

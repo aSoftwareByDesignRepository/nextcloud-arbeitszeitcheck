@@ -204,6 +204,94 @@ $azcSettingsShowCardChrome = !empty($azcSettingsShowCardChrome) || !empty($rende
                                 <p id="autoClockOutScope-error" class="azc-field-error" hidden></p>
                             </div>
                         </div>
+                        <?php
+                        $autoClockOutLastRun = $settings['autoClockOutLastRun'] ?? null;
+                        $autoClockOutReasonLabels = [
+                            'pending_correction' => $l->t('a correction request is still open'),
+                            'previous_day_start' => $l->t('the session started on an earlier day (scope)'),
+                            'overlap_conflict' => $l->t('the planned end overlaps another entry'),
+                            'month_closed' => $l->t('the month is finalized'),
+                            'already_handled' => $l->t('already closed by hand'),
+                            'invalid_state' => $l->t('the entry is in an unexpected state'),
+                            'missing_start' => $l->t('the entry has no start time'),
+                            'no_model' => $l->t('no working time model is assigned'),
+                            'on_demand_model' => $l->t('the model has no fixed end of day'),
+                            'holiday' => $l->t('the day is a holiday'),
+                            'absence_day' => $l->t('a full-day approved absence exists'),
+                            'no_planned_end' => $l->t('no planned end exists for that day'),
+                            'invalid_planned_end' => $l->t('the planned end is not valid'),
+                            'planned_end_after_cutover' => $l->t('the planned end is later than the run time'),
+                            'business_rule' => $l->t('a business rule rejected the write'),
+                            'unresolved' => $l->t('the planned end could not be resolved'),
+                        ];
+                        ?>
+                        <div class="form-group auto-clock-out__last-run" id="auto-clock-out-last-run">
+                            <span class="form-label"><?php p($l->t('Last automatic run')); ?></span>
+                            <?php if (!is_array($autoClockOutLastRun)): ?>
+                                <p class="form-help"><?php p($l->t('No run recorded yet. The job runs hourly once the feature is enabled.')); ?></p>
+                            <?php else: ?>
+                                <?php
+                                $lastRunAt = '';
+                                try {
+                                    $lastRunAt = (new \DateTime((string)($autoClockOutLastRun['ran_at'] ?? '')))->format('d.m.Y H:i');
+                                } catch (\Throwable) {
+                                }
+                                $lastRunSkipped = is_array($autoClockOutLastRun['skipped'] ?? null) ? $autoClockOutLastRun['skipped'] : [];
+                                $lastRunSkippedUsers = is_array($autoClockOutLastRun['skipped_users'] ?? null) ? $autoClockOutLastRun['skipped_users'] : [];
+                                $lastRunClosedUsers = is_array($autoClockOutLastRun['closed_users'] ?? null) ? $autoClockOutLastRun['closed_users'] : [];
+                                $lastRunErrorUsers = is_array($autoClockOutLastRun['error_users'] ?? null) ? $autoClockOutLastRun['error_users'] : [];
+                                ?>
+                                <p class="form-help">
+                                    <?php
+                                    p($l->t(
+                                        '%1$s — %2$d closed, %3$d skipped, %4$d errors.',
+                                        [
+                                            $lastRunAt !== '' ? $lastRunAt : '?',
+                                            (int)($autoClockOutLastRun['closed_count'] ?? 0),
+                                            (int)array_sum(array_map('intval', $lastRunSkipped)),
+                                            (int)($autoClockOutLastRun['error_count'] ?? 0),
+                                        ]
+                                    ));
+                                    ?>
+                                </p>
+                                <?php if ($lastRunSkipped !== []): ?>
+                                    <details class="auto-clock-out__last-run-details">
+                                        <summary><?php p($l->t('Skipped users by reason')); ?></summary>
+                                        <ul class="auto-clock-out__last-run-list">
+                                            <?php foreach ($lastRunSkipped as $reasonCode => $reasonCount): ?>
+                                                <?php
+                                                $reasonLabel = $autoClockOutReasonLabels[$reasonCode] ?? $reasonCode;
+                                                $reasonUsers = is_array($lastRunSkippedUsers[$reasonCode] ?? null) ? $lastRunSkippedUsers[$reasonCode] : [];
+                                                ?>
+                                                <li>
+                                                    <strong><?php p((string)$reasonCount); ?> × <?php p((string)$reasonLabel); ?></strong>
+                                                    <?php if ($reasonUsers !== []): ?>
+                                                        — <?php p(implode(', ', array_map('strval', $reasonUsers))); ?>
+                                                    <?php endif; ?>
+                                                </li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    </details>
+                                <?php endif; ?>
+                                <?php if ($lastRunErrorUsers !== []): ?>
+                                    <p class="form-help form-help--note">
+                                        <?php p($l->t('Users with errors:')); ?> <?php p(implode(', ', array_map('strval', $lastRunErrorUsers))); ?>
+                                    </p>
+                                <?php endif; ?>
+                                <?php if ($lastRunClosedUsers !== []): ?>
+                                    <details class="auto-clock-out__last-run-details">
+                                        <summary><?php p($l->t('Closed sessions')); ?></summary>
+                                        <ul class="auto-clock-out__last-run-list">
+                                            <?php foreach ($lastRunClosedUsers as $closedUser): ?>
+                                                <?php if (is_array($closedUser)): ?>
+                                                    <li><?php p((string)($closedUser['user_id'] ?? '')); ?> — <?php p((string)($closedUser['end'] ?? '')); ?></li>
+                                                <?php endif; ?>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    </details>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
                     </fieldset>
                     </div><!-- /.azc-card__body -->
                 </section>

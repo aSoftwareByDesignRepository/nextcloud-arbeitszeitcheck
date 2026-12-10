@@ -33,6 +33,10 @@ final class UninstallRepairFlow
 				return true;
 			}
 
+			if ($class === 'OC\\Core\\Command\\App\\Remove' && $function === 'execute') {
+				return true;
+			}
+
 			if ($class === 'OCA\\Settings\\Controller\\AppSettingsController' && $function === 'uninstallApp') {
 				return true;
 			}

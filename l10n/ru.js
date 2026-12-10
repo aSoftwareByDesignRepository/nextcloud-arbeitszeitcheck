@@ -7184,7 +7184,7 @@
 	"the model has no fixed end of day" : "the model has no fixed end of day",
 	"the month is finalized" : "the month is finalized",
 	"the planned end could not be resolved" : "the planned end could not be resolved",
-	"the planned end is later than the run hour" : "the planned end is later than the run hour",
+	"the planned end is later than the run time" : "the planned end is later than the run time",
 	"the planned end is not valid" : "the planned end is not valid",
 	"the planned end overlaps another entry" : "the planned end overlaps another entry",
 	"the session started on an earlier day (scope)" : "the session started on an earlier day (scope)",

@@ -168,11 +168,12 @@ class PlannedEndResolverTest extends TestCase
 			return $model;
 		});
 		$this->holidayService->method('isHolidayForUser')->willReturn(false);
+		$this->holidayService->method('computeWorkingDaysForUser')->willReturn(1.0);
 		$this->absenceMapper->method('findByUserAndDateRange')->willReturnCallback(fn () => $this->absences);
 	}
 
-	/** 2026-11-02 is a Monday. Cutover far in the future so it never vetoes. */
-	private function cutover(): \DateTime
+	/** 2026-11-02 is a Monday. As-of far in the future so it never vetoes. */
+	private function asOf(): \DateTime
 	{
 		return new \DateTime('2026-11-02 22:00:00', new \DateTimeZone(self::TZ));
 	}
@@ -181,7 +182,7 @@ class PlannedEndResolverTest extends TestCase
 	{
 		$this->wireModel($this->scheduleModel());
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertNull($result['skip']);
 		$this->assertSame('2026-11-02 16:15', $result['end']->format('Y-m-d H:i'));
 	}
@@ -191,8 +192,8 @@ class PlannedEndResolverTest extends TestCase
 		$this->wireModel($this->scheduleModel());
 		$cache = [];
 		// 2026-11-06 is a Friday: banss preset ends 11:45.
-		$cutover = new \DateTime('2026-11-06 22:00:00', new \DateTimeZone(self::TZ));
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-06 07:30:00'), $cutover, $cache);
+		$asOf = new \DateTime('2026-11-06 22:00:00', new \DateTimeZone(self::TZ));
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-06 07:30:00'), $asOf, $cache);
 		$this->assertNull($result['skip']);
 		$this->assertSame('2026-11-06 11:45', $result['end']->format('Y-m-d H:i'));
 	}
@@ -201,7 +202,7 @@ class PlannedEndResolverTest extends TestCase
 	{
 		$this->wireModel($this->flexibleModel());
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertNull($result['skip']);
 		// 08:00 + 8h net + 45min mandatory break = 16:45.
 		$this->assertSame('2026-11-02 16:45', $result['end']->format('Y-m-d H:i'));
@@ -211,7 +212,7 @@ class PlannedEndResolverTest extends TestCase
 	{
 		$this->userWorkingTimeModelMapper->method('findByUser')->willReturn([]);
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_NO_MODEL, $result['skip']);
 		$this->assertNull($result['end']);
 	}
@@ -220,7 +221,7 @@ class PlannedEndResolverTest extends TestCase
 	{
 		$this->wireModel(null);
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_NO_MODEL, $result['skip']);
 		// The miss is memoised inside the resolver for co-assignees
 		// (testDeletedModelMissIsCachedForCoAssignees asserts find() once);
@@ -235,7 +236,7 @@ class PlannedEndResolverTest extends TestCase
 		$model->setDailyHours(0.0);
 		$this->wireModel($model);
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_ON_DEMAND_MODEL, $result['skip']);
 	}
 
@@ -254,26 +255,120 @@ class PlannedEndResolverTest extends TestCase
 		);
 		$this->bindResolver($resolver);
 		$cache = [];
-		$result = $resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_HOLIDAY, $result['skip']);
+	}
+
+	/** A full-day approved absence covering the entry day. */
+	private function fullDayAbsence(string $type = Absence::TYPE_VACATION): Absence
+	{
+		$a = new Absence();
+		$a->setStatus(Absence::STATUS_APPROVED);
+		$a->setType($type);
+		$a->setStartDate(new \DateTime('2026-11-02', new \DateTimeZone(self::TZ)));
+		$a->setEndDate(new \DateTime('2026-11-02', new \DateTimeZone(self::TZ)));
+		return $a;
 	}
 
 	public function testApprovedAbsenceSkipsButPendingDoesNot(): void
 	{
 		$this->wireModel($this->scheduleModel());
-		$approved = new Absence();
-		$approved->setStatus(Absence::STATUS_APPROVED);
+		$approved = $this->fullDayAbsence();
 		$this->absences = [$approved];
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_ABSENCE_DAY, $result['skip']);
 
 		// A merely pending request does NOT veto — the person may still be working.
-		$pending = new Absence();
+		$pending = $this->fullDayAbsence();
 		$pending->setStatus(Absence::STATUS_PENDING);
 		$this->absences = [$pending];
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
+		$this->assertNull($result['skip']);
+	}
+
+	public function testPresenceTypeAbsencesDoNotVeto(): void
+	{
+		// Home office and business trips are WORKED days the employee fills
+		// by stamping (Soll matrix SOLL_EFFECT_NONE) — the auto close exists
+		// exactly for these people.
+		$this->wireModel($this->scheduleModel());
+		foreach ([Absence::TYPE_HOME_OFFICE, Absence::TYPE_BUSINESS_TRIP] as $presenceType) {
+			$this->absences = [$this->fullDayAbsence($presenceType)];
+			$cache = [];
+			$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
+			$this->assertNull($result['skip'], $presenceType . ' must not veto');
+			$this->assertSame('2026-11-02 16:15', $result['end']->format('Y-m-d H:i'));
+		}
+	}
+
+	public function testHourModeAbsenceDoesNotVeto(): void
+	{
+		// A 2h doctor's appointment claims minutes inside the day — the
+		// planned end still stands, the day is not a day off.
+		$this->wireModel($this->scheduleModel());
+		$a = $this->fullDayAbsence(Absence::TYPE_PERSONAL_LEAVE);
+		$a->setDurationMode(\OCA\ArbeitszeitCheck\Constants::ABSENCE_DURATION_MODE_HOURS);
+		$a->setDurationHours(2.0);
+		$this->absences = [$a];
+		$cache = [];
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
+		$this->assertNull($result['skip']);
+	}
+
+	public function testMorningHalfDayAbsenceDoesNotVeto(): void
+	{
+		// Absent in the morning, worked the afternoon: the worked tail ends
+		// at the real schedule end — closing there is truthful.
+		$this->wireModel($this->scheduleModel());
+		$a = $this->fullDayAbsence();
+		$a->setStartDayFraction(0.5);
+		$a->setStartDaySlot(\OCA\ArbeitszeitCheck\Support\AbsenceDayShape::SLOT_AM);
+		$this->absences = [$a];
+		$cache = [];
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 13:00:00'), $this->asOf(), $cache);
+		$this->assertNull($result['skip']);
+	}
+
+	public function testAfternoonHalfDayAbsenceStillVetoes(): void
+	{
+		// Absent in the afternoon: the planned end would land inside the
+		// absence — the truthful end cannot be derived, fail closed.
+		$this->wireModel($this->scheduleModel());
+		$a = $this->fullDayAbsence();
+		$a->setStartDayFraction(0.5);
+		$a->setStartDaySlot(\OCA\ArbeitszeitCheck\Support\AbsenceDayShape::SLOT_PM);
+		$this->absences = [$a];
+		$cache = [];
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
+		$this->assertSame(PlannedEndResolver::SKIP_ABSENCE_DAY, $result['skip']);
+	}
+
+	public function testLegacyHalfDayWithoutSlotStillVetoes(): void
+	{
+		// Legacy row: `days` only, no fraction/slot columns — the absent
+		// half is unknown, so fail closed.
+		$this->wireModel($this->scheduleModel());
+		$a = $this->fullDayAbsence();
+		$a->setDays(0.5);
+		$this->absences = [$a];
+		$cache = [];
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
+		$this->assertSame(PlannedEndResolver::SKIP_ABSENCE_DAY, $result['skip']);
+	}
+
+	public function testApprovedAbsenceOnDifferentDayDoesNotVeto(): void
+	{
+		// Full-day leave TOMORROW must not veto today's closure even when
+		// the (stubbed) mapper hands the row back.
+		$this->wireModel($this->scheduleModel());
+		$a = $this->fullDayAbsence();
+		$a->setStartDate(new \DateTime('2026-11-03', new \DateTimeZone(self::TZ)));
+		$a->setEndDate(new \DateTime('2026-11-03', new \DateTimeZone(self::TZ)));
+		$this->absences = [$a];
+		$cache = [];
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertNull($result['skip']);
 	}
 
@@ -312,7 +407,7 @@ class PlannedEndResolverTest extends TestCase
 		$this->holidayService->method('isHolidayForUser')->willReturn(false);
 
 		$cache = [];
-		$result = $resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertNull($result['skip']);
 		$this->assertSame('2026-11-02 16:15', $result['end']->format('Y-m-d H:i'));
 	}
@@ -348,7 +443,7 @@ class PlannedEndResolverTest extends TestCase
 		$this->holidayService->method('isHolidayForUser')->willReturn(false);
 
 		$cache = [];
-		$result = $resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertNull($result['skip']);
 	}
 
@@ -357,8 +452,8 @@ class PlannedEndResolverTest extends TestCase
 		$this->wireModel($this->scheduleModel());
 		$cache = [];
 		// 2026-11-07 is a Saturday — banss has no sat work row.
-		$cutover = new \DateTime('2026-11-07 22:00:00', new \DateTimeZone(self::TZ));
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-07 09:00:00'), $cutover, $cache);
+		$asOf = new \DateTime('2026-11-07 22:00:00', new \DateTimeZone(self::TZ));
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-07 09:00:00'), $asOf, $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_NO_PLANNED_END, $result['skip']);
 	}
 
@@ -366,19 +461,64 @@ class PlannedEndResolverTest extends TestCase
 	{
 		$this->wireModel($this->flexibleModel());
 		$cache = [];
-		$cutover = new \DateTime('2026-11-08 22:00:00', new \DateTimeZone(self::TZ));
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-08 09:00:00'), $cutover, $cache);
+		$asOf = new \DateTime('2026-11-08 22:00:00', new \DateTimeZone(self::TZ));
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-08 09:00:00'), $asOf, $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_NO_PLANNED_END, $result['skip']);
 	}
 
-	public function testPlannedEndAfterCutoverSkips(): void
+	public function testPlannedEndAfterAsOfSkips(): void
 	{
 		$this->wireModel($this->scheduleModel());
 		$cache = [];
-		// Scheduled end 16:15 but cutover is 12:00 — the run must wait.
-		$earlyCutover = new \DateTime('2026-11-02 12:00:00', new \DateTimeZone(self::TZ));
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $earlyCutover, $cache);
+		// Scheduled end 16:15 but the as-of instant is 12:00 — the end is
+		// still in the future, so the run must wait for a later tick.
+		$earlyAsOf = new \DateTime('2026-11-02 12:00:00', new \DateTimeZone(self::TZ));
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $earlyAsOf, $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_PLANNED_END_AFTER_CUTOVER, $result['skip']);
+	}
+
+	/** Every weekday is a work day 14:00–23:00 — a late/second-shift model. */
+	private function lateModel(): WorkingTimeModel
+	{
+		$day = ['work' => true, 'start' => '14:00', 'end' => '23:00', 'breaks' => []];
+		$model = new WorkingTimeModel();
+		$model->setType(WorkingTimeModel::TYPE_FULL_TIME);
+		$model->setDailyHours(9.0);
+		$model->setWeeklyHours(45.0);
+		$model->setBreakRules((string)json_encode([
+			WeekdaySchedule::KEY => WeekdaySchedule::fromValidated([
+				'version' => WeekdaySchedule::VERSION,
+				'days' => array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], $day),
+			])->toArray(),
+		]));
+		return $model;
+	}
+
+	public function testPlannedEndStillInFutureAtAsOfSkips(): void
+	{
+		// FM-01 AC-2: planned end 23:00, run instant 22:30 — the end has not
+		// been reached yet, so the session must stay open (never close
+		// mid-shift) and retry on a later tick.
+		$this->wireModel($this->lateModel());
+		$cache = [];
+		$asOf = new \DateTime('2026-11-02 22:30:00', new \DateTimeZone(self::TZ));
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 15:00:00'), $asOf, $cache);
+		$this->assertSame(PlannedEndResolver::SKIP_PLANNED_END_AFTER_CUTOVER, $result['skip']);
+		$this->assertNull($result['end']);
+	}
+
+	public function testPlannedEndReachedByAsOfResolvesAtPlannedEnd(): void
+	{
+		// FM-01 AC-1/AC-5: planned end 23:00, run instant 23:15 — resolves
+		// to 23:00 exactly, never to the run instant (NN-01). This is the
+		// case the old fixed-cutover bound skipped forever.
+		$this->wireModel($this->lateModel());
+		$cache = [];
+		$asOf = new \DateTime('2026-11-02 23:15:00', new \DateTimeZone(self::TZ));
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 15:00:00'), $asOf, $cache);
+		$this->assertNull($result['skip']);
+		$this->assertSame('2026-11-02 23:00:00', $result['end']->format('Y-m-d H:i:s'));
+		$this->assertNotSame($asOf->getTimestamp(), $result['end']->getTimestamp());
 	}
 
 	public function testMissingStartSkips(): void
@@ -388,7 +528,7 @@ class PlannedEndResolverTest extends TestCase
 		$entry->setStatus(TimeEntry::STATUS_ACTIVE);
 		$this->wireModel($this->scheduleModel());
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $entry, $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $entry, $this->asOf(), $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_MISSING_START, $result['skip']);
 	}
 
@@ -408,18 +548,18 @@ class PlannedEndResolverTest extends TestCase
 		]));
 		$this->wireModel($model);
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 09:00:00'), $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 09:00:00'), $this->asOf(), $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_INVALID_PLANNED_END, $result['skip']);
 	}
 
-	public function testPlannedEndExactlyAtCutoverResolves(): void
+	public function testPlannedEndExactlyAtAsOfResolves(): void
 	{
-		// Planned end == cutover means the end has already been reached —
+		// Planned end == as-of means the end has already been reached —
 		// only a strictly-later end must wait for a later run.
 		$this->wireModel($this->scheduleModel());
 		$cache = [];
-		$exactCutover = new \DateTime('2026-11-02 16:15:00', new \DateTimeZone(self::TZ));
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $exactCutover, $cache);
+		$exactAsOf = new \DateTime('2026-11-02 16:15:00', new \DateTimeZone(self::TZ));
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $exactAsOf, $cache);
 		$this->assertNull($result['skip']);
 		$this->assertSame('2026-11-02 16:15', $result['end']->format('Y-m-d H:i'));
 	}
@@ -441,7 +581,7 @@ class PlannedEndResolverTest extends TestCase
 		$this->holidayService->method('isHolidayForUser')->willReturn(false);
 		$this->absenceMapper->method('findByUserAndDateRange')->willReturn([]);
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertNull($result['skip']);
 		$this->assertSame('2026-11-02 16:15', $result['end']->format('Y-m-d H:i'));
 	}
@@ -453,8 +593,8 @@ class PlannedEndResolverTest extends TestCase
 		$this->wireModel(null);
 		$this->workingTimeModelMapper->expects($this->once())->method('find');
 		$cache = [];
-		$resultA = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
-		$resultB = $this->resolver->resolve('bob', $this->entry('2026-11-02 08:30:00'), $this->cutover(), $cache);
+		$resultA = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
+		$resultB = $this->resolver->resolve('bob', $this->entry('2026-11-02 08:30:00'), $this->asOf(), $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_NO_MODEL, $resultA['skip']);
 		$this->assertSame(PlannedEndResolver::SKIP_NO_MODEL, $resultB['skip']);
 	}
@@ -464,8 +604,8 @@ class PlannedEndResolverTest extends TestCase
 		// 2026-11-07 is a Saturday — flexible models only plan Mon–Fri.
 		$this->wireModel($this->flexibleModel());
 		$cache = [];
-		$cutover = new \DateTime('2026-11-07 22:00:00', new \DateTimeZone(self::TZ));
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-07 09:00:00'), $cutover, $cache);
+		$asOf = new \DateTime('2026-11-07 22:00:00', new \DateTimeZone(self::TZ));
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-07 09:00:00'), $asOf, $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_NO_PLANNED_END, $result['skip']);
 	}
 
@@ -477,7 +617,7 @@ class PlannedEndResolverTest extends TestCase
 		$model->setBreakRules(null);
 		$this->wireModel($model);
 		$cache = [];
-		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
+		$result = $this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
 		$this->assertSame(PlannedEndResolver::SKIP_NO_PLANNED_END, $result['skip']);
 	}
 
@@ -486,8 +626,8 @@ class PlannedEndResolverTest extends TestCase
 		$this->wireModel($this->scheduleModel());
 		$this->workingTimeModelMapper->expects($this->once())->method('find');
 		$cache = [];
-		$this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->cutover(), $cache);
-		$this->resolver->resolve('bob', $this->entry('2026-11-02 08:30:00'), $this->cutover(), $cache);
+		$this->resolver->resolve(self::USER, $this->entry('2026-11-02 08:00:00'), $this->asOf(), $cache);
+		$this->resolver->resolve('bob', $this->entry('2026-11-02 08:30:00'), $this->asOf(), $cache);
 		$this->assertInstanceOf(WorkingTimeModel::class, $cache[self::MODEL_ID]);
 	}
 }

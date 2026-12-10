@@ -758,8 +758,8 @@
   },
   {
    "id": "auto-clock-out-admin-settings",
-   "param": "autoClockOutEnabled / autoClockOutHour / autoClockOutScope",
-   "description": "Admin org settings for the planned-end auto clock-out. Same three keys are accepted by POST and returned by GET (parity required for the enable gate). Hour must be 0-23; scope enum is today|all_open. Admin-only surface: the companion has no admin settings screen, so mobile is null.",
+   "param": "autoClockOutEnabled / autoClockOutHour / autoClockOutScope / autoClockOutLastRun",
+   "description": "Admin org settings for the planned-end auto clock-out. Same three keys are accepted by POST and returned by GET (parity required for the enable gate). Hour must be 0-23; scope enum is today|all_open. autoClockOutLastRun is GET-only read-only diagnostics (the job's persisted last-run report — which users were closed/skipped/errored and why). Admin-only surface: the companion has no admin settings screen, so mobile is null.",
    "errorCodes": [
     "invalid_auto_clock_out_hour",
     "invalid_auto_clock_out_scope"
@@ -771,6 +771,7 @@
       "autoClockOutEnabled",
       "autoClockOutHour",
       "autoClockOutScope",
+      "autoClockOutLastRun",
       "invalid_auto_clock_out_hour",
       "invalid_auto_clock_out_scope"
      ]
@@ -781,6 +782,7 @@
       "CONFIG_AUTO_CLOCK_OUT_ENABLED",
       "CONFIG_AUTO_CLOCK_OUT_HOUR",
       "CONFIG_AUTO_CLOCK_OUT_SCOPE",
+      "CONFIG_AUTO_CLOCK_OUT_LAST_RUN",
       "AUTO_CLOCK_OUT_SCOPE_ALL_OPEN"
      ]
     },
@@ -800,6 +802,7 @@
       "autoClockOutEnabled",
       "autoClockOutHour",
       "autoClockOutScope",
+      "autoClockOutLastRun",
       "azc-field-error"
      ]
     },

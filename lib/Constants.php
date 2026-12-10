@@ -153,6 +153,9 @@ final class Constants
 	/** App config: 'today' restricts auto-close to sessions started today; 'all_open' also covers older open sessions. */
 	public const CONFIG_AUTO_CLOCK_OUT_SCOPE = 'auto_clockout_scope';
 
+	/** App config: JSON last-run report of the auto clock-out job (diagnostics; overwritten every run). */
+	public const CONFIG_AUTO_CLOCK_OUT_LAST_RUN = 'auto_clockout_last_run';
+
 	public const AUTO_CLOCK_OUT_DEFAULT_HOUR = 22;
 	public const AUTO_CLOCK_OUT_SCOPE_TODAY = 'today';
 	public const AUTO_CLOCK_OUT_SCOPE_ALL_OPEN = 'all_open';

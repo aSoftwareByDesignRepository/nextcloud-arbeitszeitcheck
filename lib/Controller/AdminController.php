@@ -2086,6 +2086,7 @@ class AdminController extends Controller
 			'autoClockOutEnabled' => $this->appConfig->getAppValueString(Constants::CONFIG_AUTO_CLOCK_OUT_ENABLED, '0') === '1',
 			'autoClockOutHour' => $this->autoClockOutHourFromConfig(),
 			'autoClockOutScope' => $this->autoClockOutScopeFromConfig(),
+			'autoClockOutLastRun' => $this->autoClockOutLastRunFromConfig(),
 			'accessRestrictionEnabled' => $this->isAccessRestrictionEnabledFromConfig(),
 			'accessAllowedGroups' => $this->getAllowedAccessGroupsFromConfig(),
 			'accessAllowedUserIds' => $this->getConfiguredAccessAllowedUserIds(),
@@ -2299,6 +2300,20 @@ class AdminController extends Controller
 		return in_array($scope, [Constants::AUTO_CLOCK_OUT_SCOPE_TODAY, Constants::AUTO_CLOCK_OUT_SCOPE_ALL_OPEN], true)
 			? $scope
 			: Constants::AUTO_CLOCK_OUT_SCOPE_TODAY;
+	}
+
+	/**
+	 * Last-run diagnostics report persisted by AutoClockOutJob — read-only;
+	 * corrupt JSON degrades to null (template shows "no run recorded yet").
+	 */
+	private function autoClockOutLastRunFromConfig(): ?array
+	{
+		$raw = $this->appConfig->getAppValueString(Constants::CONFIG_AUTO_CLOCK_OUT_LAST_RUN, '');
+		if ($raw === '') {
+			return null;
+		}
+		$decoded = json_decode($raw, true);
+		return is_array($decoded) ? $decoded : null;
 	}
 
 	/**
@@ -4023,6 +4038,7 @@ class AdminController extends Controller
 				'autoClockOutEnabled' => $this->appConfig->getAppValueString(Constants::CONFIG_AUTO_CLOCK_OUT_ENABLED, '0') === '1',
 				'autoClockOutHour' => $this->autoClockOutHourFromConfig(),
 				'autoClockOutScope' => $this->autoClockOutScopeFromConfig(),
+				'autoClockOutLastRun' => $this->autoClockOutLastRunFromConfig(),
 				'accessRestrictionEnabled' => $this->isAccessRestrictionEnabledFromConfig(),
 				'accessAllowedGroups' => $this->getAllowedAccessGroupsFromConfig(),
 				'accessAllowedUserIds' => $this->getConfiguredAccessAllowedUserIds(),

@@ -107,6 +107,71 @@ class UpgradeBackupSharedLockTest extends TestCase
 		$this->assertSame($onDisk, $declared, 'JOB_CLASSES must enumerate every *Job.php in lib/BackgroundJob');
 	}
 
+	/**
+	 * FM-02 (2026-12-09): reminder/missing-entry hour gates must read the
+	 * APP timezone via TimeZoneService — never the server wall clock.
+	 * Pins zero `date('G'|'H'|'g'|'h')` calls anywhere in lib/ (NN-03)
+	 * and the TimeZoneService constructor dependency on the three gated
+	 * jobs (DI resolves them from info.xml, so a missing dep is a boot
+	 * failure, not a silent skip).
+	 */
+	public function testReminderJobsGateOnAppTimezoneNotServerClock(): void
+	{
+		$appRoot = dirname(__DIR__, 3);
+		$libDir = $appRoot . '/lib';
+		$this->assertDirectoryExists($libDir);
+		$iterator = new \RecursiveIteratorIterator(
+			new \RecursiveDirectoryIterator($libDir, \FilesystemIterator::SKIP_DOTS)
+		);
+		$hits = [];
+		foreach ($iterator as $file) {
+			if (!$file->isFile() || substr($file->getFilename(), -4) !== '.php') {
+				continue;
+			}
+			$src = (string)file_get_contents($file->getPathname());
+			if (preg_match("/\\bdate\\(\\s*['\"][GHgh]['\"]\\s*\\)/", $src) === 1) {
+				$hits[] = str_replace($libDir . '/', 'lib/', $file->getPathname());
+			}
+		}
+		$this->assertSame([], $hits, 'Server wall-clock hour gates in lib/: ' . implode(', ', $hits));
+
+		foreach ([ClockOutReminderJob::class, BreakReminderJob::class, MissingTimeEntryJob::class] as $class) {
+			$ref = new \ReflectionClass($class);
+			$ctor = $ref->getConstructor();
+			$this->assertNotNull($ctor, $class);
+			$deps = [];
+			foreach ($ctor->getParameters() as $i => $p) {
+				$t = $p->getType();
+				if ($t instanceof \ReflectionNamedType) {
+					$deps[$t->getName()] = $i;
+				}
+			}
+			$this->assertArrayHasKey(
+				\OCA\ArbeitszeitCheck\Service\TimeZoneService::class,
+				$deps,
+				$class . ' must take a TimeZoneService for its hour gate'
+			);
+			$src = (string)file_get_contents((string)$ref->getFileName());
+			$this->assertStringContainsString("nowInStorage()->format('G')", $src, $class);
+		}
+
+		// BreakReminderJob: the TimeZoneService param sits BEFORE the
+		// nullable trailing BreakPolicyResolver so autowiring keeps the
+		// optional resolver last (spec FM-02).
+		$breakDeps = [];
+		foreach ((new \ReflectionClass(BreakReminderJob::class))->getConstructor()->getParameters() as $i => $p) {
+			$t = $p->getType();
+			if ($t instanceof \ReflectionNamedType) {
+				$breakDeps[$t->getName()] = $i;
+			}
+		}
+		$this->assertLessThan(
+			$breakDeps[\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::class] ?? PHP_INT_MAX,
+			$breakDeps[\OCA\ArbeitszeitCheck\Service\TimeZoneService::class],
+			'BreakReminderJob TimeZoneService must precede the nullable BreakPolicyResolver'
+		);
+	}
+
 	private function assertImportedAppClassesResolve(string $src, string $jobClass): void
 	{
 		preg_match_all(

@@ -56,6 +56,9 @@ class AutoClockOutJob extends TimedJob
 	public const SKIP_MONTH_CLOSED = 'month_closed';
 	public const SKIP_ALREADY_HANDLED = 'already_handled';
 
+	/** Cap for per-user lists inside the persisted last-run report. */
+	private const REPORT_MAX_ENTRIES = 200;
+
 	public function __construct(
 		ITimeFactory $timeFactory,
 		private TimeEntryMapper $timeEntryMapper,
@@ -145,8 +148,11 @@ class AutoClockOutJob extends TimedJob
 		$errors = 0;
 		$skipped = [];
 		$modelCache = [];
+		$closedUsers = [];
+		$skippedUsers = [];
+		$errorUsers = [];
 
-		$this->userManager->callForAllUsers(function (IUser $user) use (&$closed, &$errors, &$skipped, &$modelCache, $scope, $cutover, $todayKey) {
+		$this->userManager->callForAllUsers(function (IUser $user) use (&$closed, &$errors, &$skipped, &$skippedUsers, &$closedUsers, &$errorUsers, &$modelCache, $scope, $nowApp, $todayKey) {
 			$userId = $user->getUID();
 			try {
 				if (!$user->isEnabled()) {
@@ -163,53 +169,59 @@ class AutoClockOutJob extends TimedJob
 
 				if ($entry->getStatus() === TimeEntry::STATUS_PENDING_APPROVAL
 					|| $this->timeEntryMapper->findPendingOpenSessionByUser($userId) !== null) {
-					$this->countSkip($skipped, self::SKIP_PENDING_CORRECTION);
+					$this->skipFor($skipped, $skippedUsers, $userId, $entry, self::SKIP_PENDING_CORRECTION);
 					return;
 				}
 				if (!in_array($entry->getStatus(), [TimeEntry::STATUS_ACTIVE, TimeEntry::STATUS_BREAK, TimeEntry::STATUS_PAUSED], true)) {
-					$this->countSkip($skipped, 'invalid_state');
+					$this->skipFor($skipped, $skippedUsers, $userId, $entry, 'invalid_state');
 					return;
 				}
 
 				$start = $entry->getStartTime();
 				if ($start === null) {
-					$this->countSkip($skipped, PlannedEndResolver::SKIP_MISSING_START);
+					$this->skipFor($skipped, $skippedUsers, $userId, $entry, PlannedEndResolver::SKIP_MISSING_START);
 					return;
 				}
 				if ($scope === Constants::AUTO_CLOCK_OUT_SCOPE_TODAY
 					&& $this->timeZoneService->dayKeyInStorage($start) !== $todayKey) {
-					$this->countSkip($skipped, self::SKIP_PREVIOUS_DAY_START);
+					$this->skipFor($skipped, $skippedUsers, $userId, $entry, self::SKIP_PREVIOUS_DAY_START);
 					return;
 				}
 
-				$resolution = $this->plannedEndResolver->resolve($userId, $entry, $cutover, $modelCache);
+				// Bound = run instant, NOT the fixed cutover hour: "planned
+				// end still ahead" must be a transient skip the next tick
+				// resolves (the cutover hour only gates the sweep start).
+				// With the fixed instant as bound, any end after the
+				// cutover hour would skip forever — and die the next day
+				// as previous_day_start under scope `today`.
+				$resolution = $this->plannedEndResolver->resolve($userId, $entry, $nowApp, $modelCache);
 				if ($resolution['end'] === null) {
-					$this->countSkip($skipped, $resolution['skip'] ?? 'unresolved');
+					$this->skipFor($skipped, $skippedUsers, $userId, $entry, $resolution['skip'] ?? 'unresolved');
 					return;
 				}
 				$plannedEnd = $resolution['end'];
 
 				if ($this->timeEntryMapper->findOverlapping($userId, $start, $plannedEnd, (int)$entry->getId()) !== []) {
-					$this->countSkip($skipped, self::SKIP_OVERLAP_CONFLICT);
+					$this->skipFor($skipped, $skippedUsers, $userId, $entry, self::SKIP_OVERLAP_CONFLICT);
 					return;
 				}
 
 				try {
 					$updated = $this->timeTrackingService->autoClockOutAtPlannedEnd($userId, (int)$entry->getId(), $plannedEnd);
 				} catch (MonthFinalizedException) {
-					$this->countSkip($skipped, self::SKIP_MONTH_CLOSED);
+					$this->skipFor($skipped, $skippedUsers, $userId, $entry, self::SKIP_MONTH_CLOSED);
 					return;
 				} catch (BusinessRuleException $e) {
 					if ($e->getReasonCode() === BusinessRuleCode::NOT_CLOCKED_IN) {
 						// Manual clock-out raced the job — entry already closed.
-						$this->countSkip($skipped, self::SKIP_ALREADY_HANDLED);
+						$this->skipFor($skipped, $skippedUsers, $userId, $entry, self::SKIP_ALREADY_HANDLED);
 					} elseif ($e->getReasonCode() === BusinessRuleCode::OVERLAP_CONFLICT) {
 						// Manual entry landed between the pre-flight scan
 						// and the locked write — the service vetoed inside
 						// the lock. Same skip bucket, proven twice.
-						$this->countSkip($skipped, self::SKIP_OVERLAP_CONFLICT);
+						$this->skipFor($skipped, $skippedUsers, $userId, $entry, self::SKIP_OVERLAP_CONFLICT);
 					} else {
-						$this->countSkip($skipped, 'business_rule');
+						$this->skipFor($skipped, $skippedUsers, $userId, $entry, 'business_rule');
 						$this->logger->warning('ArbeitszeitCheck: auto clock-out rejected for user ' . $userId . ': ' . $e->getMessage(), ['app' => 'arbeitszeitcheck']);
 					}
 					return;
@@ -217,6 +229,13 @@ class AutoClockOutJob extends TimedJob
 
 				$this->afterClosed($userId, $updated);
 				$closed++;
+				if (count($closedUsers) < self::REPORT_MAX_ENTRIES) {
+					$closedUsers[] = [
+						'user_id' => $userId,
+						'entry_id' => $updated->getId(),
+						'end' => $updated->getEndTime()?->format('c'),
+					];
+				}
 				$this->logger->info('ArbeitszeitCheck: auto clock-out applied', [
 					'app' => 'arbeitszeitcheck',
 					'user_id' => $userId,
@@ -226,12 +245,17 @@ class AutoClockOutJob extends TimedJob
 			} catch (\Throwable $e) {
 				// One broken user must never abort the whole run.
 				$errors++;
+				if (count($errorUsers) < self::REPORT_MAX_ENTRIES) {
+					$errorUsers[] = $userId;
+				}
 				$this->logger->error('ArbeitszeitCheck: auto clock-out failed for user ' . $userId . ': ' . $e->getMessage(), [
 					'app' => 'arbeitszeitcheck',
 					'exception' => $e,
 				]);
 			}
 		});
+
+		$this->persistLastRunReport($nowApp, $hour, $scope, $closed, $closedUsers, $errors, $errorUsers, $skipped, $skippedUsers);
 
 		$this->logger->info('ArbeitszeitCheck: auto clock-out run finished', [
 			'app' => 'arbeitszeitcheck',
@@ -252,10 +276,67 @@ class AutoClockOutJob extends TimedJob
 		return max(0, min(23, $hour));
 	}
 
-	/** @param array<string,int> $skipped */
-	private function countSkip(array &$skipped, string $reason): void
+	/**
+	 * Record one per-user skip: aggregate counter (log summary), capped
+	 * user list (last-run report) and an info-level line per user — the
+	 * aggregate alone leaves an admin guessing WHICH user was skipped for
+	 * WHICH reason (support evidence, NN-06 data class only).
+	 *
+	 * @param array<string,int> $skipped
+	 * @param array<string,list<string>> $skippedUsers
+	 */
+	private function skipFor(array &$skipped, array &$skippedUsers, string $userId, TimeEntry $entry, string $reason): void
 	{
 		$skipped[$reason] = ($skipped[$reason] ?? 0) + 1;
+		if (count($skippedUsers[$reason] ?? []) < self::REPORT_MAX_ENTRIES) {
+			$skippedUsers[$reason][] = $userId;
+		}
+		$this->logger->info('ArbeitszeitCheck: auto clock-out skipped', [
+			'app' => 'arbeitszeitcheck',
+			'user_id' => $userId,
+			'entry_id' => $entry->getId(),
+			'reason' => $reason,
+		]);
+	}
+
+	/**
+	 * Machine-readable last-run report for admin diagnostics: which users
+	 * were auto-closed, which were skipped and why, which errored. Read
+	 * via the admin settings surface (autoClockOutLastRun) or
+	 * `occ config:app:get arbeitszeitcheck auto_clockout_last_run`.
+	 * A write failure must never fail the run.
+	 *
+	 * @param array<string,list<array{user_id:string,entry_id:mixed,end:?string}>> $closedUsers
+	 * @param list<string> $errorUsers
+	 * @param array<string,int> $skipped
+	 * @param array<string,list<string>> $skippedUsers
+	 */
+	private function persistLastRunReport(
+		\DateTime $ranAt,
+		int $hour,
+		string $scope,
+		int $closed,
+		array $closedUsers,
+		int $errors,
+		array $errorUsers,
+		array $skipped,
+		array $skippedUsers
+	): void {
+		try {
+			$this->config->setAppValue('arbeitszeitcheck', Constants::CONFIG_AUTO_CLOCK_OUT_LAST_RUN, (string)json_encode([
+				'ran_at' => $ranAt->format('c'),
+				'cutover_hour' => $hour,
+				'scope' => $scope,
+				'closed_count' => $closed,
+				'closed_users' => $closedUsers,
+				'error_count' => $errors,
+				'error_users' => $errorUsers,
+				'skipped' => $skipped,
+				'skipped_users' => $skippedUsers,
+			], JSON_UNESCAPED_SLASHES));
+		} catch (\Throwable $e) {
+			$this->logger->warning('ArbeitszeitCheck: could not persist auto clock-out report: ' . $e->getMessage(), ['app' => 'arbeitszeitcheck']);
+		}
 	}
 
 	/**

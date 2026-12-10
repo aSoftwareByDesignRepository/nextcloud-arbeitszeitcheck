@@ -17,6 +17,7 @@ use OCA\ArbeitszeitCheck\Service\DbLockGuard;
 use OCA\ArbeitszeitCheck\Service\NotificationService;
 use OCA\ArbeitszeitCheck\Service\PermissionService;
 use OCA\ArbeitszeitCheck\Service\TimeTrackingService;
+use OCA\ArbeitszeitCheck\Service\TimeZoneService;
 use OCA\ArbeitszeitCheck\Service\UpgradeBackupService;
 use OCA\ArbeitszeitCheck\Support\BreakPolicyResolver;
 use OCA\ArbeitszeitCheck\Support\LaborLawProfileFactory;
@@ -46,6 +47,7 @@ class BreakReminderJob extends TimedJob
 	private PermissionService $permissionService;
 	private TimeTrackingService $timeTrackingService;
 	private LaborLawProfileFactory $lawProfileFactory;
+	private TimeZoneService $timeZoneService;
 	private ?BreakPolicyResolver $breakPolicyResolver;
 
 	public function __construct(
@@ -60,6 +62,7 @@ class BreakReminderJob extends TimedJob
 		TimeTrackingService $timeTrackingService,
 		LaborLawProfileFactory $lawProfileFactory,
 		ILockingProvider $locking,
+		TimeZoneService $timeZoneService,
 		?BreakPolicyResolver $breakPolicyResolver = null,
 	) {
 		parent::__construct($timeFactory);
@@ -73,6 +76,7 @@ class BreakReminderJob extends TimedJob
 		$this->permissionService = $permissionService;
 		$this->timeTrackingService = $timeTrackingService;
 		$this->lawProfileFactory = $lawProfileFactory;
+		$this->timeZoneService = $timeZoneService;
 		$this->breakPolicyResolver = $breakPolicyResolver;
 
 		// Run every 30 minutes
@@ -111,7 +115,7 @@ class BreakReminderJob extends TimedJob
 
 	private function doRun($argument): void
 	{
-		$currentHour = (int)date('G');
+		$currentHour = (int)$this->timeZoneService->nowInStorage()->format('G');
 		
 		// Only run during business hours (6 AM to 10 PM)
 		if ($currentHour < 6 || $currentHour >= 22) {

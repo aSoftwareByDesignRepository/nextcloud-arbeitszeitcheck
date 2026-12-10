@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.13.4 - 2026-12-09
+
+### Fixed
+
+- auto clock-out never closed sessions whose planned end fell after the
+  configured cutover hour: the job passed the fixed cutover instant as the
+  resolver bound, so such ends skipped permanently
+  (`planned_end_after_cutover`, then `previous_day_start`). The bound is
+  now the run instant — a session closes once its planned end has passed,
+  as the settings help text already promised. Reason codes unchanged.
+  Behaviour change for installs that enabled the feature: late planned
+  ends now close (previously: never).
+- clock-out/break reminders and the missing-entry alert gated on the
+  server's PHP timezone (`date('G')`); they now read the app timezone, so
+  on a UTC server they fire at the organisation's local hour instead of
+  drifting by the offset.
+
 ## 1.13.3 - 2026-12-07
 
 ### Fixed

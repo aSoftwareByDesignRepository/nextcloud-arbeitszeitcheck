@@ -11,11 +11,13 @@ declare(strict_types=1);
 
 namespace OCA\ArbeitszeitCheck\Service;
 
+use OCA\ArbeitszeitCheck\Constants;
 use OCA\ArbeitszeitCheck\Db\Absence;
 use OCA\ArbeitszeitCheck\Db\AbsenceMapper;
 use OCA\ArbeitszeitCheck\Db\TimeEntry;
 use OCA\ArbeitszeitCheck\Db\UserWorkingTimeModelMapper;
 use OCA\ArbeitszeitCheck\Db\WorkingTimeModelMapper;
+use OCA\ArbeitszeitCheck\Support\AbsenceDayShape;
 use OCA\ArbeitszeitCheck\Support\BreakPolicyResolver;
 use OCA\ArbeitszeitCheck\Support\WeekdaySchedule;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -59,16 +61,16 @@ final class PlannedEndResolver
 	 * Resolve the planned end for the calendar day (storage TZ) on which
 	 * $entry started.
 	 *
-	 * @param \DateTimeInterface $cutover Latest instant the job is allowed to
-	 *   close sessions at (configured cutover hour of the current run, in
-	 *   storage TZ). A planned end later than this is skipped so an early
-	 *   planned end is never applied before it is actually reached.
+	 * @param \DateTimeInterface $asOf The run instant ("now" in storage TZ).
+	 *   Latest instant at which a planned end may still be pending: ends
+	 *   later than this are in the future and retried by the next tick —
+	 *   an early planned end is never applied before it is actually reached.
 	 * @param array<int, ?\OCA\ArbeitszeitCheck\Db\WorkingTimeModel> $modelCache
 	 *   Per-run memo of model id → model entity (null = known-missing). Many
 	 *   employees share one model; the job reuses this across all users.
 	 * @return array{end: ?\DateTime, skip: ?string} Exactly one key is set.
 	 */
-	public function resolve(string $userId, TimeEntry $entry, \DateTimeInterface $cutover, array &$modelCache = []): array
+	public function resolve(string $userId, TimeEntry $entry, \DateTimeInterface $asOf, array &$modelCache = []): array
 	{
 		$start = $entry->getStartTime();
 		if (!$start instanceof \DateTimeInterface) {
@@ -103,8 +105,8 @@ final class PlannedEndResolver
 		if ($end->getTimestamp() <= $start->getTimestamp()) {
 			return $this->skip(self::SKIP_INVALID_PLANNED_END);
 		}
-		if ($end->getTimestamp() > $cutover->getTimestamp()) {
-			// Planned end is still ahead of the cutover — wait for a later run.
+		if ($end->getTimestamp() > $asOf->getTimestamp()) {
+			// Planned end is still in the future — wait for a later run.
 			return $this->skip(self::SKIP_PLANNED_END_AFTER_CUTOVER);
 		}
 
@@ -153,14 +155,69 @@ final class PlannedEndResolver
 		return $this->lazyAssignmentResolver;
 	}
 
+	/**
+	 * Absence types that mark a *worked* day away from the desk: the Soll
+	 * valuation matrix (AbsenceTypeCatalog::SOLL_EFFECT_NONE) defines them
+	 * as days the employee fills by stamping — they must never veto the
+	 * auto close they exist to benefit from.
+	 */
+	private const PRESENCE_ABSENCE_TYPES = [
+		Absence::TYPE_HOME_OFFICE,
+		Absence::TYPE_BUSINESS_TRIP,
+	];
+
+	/**
+	 * Whether an approved absence makes the entry's day a non-working day
+	 * for auto-clock-out purposes.
+	 *
+	 * Only a non-presence absence that covers the whole day vetoes — that is
+	 * the case where writing the planned end would fabricate work hours on
+	 * a day off. Presence types (home office, business trip) are stamped
+	 * days; hour-mode requests (appointments) claim minutes inside the day;
+	 * and a fractional cover on the *morning* slot leaves the worked tail
+	 * ending at the real schedule end. A fractional cover claiming the
+	 * day's tail (pm slot, or a legacy half without slot info) still vetoes:
+	 * the planned end would land inside the absence and the truthful end
+	 * cannot be derived — never guess.
+	 */
 	private function hasApprovedAbsence(string $userId, \DateTime $day): bool
 	{
 		foreach ($this->absenceMapper->findByUserAndDateRange($userId, $day, $day) as $absence) {
-			if ($absence->getStatus() === Absence::STATUS_APPROVED) {
+			if ($absence->getStatus() !== Absence::STATUS_APPROVED) {
+				continue;
+			}
+			if (in_array($absence->getType(), self::PRESENCE_ABSENCE_TYPES, true)) {
+				continue;
+			}
+			if ($absence->getDurationMode() === Constants::ABSENCE_DURATION_MODE_HOURS) {
+				continue;
+			}
+			$coverage = AbsenceDayShape::coverageOn($absence, $day, $this->dayWeightFor($userId));
+			if ($coverage >= 1.0 - AbsenceDayShape::EPS) {
+				return true;
+			}
+			if ($coverage > AbsenceDayShape::EPS
+				&& AbsenceDayShape::slotOn($absence, $day) !== AbsenceDayShape::SLOT_AM) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Working-days weight (≈1.0 for a full workday) for the legacy
+	 * `days`-only fallback inside AbsenceDayShape::coverageOn — rows with
+	 * explicit fraction columns never reach this callback.
+	 *
+	 * @return callable(string): float
+	 */
+	private function dayWeightFor(string $userId): callable
+	{
+		return function (string $ymd) use ($userId): float {
+			$d = \DateTime::createFromFormat('!Y-m-d', $ymd, $this->timeZoneService->storageTimeZone())
+				?: new \DateTime($ymd, $this->timeZoneService->storageTimeZone());
+			return $this->holidayService->computeWorkingDaysForUser($userId, $d, $d);
+		};
 	}
 
 	/**

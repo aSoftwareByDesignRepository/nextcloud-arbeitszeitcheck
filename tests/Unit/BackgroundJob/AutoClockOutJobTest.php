@@ -194,10 +194,10 @@ class AutoClockOutJobTest extends TestCase
 		return $entry;
 	}
 
-	/** Every weekday is a work day 08:00–16:00 — wall-clock independent. */
-	private function wireEverydayModel(): void
+	/** Every weekday is a work day — wall-clock independent (defaults 08:00–16:00). */
+	private function wireEverydayModel(string $start = '08:00', string $end = '16:00'): void
 	{
-		$day = ['work' => true, 'start' => '08:00', 'end' => '16:00', 'breaks' => []];
+		$day = ['work' => true, 'start' => $start, 'end' => $end, 'breaks' => []];
 		$model = new WorkingTimeModel();
 		$model->setType(WorkingTimeModel::TYPE_FULL_TIME);
 		$model->setDailyHours(8.0);
@@ -483,10 +483,168 @@ class AutoClockOutJobTest extends TestCase
 			->willThrowException(new BusinessRuleException('overlap', BusinessRuleCode::OVERLAP_CONFLICT));
 		$this->notificationService->expects($this->never())->method('notifyAutoClockOut');
 		$this->logger->expects($this->never())->method('warning');
-		$this->logger->expects($this->once())->method('info')->with(
-			$this->anything(),
-			$this->callback(static fn ($ctx) => ($ctx['skipped']['overlap_conflict'] ?? 0) === 1)
+		$this->config->expects($this->once())->method('setAppValue')->with(
+			'arbeitszeitcheck',
+			Constants::CONFIG_AUTO_CLOCK_OUT_LAST_RUN,
+			$this->callback(static function (string $json): bool {
+				$r = json_decode($json, true);
+				return is_array($r)
+					&& ($r['skipped']['overlap_conflict'] ?? 0) === 1
+					&& ($r['skipped_users']['overlap_conflict'] ?? []) === ['alice']
+					&& ($r['closed_count'] ?? -1) === 0;
+			})
 		);
+		$this->runJob();
+	}
+
+	public function testLastRunReportPersistsClosedAndSkippedUsers(): void
+	{
+		// Admin diagnostics surface: the report must name WHICH users were
+		// closed and WHICH were skipped for which reason — an aggregate
+		// count alone leaves a support case unanswered.
+		$this->wireEverydayModel();
+		$yesterday = (new \DateTime('now', new \DateTimeZone(self::TZ)))->modify('-1 day');
+		$entry = $this->openEntry(55, 'alice', $yesterday->format('Y-m-d') . ' 10:00:00');
+		$closed = clone $entry;
+		$closed->setStatus(TimeEntry::STATUS_COMPLETED);
+		$closed->setEndTime(new \DateTime($yesterday->format('Y-m-d') . ' 16:00:00', new \DateTimeZone(self::TZ)));
+		$pending = $this->openEntry(56, 'bob', $yesterday->format('Y-m-d') . ' 10:00:00');
+
+		$this->withUsers($this->user('alice'), $this->user('bob'));
+		$this->permissionService->method('isUserAllowedByAccessGroups')->willReturn(true);
+		$this->timeEntryMapper->method('findOpenEntryByUser')->willReturnCallback(
+			static fn (string $uid) => $uid === 'alice' ? $entry : $pending
+		);
+		$this->timeEntryMapper->method('findPendingOpenSessionByUser')->willReturnCallback(
+			static fn (string $uid) => $uid === 'bob' ? $pending : null
+		);
+		$this->timeEntryMapper->method('findOverlapping')->willReturn([]);
+		$this->timeTrackingService->method('autoClockOutAtPlannedEnd')->willReturn($closed);
+
+		$this->config->expects($this->once())->method('setAppValue')->with(
+			'arbeitszeitcheck',
+			Constants::CONFIG_AUTO_CLOCK_OUT_LAST_RUN,
+			$this->callback(static function (string $json): bool {
+				$r = json_decode($json, true);
+				return is_array($r)
+					&& ($r['closed_count'] ?? 0) === 1
+					&& (($r['closed_users'][0]['user_id'] ?? '') === 'alice')
+					&& ($r['skipped']['pending_correction'] ?? 0) === 1
+					&& ($r['skipped_users']['pending_correction'] ?? []) === ['bob']
+					&& ($r['error_count'] ?? -1) === 0;
+			})
+		);
+		$this->runJob();
+	}
+
+	/**
+	 * Find a timezone whose CURRENT local hour is one of $hours — lets the
+	 * job tests drive the real TimeZoneService (final class, unmockable)
+	 * to a deterministic wall-clock instead of depending on when the
+	 * suite happens to run.
+	 *
+	 * @param list<int> $hours
+	 * @return array{0:string,1:int} timezone id + its current local hour
+	 */
+	private function appTimezoneWithCurrentHourIn(array $hours): array
+	{
+		foreach (\DateTimeZone::listIdentifiers() as $tzId) {
+			$hour = (int)(new \DateTimeImmutable('now', new \DateTimeZone($tzId)))->format('G');
+			if (in_array($hour, $hours, true)) {
+				return [$tzId, $hour];
+			}
+		}
+		$this->markTestSkipped('No timezone currently has a local hour in ' . implode(',', $hours));
+	}
+
+	private function openEntryInTz(int $id, string $userId, string $startYmdHis, string $tzId): TimeEntry
+	{
+		$entry = new TimeEntry();
+		$entry->setId($id);
+		$entry->setUserId($userId);
+		$entry->setStatus(TimeEntry::STATUS_ACTIVE);
+		$entry->setStartTime(new \DateTime($startYmdHis, new \DateTimeZone($tzId)));
+		return $entry;
+	}
+
+	public function testLatePlannedEndClosesOnceRunInstantPassesIt(): void
+	{
+		// FM-01 AC-1 (spec-literal shape: end 23:00 / cutover 22 / run 23:15
+		// whenever a timezone sits at hour 23 right now; otherwise the
+		// same shape shifted: end on the current hour H:00, cutover H-1):
+		// the entry is closed at the PLANNED end — never at the run
+		// instant (NN-01) — and notification + banner are recorded.
+		[$tzId, $hour] = $this->appTimezoneWithCurrentHourIn([21, 22, 23]);
+		$this->appConfig['app_timezone'] = $tzId;
+		$this->appConfig[Constants::CONFIG_AUTO_CLOCK_OUT_HOUR] = (string)($hour - 1);
+		$this->appConfig[Constants::CONFIG_AUTO_CLOCK_OUT_SCOPE] = Constants::AUTO_CLOCK_OUT_SCOPE_TODAY;
+
+		$endHm = sprintf('%02d:00', $hour);
+		$this->wireEverydayModel('14:00', $endHm);
+		$tz = new \DateTimeZone($tzId);
+		$today = (new \DateTime('now', $tz))->format('Y-m-d');
+		$entry = $this->openEntryInTz(88, 'alice', $today . ' 15:00:00', $tzId);
+		$closed = clone $entry;
+		$closed->setStatus(TimeEntry::STATUS_COMPLETED);
+		$closed->setEndTime(new \DateTime($today . ' ' . $endHm . ':00', $tz));
+
+		$this->withUsers($this->user('alice'));
+		$this->permissionService->method('isUserAllowedByAccessGroups')->willReturn(true);
+		$this->timeEntryMapper->method('findOpenEntryByUser')->willReturn($entry);
+		$this->timeEntryMapper->method('findPendingOpenSessionByUser')->willReturn(null);
+		$this->timeEntryMapper->method('findOverlapping')->willReturn([]);
+
+		$this->timeTrackingService->expects($this->once())
+			->method('autoClockOutAtPlannedEnd')
+			->with('alice', 88, $this->callback(
+				static fn (\DateTimeInterface $end) => $end->format('Y-m-d H:i:s') === $today . ' ' . $endHm . ':00'
+			))
+			->willReturn($closed);
+		$this->notificationService->expects($this->once())->method('notifyAutoClockOut');
+		$this->timeTrackingService->expects($this->once())
+			->method('recordAutoClockoutNotice')
+			->with('alice', $this->callback(
+				static fn (array $notice) => ($notice['reason'] ?? null) === TimeEntry::ENDED_REASON_AUTO_PLANNED_END
+			));
+
+		$this->runJob();
+	}
+
+	public function testPlannedEndStillInFutureStaysOpenAndIsReported(): void
+	{
+		// FM-01 AC-2 / NN-02: run at hour H, planned end H+1:00 — the end
+		// has not been reached, the session stays open and the skip lands
+		// in the last-run report as planned_end_after_cutover (the reason
+		// code itself is unchanged, NN-04).
+		[$tzId, $hour] = $this->appTimezoneWithCurrentHourIn([20, 21, 22]);
+		$this->appConfig['app_timezone'] = $tzId;
+		$this->appConfig[Constants::CONFIG_AUTO_CLOCK_OUT_HOUR] = (string)($hour - 1);
+		$this->appConfig[Constants::CONFIG_AUTO_CLOCK_OUT_SCOPE] = Constants::AUTO_CLOCK_OUT_SCOPE_TODAY;
+
+		$this->wireEverydayModel('14:00', sprintf('%02d:00', $hour + 1));
+		$today = (new \DateTime('now', new \DateTimeZone($tzId)))->format('Y-m-d');
+		$entry = $this->openEntryInTz(89, 'alice', $today . ' 15:00:00', $tzId);
+
+		$this->withUsers($this->user('alice'));
+		$this->permissionService->method('isUserAllowedByAccessGroups')->willReturn(true);
+		$this->timeEntryMapper->method('findOpenEntryByUser')->willReturn($entry);
+		$this->timeEntryMapper->method('findPendingOpenSessionByUser')->willReturn(null);
+		$this->timeEntryMapper->method('findOverlapping')->willReturn([]);
+
+		$this->timeTrackingService->expects($this->never())->method('autoClockOutAtPlannedEnd');
+		$this->notificationService->expects($this->never())->method('notifyAutoClockOut');
+		$this->config->expects($this->once())->method('setAppValue')->with(
+			'arbeitszeitcheck',
+			Constants::CONFIG_AUTO_CLOCK_OUT_LAST_RUN,
+			$this->callback(static function (string $json): bool {
+				$r = json_decode($json, true);
+				return is_array($r)
+					&& ($r['skipped']['planned_end_after_cutover'] ?? 0) === 1
+					&& ($r['skipped_users']['planned_end_after_cutover'] ?? []) === ['alice']
+					&& ($r['closed_count'] ?? -1) === 0;
+			})
+		);
+
 		$this->runJob();
 	}
 

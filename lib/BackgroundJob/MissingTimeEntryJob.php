@@ -20,6 +20,7 @@ use OCA\ArbeitszeitCheck\Service\DbLockGuard;
 use OCA\ArbeitszeitCheck\Service\HolidayService;
 use OCA\ArbeitszeitCheck\Service\NotificationService;
 use OCA\ArbeitszeitCheck\Service\PermissionService;
+use OCA\ArbeitszeitCheck\Service\TimeZoneService;
 use OCA\ArbeitszeitCheck\Service\UpgradeBackupService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
@@ -48,6 +49,7 @@ class MissingTimeEntryJob extends TimedJob
 	private PermissionService $permissionService;
 	private UserWorkingTimeModelMapper $userWorkingTimeModelMapper;
 	private WorkingTimeModelMapper $workingTimeModelMapper;
+	private TimeZoneService $timeZoneService;
 	/** @var array<int, bool> per-run memo: model id => isOnDemand (many users share one model) */
 	private array $onDemandModelFlags = [];
 	private int $skippedOnDemand = 0;
@@ -64,7 +66,8 @@ class MissingTimeEntryJob extends TimedJob
 		PermissionService $permissionService,
 		ILockingProvider $locking,
 		UserWorkingTimeModelMapper $userWorkingTimeModelMapper,
-		WorkingTimeModelMapper $workingTimeModelMapper
+		WorkingTimeModelMapper $workingTimeModelMapper,
+		TimeZoneService $timeZoneService
 	) {
 		parent::__construct($timeFactory);
 		$this->timeEntryMapper = $timeEntryMapper;
@@ -78,6 +81,7 @@ class MissingTimeEntryJob extends TimedJob
 		$this->permissionService = $permissionService;
 		$this->userWorkingTimeModelMapper = $userWorkingTimeModelMapper;
 		$this->workingTimeModelMapper = $workingTimeModelMapper;
+		$this->timeZoneService = $timeZoneService;
 
 		// Run daily at 9 AM
 		$this->setInterval(24 * 60 * 60);
@@ -115,7 +119,7 @@ class MissingTimeEntryJob extends TimedJob
 
 	private function doRun($argument): void
 	{
-		$currentHour = (int)date('G');
+		$currentHour = (int)$this->timeZoneService->nowInStorage()->format('G');
 		
 		// Only run at 9 AM
 		if ($currentHour !== 9) {

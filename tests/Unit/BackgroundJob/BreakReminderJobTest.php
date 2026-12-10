@@ -10,13 +10,17 @@ use OCA\ArbeitszeitCheck\Db\UserSettingsMapper;
 use OCA\ArbeitszeitCheck\Service\NotificationService;
 use OCA\ArbeitszeitCheck\Service\PermissionService;
 use OCA\ArbeitszeitCheck\Service\TimeTrackingService;
+use OCA\ArbeitszeitCheck\Service\TimeZoneService;
 use OCA\ArbeitszeitCheck\Support\LaborLawProfileFactory;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IConfig;
+use OCP\IDateTimeZone;
 use OCP\IUserManager;
+use OCP\IUserSession;
 use OCP\Lock\ILockingProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use ReflectionClass;
 
 class BreakReminderJobTest extends TestCase
@@ -48,11 +52,33 @@ class BreakReminderJobTest extends TestCase
 		$this->markTestSkipped('No timezone places wall clock in desired business-hours window');
 	}
 
+	/**
+	 * Real TimeZoneService (final class — unmockable) with the storage TZ
+	 * driven by config, so tests prove the hour gate follows the APP
+	 * timezone regardless of PHP's default timezone (FM-02).
+	 */
+	private function timeZoneService(string $appTz): TimeZoneService
+	{
+		$tzConfig = $this->createMock(IConfig::class);
+		$tzConfig->method('getAppValue')->willReturnCallback(static fn ($app, $key, $default) => match ($key) {
+			'app_timezone' => $appTz,
+			default => $default,
+		});
+		$tzDateTime = $this->createMock(IDateTimeZone::class);
+		$tzDateTime->method('getTimeZone')->willReturn(new \DateTimeZone($appTz));
+		$tzUserSession = $this->createMock(IUserSession::class);
+		$tzUserSession->method('getUser')->willReturn(null);
+		return new TimeZoneService($tzConfig, $tzDateTime, $tzUserSession, new NullLogger());
+	}
+
 	public function testRunReturnsOutsideBusinessHoursWithoutScanningUsers(): void
 	{
+		// App TZ outside business hours, server clock inside — gate must
+		// follow the app TZ and not scan (FM-02).
 		[$tz] = $this->pickTimezone(false);
+		[$serverTz] = $this->pickTimezone(true);
 		$previousTz = date_default_timezone_get();
-		date_default_timezone_set($tz);
+		date_default_timezone_set($serverTz);
 		try {
 			$userManager = $this->createMock(IUserManager::class);
 			$userManager->expects($this->never())->method('callForAllUsers');
@@ -69,6 +95,7 @@ class BreakReminderJobTest extends TestCase
 				$this->createMock(TimeTrackingService::class),
 				$this->createMock(LaborLawProfileFactory::class),
 				$this->createMock(ILockingProvider::class),
+				$this->timeZoneService($tz),
 			);
 
 			$ref = new ReflectionClass($job);
@@ -82,9 +109,12 @@ class BreakReminderJobTest extends TestCase
 
 	public function testRunInvokesDuringBusinessHours(): void
 	{
+		// App TZ inside business hours, server clock outside — the job
+		// must run on the app-TZ gate (FM-02).
 		[$tz] = $this->pickTimezone(true);
+		[$serverTz] = $this->pickTimezone(false);
 		$previousTz = date_default_timezone_get();
-		date_default_timezone_set($tz);
+		date_default_timezone_set($serverTz);
 		try {
 			$logger = $this->createMock(LoggerInterface::class);
 			$logger->expects($this->atLeastOnce())->method('info');
@@ -104,6 +134,7 @@ class BreakReminderJobTest extends TestCase
 				$this->createMock(TimeTrackingService::class),
 				$this->createMock(LaborLawProfileFactory::class),
 				$this->createMock(ILockingProvider::class),
+				$this->timeZoneService($tz),
 			);
 
 			$ref = new ReflectionClass($job);
@@ -166,6 +197,7 @@ class BreakReminderJobTest extends TestCase
 				$timeTracking,
 				$this->createMock(LaborLawProfileFactory::class),
 				$this->createMock(ILockingProvider::class),
+				$this->timeZoneService($tz),
 			);
 
 			$ref = new ReflectionClass($job);
@@ -234,6 +266,7 @@ class BreakReminderJobTest extends TestCase
 				$timeTracking,
 				$this->createMock(LaborLawProfileFactory::class),
 				$this->createMock(ILockingProvider::class),
+				$this->timeZoneService($tz),
 			);
 
 			$ref = new ReflectionClass($job);
@@ -332,6 +365,7 @@ class BreakReminderJobTest extends TestCase
 				$timeTracking,
 				$law,
 				$this->createMock(ILockingProvider::class),
+				$this->timeZoneService($tz),
 				$resolver,
 			);
 
@@ -443,6 +477,7 @@ class BreakReminderJobTest extends TestCase
 				$timeTracking,
 				$lawProfileFactory,
 				$this->createMock(ILockingProvider::class),
+				$this->timeZoneService($tz),
 				$resolver,
 			);
 
@@ -553,6 +588,7 @@ class BreakReminderJobTest extends TestCase
 				$timeTracking,
 				$law,
 				$this->createMock(ILockingProvider::class),
+				$this->timeZoneService($tz),
 				$resolver,
 			);
 

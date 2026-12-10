@@ -23,15 +23,20 @@ use ReflectionClass;
 
 class ClockOutReminderJobTest extends TestCase
 {
-	private function timeZoneService(): TimeZoneService
+	/**
+	 * Real TimeZoneService (final class — unmockable) whose storage TZ is
+	 * driven by the config mock, so tests can prove the hour gate follows
+	 * the APP timezone regardless of PHP's default timezone.
+	 */
+	private function timeZoneService(string $appTz = 'UTC'): TimeZoneService
 	{
 		$tzConfig = $this->createMock(IConfig::class);
 		$tzConfig->method('getAppValue')->willReturnCallback(static fn ($app, $key, $default) => match ($key) {
-			'app_timezone' => 'UTC',
+			'app_timezone' => $appTz,
 			default => $default,
 		});
 		$tzDateTime = $this->createMock(IDateTimeZone::class);
-		$tzDateTime->method('getTimeZone')->willReturn(new \DateTimeZone('UTC'));
+		$tzDateTime->method('getTimeZone')->willReturn(new \DateTimeZone($appTz));
 		$tzUserSession = $this->createMock(IUserSession::class);
 		$tzUserSession->method('getUser')->willReturn(null);
 		return new TimeZoneService($tzConfig, $tzDateTime, $tzUserSession, new NullLogger());
@@ -66,9 +71,13 @@ class ClockOutReminderJobTest extends TestCase
 
 	public function testRunReturnsOutsideBusinessHoursWithoutScanningUsers(): void
 	{
-		[$tz] = $this->pickTimezone(false);
+		// App TZ outside business hours while the SERVER clock is inside:
+		// the gate must follow the app TZ (FM-02) — the old date('G') gate
+		// would have scanned here.
+		[$appTz] = $this->pickTimezone(false);
+		[$serverTz] = $this->pickTimezone(true);
 		$previousTz = date_default_timezone_get();
-		date_default_timezone_set($tz);
+		date_default_timezone_set($serverTz);
 		try {
 			$userManager = $this->createMock(IUserManager::class);
 			$userManager->expects($this->never())->method('callForAllUsers');
@@ -82,7 +91,7 @@ class ClockOutReminderJobTest extends TestCase
 				$this->createMock(IConfig::class),
 				$this->createMock(LoggerInterface::class),
 				$this->createMock(PermissionService::class),
-				$this->timeZoneService(),
+				$this->timeZoneService($appTz),
 				$this->createMock(ILockingProvider::class),
 			);
 
@@ -97,9 +106,12 @@ class ClockOutReminderJobTest extends TestCase
 
 	public function testRunInvokesDuringBusinessHours(): void
 	{
-		[$tz] = $this->pickTimezone(true);
+		// Mirror image: app TZ inside business hours, server clock outside
+		// — the job must run (FM-02 app-TZ gate).
+		[$appTz] = $this->pickTimezone(true);
+		[$serverTz] = $this->pickTimezone(false);
 		$previousTz = date_default_timezone_get();
-		date_default_timezone_set($tz);
+		date_default_timezone_set($serverTz);
 		try {
 			$logger = $this->createMock(LoggerInterface::class);
 			$logger->expects($this->atLeastOnce())->method('info');
@@ -116,7 +128,7 @@ class ClockOutReminderJobTest extends TestCase
 				$this->createMock(IConfig::class),
 				$logger,
 				$this->createMock(PermissionService::class),
-				$this->timeZoneService(),
+				$this->timeZoneService($appTz),
 				$this->createMock(ILockingProvider::class),
 			);
 
@@ -176,7 +188,7 @@ class ClockOutReminderJobTest extends TestCase
 				$config,
 				new NullLogger(),
 				$permission,
-				$this->timeZoneService(),
+				$this->timeZoneService($tz),
 				$this->createMock(ILockingProvider::class),
 			);
 

@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace OCA\ArbeitszeitCheck\Db;
 
+use OCA\ArbeitszeitCheck\Policy\AbsenceDecisionPolicy;
 use OCA\ArbeitszeitCheck\Support\QueryInChunker;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\QBMapper;
@@ -269,7 +270,10 @@ class AbsenceMapper extends QBMapper
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->getTableName())
-			->where($qb->expr()->eq('status', $qb->createNamedParameter(Absence::STATUS_PENDING)))
+			->where($qb->expr()->in('status', $qb->createNamedParameter(
+				AbsenceDecisionPolicy::decidableStatuses(AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE),
+				IQueryBuilder::PARAM_STR_ARRAY
+			)))
 			->andWhere(QueryInChunker::in($qb, 'user_id', $userIds, IQueryBuilder::PARAM_STR_ARRAY))
 			->orderBy('start_date', 'ASC');
 
@@ -308,10 +312,10 @@ class AbsenceMapper extends QBMapper
 	}
 
 	/**
-	 * Per-user count of absences awaiting ANY approval — both
-	 * STATUS_PENDING and STATUS_SUBSTITUTE_PENDING, matching the
-	 * "pending" filter semantics of
-	 * {@see \OCA\ArbeitszeitCheck\Service\AbsenceService::getAbsencesByUser()}.
+	 * Per-user count of manager-decidable absences — all statuses the
+	 * decision policy allows a manager to act on (pending,
+	 * substitute_pending, substitute_declined), matching the feed set of
+	 * {@see findPendingForUsers()} so badge and list can never drift.
 	 * One grouped query; used by scoped overview surfaces to avoid N+1.
 	 *
 	 * @param list<string> $userIds
@@ -329,7 +333,7 @@ class AbsenceMapper extends QBMapper
 			->selectAlias($qb->createFunction('COUNT(*)'), 'cnt')
 			->from($this->getTableName())
 			->where($qb->expr()->in('status', $qb->createNamedParameter(
-				[Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING],
+				AbsenceDecisionPolicy::decidableStatuses(AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE),
 				IQueryBuilder::PARAM_STR_ARRAY
 			)))
 			->andWhere(QueryInChunker::in($qb, 'user_id', $userIds, IQueryBuilder::PARAM_STR_ARRAY))
@@ -359,7 +363,10 @@ class AbsenceMapper extends QBMapper
 		$qb = $this->db->getQueryBuilder();
 		$qb->selectAlias($qb->createFunction('COUNT(*)'), 'pending_count')
 			->from($this->getTableName())
-			->where($qb->expr()->eq('status', $qb->createNamedParameter(Absence::STATUS_PENDING)))
+			->where($qb->expr()->in('status', $qb->createNamedParameter(
+				AbsenceDecisionPolicy::decidableStatuses(AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE),
+				IQueryBuilder::PARAM_STR_ARRAY
+			)))
 			->andWhere(QueryInChunker::in($qb, 'user_id', $userIds, IQueryBuilder::PARAM_STR_ARRAY));
 
 		return (int)$qb->executeQuery()->fetchOne();
@@ -379,7 +386,10 @@ class AbsenceMapper extends QBMapper
 		$qb->select('*')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('substitute_user_id', $qb->createNamedParameter($substituteUserId)))
-			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter(Absence::STATUS_SUBSTITUTE_PENDING)))
+			->andWhere($qb->expr()->in('status', $qb->createNamedParameter(
+				AbsenceDecisionPolicy::decidableStatuses(AbsenceDecisionPolicy::ACTION_SUBSTITUTE_APPROVE),
+				IQueryBuilder::PARAM_STR_ARRAY
+			)))
 			->orderBy('start_date', 'ASC');
 
 		if ($limit !== null) {
@@ -614,11 +624,10 @@ class AbsenceMapper extends QBMapper
 		$qb->select('*')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-			->andWhere($qb->expr()->in('status', $qb->createNamedParameter([
-				Absence::STATUS_PENDING,
-				Absence::STATUS_SUBSTITUTE_PENDING,
-				Absence::STATUS_APPROVED
-			], IQueryBuilder::PARAM_STR_ARRAY)))
+			->andWhere($qb->expr()->in('status', $qb->createNamedParameter(
+				AbsenceDecisionPolicy::blockingStatuses(),
+				IQueryBuilder::PARAM_STR_ARRAY
+			)))
 			->andWhere($qb->expr()->lte('start_date', $qb->createNamedParameter($endDate->format('Y-m-d'), IQueryBuilder::PARAM_STR)))
 			->andWhere($qb->expr()->gte('end_date', $qb->createNamedParameter($startDate->format('Y-m-d'), IQueryBuilder::PARAM_STR)));
 

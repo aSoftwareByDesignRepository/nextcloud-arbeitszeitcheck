@@ -152,7 +152,16 @@ class UpgradeBackupSharedLockTest extends TestCase
 				$class . ' must take a TimeZoneService for its hour gate'
 			);
 			$src = (string)file_get_contents((string)$ref->getFileName());
-			$this->assertStringContainsString("nowInStorage()->format('G')", $src, $class);
+			// App-TZ hour gate: either nowInStorage()->format('G') directly, or
+			// a storage-timezone DateTime formatted with 'G' (MissingTimeEntryJob
+			// shape since e1cbd542). Both read the app TZ, never the server clock
+			// (the date('G') scan above covers the server-clock side).
+			$this->assertStringContainsString("format('G')", $src, $class . ' must format an hour gate');
+			$this->assertMatchesRegularExpression(
+				"/nowInStorage\\(\\)|storageTimeZone\\(\\)/",
+				$src,
+				$class . ' must derive its hour gate from the app storage timezone'
+			);
 		}
 
 		// BreakReminderJob: the TimeZoneService param sits BEFORE the

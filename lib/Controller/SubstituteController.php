@@ -167,7 +167,7 @@ class SubstituteController extends Controller
 			$requests = $this->absenceMapper->findSubstitutePendingForUser($userId, 50, 0);
 			$items = [];
 			foreach ($requests as $absence) {
-				$summary = $absence->getSummary();
+				$summary = $this->substituteFacingSummary($absence);
 				$summary['displayName'] = $this->getDisplayName($absence->getUserId());
 				$items[] = $summary;
 			}
@@ -215,7 +215,7 @@ class SubstituteController extends Controller
 			$requests = $this->absenceMapper->findSubstitutePendingForUser($userId, 50, 0);
 			$items = [];
 			foreach ($requests as $absence) {
-				$summary = $absence->getSummary();
+				$summary = $this->substituteFacingSummary($absence);
 				$summary['displayName'] = $this->getDisplayName($absence->getUserId());
 				$summary['typeLabel'] = $this->getTypeLabel($absence->getType());
 				$items[] = $summary;
@@ -247,7 +247,7 @@ class SubstituteController extends Controller
 
 			return new JSONResponse([
 				'success' => true,
-				'absence' => $absence->getSummary(),
+				'absence' => $this->substituteFacingSummary($absence),
 			]);
 		} catch (DoesNotExistException $e) {
 			return new JSONResponse([
@@ -271,6 +271,19 @@ class SubstituteController extends Controller
 	 * - Known business rule (clean message) -> 400
 	 * - Anything that smells like a leak -> 500 with a generic message
 	 */
+	/**
+	 * Substitute-facing summary — free-text `reason` (medical-adjacent
+	 * context) is stripped at the boundary: a Vertretung needs type, dates,
+	 * and duration to decide coverage, not the diagnosis note (DSGVO
+	 * need-to-know). Same redaction as the ICS subscription feed.
+	 */
+	private function substituteFacingSummary(\OCA\ArbeitszeitCheck\Db\Absence $absence): array
+	{
+		$summary = $absence->getSummary();
+		unset($summary['reason']);
+		return $summary;
+	}
+
 	private function handleSubstituteException(\Exception $e, string $op, int $absenceId): JSONResponse
 	{
 		$generic = $this->l10n->t('An unexpected error occurred. Please try again. If the problem continues, contact your administrator.');
@@ -286,6 +299,21 @@ class SubstituteController extends Controller
 			'SubstituteController::' . $op . ' business rule rejected: ' . $e->getMessage(),
 			['exception' => $e, 'absenceId' => $absenceId]
 		);
+
+		// Stable decision-policy deny codes → truthful 409 envelopes (the row's
+		// stage changed; the client should refresh, not retry-blindly).
+		$denyMapped = [
+			'not_awaiting_substitute' => $this->l10n->t('This absence is not awaiting substitute approval anymore.'),
+			'already_decided' => $this->l10n->t('This absence was already decided.'),
+			'unknown_status' => $this->l10n->t('This absence is in an unexpected state.'),
+		];
+		if (isset($denyMapped[$e->getMessage()])) {
+			return new JSONResponse([
+				'success' => false,
+				'error' => $denyMapped[$e->getMessage()],
+				'error_code' => $e->getMessage(),
+			], Http::STATUS_CONFLICT);
+		}
 
 		$message = $this->getSafeErrorMessage($e);
 		if ($message === $generic) {
@@ -319,7 +347,7 @@ class SubstituteController extends Controller
 
 			return new JSONResponse([
 				'success' => true,
-				'absence' => $absence->getSummary(),
+				'absence' => $this->substituteFacingSummary($absence),
 			]);
 		} catch (DoesNotExistException $e) {
 			return new JSONResponse([

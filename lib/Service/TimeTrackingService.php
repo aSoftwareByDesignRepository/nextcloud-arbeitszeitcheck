@@ -30,6 +30,7 @@ use OCP\IConfig;
 use OCP\IDBConnection;
 use OCP\IL10N;
 use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 
 /**
  * TimeTracking service for time tracking business logic
@@ -1422,10 +1423,27 @@ class TimeTrackingService
 	/**
 	 * Repair stale paused rows and auto-complete at daily max under the user lock.
 	 * Invoked from {@see getStatus()} before read-only status assembly.
+	 *
+	 * Contention policy: if a mutation holds the user lock, the side effects
+	 * are deferred to the next uncontended call — the read itself must never
+	 * fail or fall back to a fabricated status because of it. (Live-log
+	 * regression 2026-11: a contended dashboard read bubbled LockedException
+	 * into getStatus()'s catch-all and returned "clocked_out"/0.0h for a
+	 * user with a live entry.) The repairs are idempotent and re-attempted
+	 * on every status read, so deferring loses nothing. Mutation entry
+	 * points keep throwing on contention — only this read path skips.
 	 */
 	private function runStatusSideEffectsUnderLock(string $userId): void
 	{
-		$lockKey = $this->acquireUserMutationLock($userId);
+		try {
+			$lockKey = $this->acquireUserMutationLock($userId);
+		} catch (LockedException $e) {
+			\OCP\Log\logger('arbeitszeitcheck')->warning(
+				'Status side effects deferred: time tracking workflow lock contended for user ' . $userId,
+				['user_id' => $userId]
+			);
+			return;
+		}
 		try {
 			$this->repairStalePausedAutomaticEntries($userId);
 			$this->maybeAutoCompleteAtDailyMaximumAlreadyLocked($userId);

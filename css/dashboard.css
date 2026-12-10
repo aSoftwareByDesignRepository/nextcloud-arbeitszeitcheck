@@ -1718,3 +1718,52 @@ body[data-theme-dark-highcontrast] #app-content.azc-app--dashboard .dashboard-st
 .azc-ext-stamps__status--error {
     color: var(--color-error-text, var(--color-error));
 }
+
+/* Suite conveyor S1 (FM-02): attention callout — hidden at zero by template. */
+.azc-attention__list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--azc-space-2, 8px);
+}
+.azc-attention__item {
+	margin: 0;
+}
+.azc-attention__link {
+	display: flex;
+	align-items: center;
+	gap: var(--azc-space-3, 12px);
+	padding: var(--azc-space-2, 8px) var(--azc-space-3, 12px);
+	border-radius: var(--azc-radius-md, 10px);
+	text-decoration: none;
+	color: var(--color-main-text);
+	background: var(--color-background-hover);
+	min-height: 44px;
+}
+.azc-attention__link:hover,
+.azc-attention__link:focus-visible {
+	background: var(--color-primary-element-light);
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
+}
+.azc-attention__count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 28px;
+	padding: 2px 8px;
+	border-radius: var(--azc-radius-pill, 999px);
+	background: var(--color-primary-element);
+	color: var(--color-primary-element-text);
+	font-weight: 700;
+	font-size: var(--azc-fs-sm, 0.875rem);
+}
+.azc-attention__item--warn .azc-attention__count {
+	background: var(--color-warning);
+	color: var(--color-main-text);
+}
+.azc-attention__label {
+	flex: 1;
+}

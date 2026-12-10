@@ -17,6 +17,9 @@ class ConcurrentDecisionException extends BusinessRuleException
 {
 	public function __construct(string $message)
 	{
-		parent::__construct($message, 'already_decided');
+		// Reserved for the true pending-race CAS loser (Absence Lifecycle
+		// Truth): settled-state denies emit `already_decided`, this race
+		// emits `concurrent_decision` — same 409, truthful distinction.
+		parent::__construct($message, 'concurrent_decision');
 	}
 }

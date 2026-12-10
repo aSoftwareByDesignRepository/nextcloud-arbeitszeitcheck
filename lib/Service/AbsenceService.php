@@ -33,6 +33,7 @@ use OCA\ArbeitszeitCheck\Exception\AbsenceMutationBusyException;
 use OCA\ArbeitszeitCheck\Exception\BusinessRuleException;
 use OCA\ArbeitszeitCheck\Exception\CatalogBusyException;
 use OCA\ArbeitszeitCheck\Exception\ConcurrentDecisionException;
+use OCA\ArbeitszeitCheck\Policy\AbsenceDecisionPolicy;
 use OCA\ArbeitszeitCheck\Util\AbsenceNotificationPayload;
 use OCP\IUserManager;
 
@@ -361,7 +362,14 @@ class AbsenceService
 					'absence',
 					$savedAbsence->getId(),
 					null,
-					['submitted_substitute_user_id' => $droppedSubstituteUserId],
+					[
+						'submitted_substitute_user_id' => $droppedSubstituteUserId,
+						/* true when the org's mandate list required a
+						 * Vertretung for this type — the mandate is waived
+						 * for the retroactive range, and support can tell
+						 * "dropped despite mandate" from "never required". */
+						'mandate_waived' => $this->typeRequiresSubstitute((string)$savedAbsence->getType()),
+					],
 					$userId
 				);
 			}
@@ -650,8 +658,9 @@ class AbsenceService
 				|| (($data['type'] ?? null) === Absence::TYPE_VACATION)) {
 				$this->assertVacationUnitMigrationIdle();
 			}
-		// Check if absence can be updated (pending, substitute_pending, or substitute_declined can be modified by owner)
-		if (!in_array($absence->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING, Absence::STATUS_SUBSTITUTE_DECLINED], true)) {
+		// Check if absence can be updated — the decision policy owns the
+		// decidable status set for owner edits.
+		if (!AbsenceDecisionPolicy::allows($absence->getStatus(), AbsenceDecisionPolicy::ACTION_OWNER_EDIT)) {
 			throw new \Exception($this->l10n->t('Only pending absences can be updated'));
 		}
 		$this->assertAbsenceMutable($absence);
@@ -921,13 +930,17 @@ class AbsenceService
 				$updatedAbsence->getSummary()
 			);
 			if ($substituteDroppedForPastDates) {
+				$dropSummary = $updatedAbsence->getSummary();
+				// Same mandate flag as the create path — a waived mandate must
+				// be distinguishable from a substitute that was never required.
+				$dropSummary['mandate_waived'] = $this->typeRequiresSubstitute((string)$updatedAbsence->getType());
 				$this->auditLogMapper->logAction(
 					$userId,
 					'absence_substitute_dropped_past_dates',
 					'absence',
 					$updatedAbsence->getId(),
 					$oldData,
-					$updatedAbsence->getSummary(),
+					$dropSummary,
 					$userId
 				);
 			}
@@ -991,8 +1004,9 @@ class AbsenceService
 			if ($absence->getUserId() !== $userId) {
 				throw new \Exception($this->l10n->t('Absence not found'));
 			}
-			// Check if absence can be deleted (pending, substitute_pending, or substitute_declined can be deleted by owner)
-			if (!in_array($absence->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING, Absence::STATUS_SUBSTITUTE_DECLINED], true)) {
+			// Check if absence can be deleted — the decision policy owns the
+			// decidable status set for owner cancel/delete.
+			if (!AbsenceDecisionPolicy::allows($absence->getStatus(), AbsenceDecisionPolicy::ACTION_OWNER_CANCEL)) {
 				throw new \Exception($this->l10n->t('Only pending absences can be deleted'));
 			}
 			$this->assertAbsenceMutable($absence);
@@ -1039,7 +1053,9 @@ class AbsenceService
 	 * - Cancellation is only allowed if the absence has not started yet
 	 *   (start date strictly greater than today, in server timezone).
 	 * - Only absences in one of the "active" states can be cancelled:
-	 *   pending, substitute_pending, or approved.
+	 *   pending, substitute_pending, or approved — the policy's
+	 *   `owner_cancel_booked` decidable set (deny codes: `already_decided`,
+	 *   `not_cancellable`, `unknown_status`).
 	 *
 	 * We keep the record (status = cancelled) for auditability instead of
 	 * deleting it, so reports and logs remain consistent.
@@ -1068,8 +1084,8 @@ class AbsenceService
 				$this->assertVacationUnitMigrationIdle();
 			}
 			$status = $absence->getStatus();
-			if (!in_array($status, [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING, Absence::STATUS_APPROVED], true)) {
-				throw new \Exception($this->l10n->t('This absence cannot be cancelled.'));
+			if (!AbsenceDecisionPolicy::allows($status, AbsenceDecisionPolicy::ACTION_OWNER_CANCEL_BOOKED)) {
+				throw new \Exception(AbsenceDecisionPolicy::denyCode($status, AbsenceDecisionPolicy::ACTION_OWNER_CANCEL_BOOKED));
 			}
 
 			$startDate = $absence->getStartDate();
@@ -1313,7 +1329,14 @@ class AbsenceService
 			if (!$absence) {
 				throw new \Exception($this->l10n->t('Absence not found'));
 			}
-			if (!in_array($absence->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING], true)) {
+			$decisionStatus = $absence->getStatus();
+			if (!AbsenceDecisionPolicy::allows($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE)) {
+				if (AbsenceDecisionPolicy::denyCode($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE) === AbsenceDecisionPolicy::DENY_UNKNOWN_STATUS) {
+					throw new BusinessRuleException(
+						$this->l10n->t('This absence is in an unexpected state.'),
+						AbsenceDecisionPolicy::DENY_UNKNOWN_STATUS
+					);
+				}
 				throw new ConcurrentDecisionException(
 					$this->l10n->t('This absence was already decided by another manager.')
 				);
@@ -1322,7 +1345,7 @@ class AbsenceService
 			 * directly — the substitute stage is a coverage acknowledgement,
 			 * not a compliance signature, and without this exit a non-responding
 			 * substitute deadlocks the request. The bypass is audit-logged. */
-			$substituteStageSkipped = $absence->getStatus() === Absence::STATUS_SUBSTITUTE_PENDING;
+			$substituteStageSkipped = AbsenceDecisionPolicy::skipsSubstituteStage($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE);
 			// Re-assert under the month-closure locks.
 			$this->assertAbsenceMutable($absence);
 
@@ -1470,13 +1493,20 @@ class AbsenceService
 			if (!$absence) {
 				throw new \Exception($this->l10n->t('Absence not found'));
 			}
-			if (!in_array($absence->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING], true)) {
+			$decisionStatus = $absence->getStatus();
+			if (!AbsenceDecisionPolicy::allows($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_REJECT)) {
+				if (AbsenceDecisionPolicy::denyCode($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_REJECT) === AbsenceDecisionPolicy::DENY_UNKNOWN_STATUS) {
+					throw new BusinessRuleException(
+						$this->l10n->t('This absence is in an unexpected state.'),
+						AbsenceDecisionPolicy::DENY_UNKNOWN_STATUS
+					);
+				}
 				throw new ConcurrentDecisionException(
 					$this->l10n->t('This absence was already decided by another manager.')
 				);
 			}
 			// Same manager bypass as approveAbsence — audit-logged below.
-			$substituteStageSkipped = $absence->getStatus() === Absence::STATUS_SUBSTITUTE_PENDING;
+			$substituteStageSkipped = AbsenceDecisionPolicy::skipsSubstituteStage($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_REJECT);
 			// Re-assert under the month-closure locks.
 			$this->assertAbsenceMutable($absence);
 
@@ -1629,8 +1659,8 @@ class AbsenceService
 		if ($actualSubstitute === null || $actualSubstitute !== $substituteUserId) {
 			throw new DoesNotExistException($this->l10n->t('Absence not found'));
 		}
-		if ($absence->getStatus() !== Absence::STATUS_SUBSTITUTE_PENDING) {
-			throw new \Exception($this->l10n->t('Absence is not awaiting substitute approval'));
+		if (!AbsenceDecisionPolicy::allows($absence->getStatus(), AbsenceDecisionPolicy::ACTION_SUBSTITUTE_APPROVE)) {
+			throw new \Exception(AbsenceDecisionPolicy::denyCode($absence->getStatus(), AbsenceDecisionPolicy::ACTION_SUBSTITUTE_APPROVE));
 		}
 		$this->assertAbsenceMutable($absence);
 
@@ -1760,8 +1790,8 @@ class AbsenceService
 		if ($actualSubstitute === null || $actualSubstitute !== $substituteUserId) {
 			throw new DoesNotExistException($this->l10n->t('Absence not found'));
 		}
-		if ($absence->getStatus() !== Absence::STATUS_SUBSTITUTE_PENDING) {
-			throw new \Exception($this->l10n->t('Absence is not awaiting substitute approval'));
+		if (!AbsenceDecisionPolicy::allows($absence->getStatus(), AbsenceDecisionPolicy::ACTION_SUBSTITUTE_DECLINE)) {
+			throw new \Exception(AbsenceDecisionPolicy::denyCode($absence->getStatus(), AbsenceDecisionPolicy::ACTION_SUBSTITUTE_DECLINE));
 		}
 		$this->assertAbsenceMutable($absence);
 
@@ -2818,9 +2848,7 @@ class AbsenceService
 		$absenceFullyInPast = $endDate < $todayForSubstitute;
 
 		if (!$skipSubstituteRules && !$absenceFullyInPast) {
-			$requireSubstituteTypesJson = $this->config->getAppValue('arbeitszeitcheck', 'require_substitute_types', '[]');
-			$requireSubstituteTypes = json_decode($requireSubstituteTypesJson, true);
-			if (is_array($requireSubstituteTypes) && in_array($type, $requireSubstituteTypes, true)) {
+			if ($this->typeRequiresSubstitute($type)) {
 				$substituteId = isset($data['substitute_user_id']) ? trim((string)$data['substitute_user_id']) : '';
 				if ($substituteId === '') {
 					throw new \Exception($this->l10n->t('A substitute is required for this absence type. Please select who will cover for you.'));
@@ -2843,6 +2871,17 @@ class AbsenceService
 				}
 			}
 		}
+	}
+
+	/**
+	 * Whether the org's `require_substitute_types` list mandates a Vertretung
+	 * for this type — read once per call (admin-editable list).
+	 */
+	private function typeRequiresSubstitute(string $type): bool
+	{
+		$json = $this->config->getAppValue('arbeitszeitcheck', 'require_substitute_types', '[]');
+		$types = json_decode($json, true);
+		return is_array($types) && in_array($type, $types, true);
 	}
 
 	/**
@@ -4685,8 +4724,8 @@ class AbsenceService
 	{
 		$absence = $this->absenceMapper->find($absenceId);
 		$requestMeta = $this->assertOpenCancelRequest($absence);
-		if ($absence->getStatus() !== Absence::STATUS_APPROVED) {
-			throw new \Exception('not_approved');
+		if (!AbsenceDecisionPolicy::allows($absence->getStatus(), AbsenceDecisionPolicy::ACTION_APPROVE_CANCEL_REQUEST)) {
+			throw new \Exception(AbsenceDecisionPolicy::denyCode($absence->getStatus(), AbsenceDecisionPolicy::ACTION_APPROVE_CANCEL_REQUEST));
 		}
 		$end = $absence->getEndDate();
 		$today = $this->todayDateInStorage()->format('Y-m-d');
@@ -4714,6 +4753,9 @@ class AbsenceService
 	{
 		$absence = $this->absenceMapper->find($absenceId);
 		$this->assertOpenCancelRequest($absence);
+		if (!AbsenceDecisionPolicy::allows($absence->getStatus(), AbsenceDecisionPolicy::ACTION_DECLINE_CANCEL_REQUEST)) {
+			throw new \Exception(AbsenceDecisionPolicy::denyCode($absence->getStatus(), AbsenceDecisionPolicy::ACTION_DECLINE_CANCEL_REQUEST));
+		}
 		$ownerUserId = $absence->getUserId();
 		$comment = trim((string)($data['comment'] ?? ''));
 		if (mb_strlen($comment) > 500) {
@@ -5172,7 +5214,7 @@ class AbsenceService
 			}
 		}
 		$requestMeta = $this->assertOpenCancelRequest($absence);
-		if ($absence->getStatus() !== Absence::STATUS_APPROVED || !$this->isCompletedAbsence($absence)) {
+		if (!AbsenceDecisionPolicy::allows($absence->getStatus(), AbsenceDecisionPolicy::ACTION_APPROVE_CORRECTION_REQUEST) || !$this->isCompletedAbsence($absence)) {
 			throw new \Exception('not_completed');
 		}
 		$expected = trim((string)($data['expectedUpdatedAt'] ?? ''));
@@ -5235,7 +5277,7 @@ class AbsenceService
 			}
 		}
 		$this->assertOpenCancelRequest($absence);
-		if (!$this->isCompletedAbsence($absence)) {
+		if (!AbsenceDecisionPolicy::allows($absence->getStatus(), AbsenceDecisionPolicy::ACTION_DECLINE_CORRECTION_REQUEST) || !$this->isCompletedAbsence($absence)) {
 			throw new \Exception('not_completed');
 		}
 		$comment = trim((string)($data['comment'] ?? ''));

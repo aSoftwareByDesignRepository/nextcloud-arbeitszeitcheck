@@ -1700,8 +1700,10 @@ class AbsenceServiceTest extends TestCase
 			->with($absenceId)
 			->willReturn($absence);
 
+		// The service emits the decision policy's deny code; the controller
+		// maps it to a 409 envelope with the localized message + error_code.
 		$this->expectException(\Exception::class);
-		$this->expectExceptionMessage('Absence is not awaiting substitute approval');
+		$this->expectExceptionMessage('not_awaiting_substitute');
 
 		$this->service->approveBySubstitute($absenceId, $substituteUserId);
 	}

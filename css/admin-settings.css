@@ -1728,6 +1728,8 @@
 .azc-nc-admin-settings .azc-policy-confirm__list {
 	margin: var(--azc-space-2, 0.5rem) 0;
 	padding-inline-start: var(--azc-space-5, 1.25rem);
+
+	list-style: disc;
 }
 
 /* Rows stack vertically under 640px (BC: responsive rule rows). */

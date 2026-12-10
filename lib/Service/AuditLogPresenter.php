@@ -235,14 +235,24 @@ class AuditLogPresenter
 	) {
 	}
 
-	public function formatAction(string $action): string
+	public function formatAction(string $action, ?string $newValuesJson = null): string
 	{
 		$key = trim($action);
 		if ($key === '') {
 			return $this->l10n->t('Unknown action');
 		}
 		if (isset(self::ACTION_LABELS[$key])) {
-			return $this->l10n->t(self::ACTION_LABELS[$key]);
+			$label = $this->l10n->t(self::ACTION_LABELS[$key]);
+			/* FM-05: a retroactively dropped substitute on a mandated type is
+			 * a waived mandate — support must see that distinction, not just
+			 * raw JSON in the payload. */
+			if ($key === 'absence_substitute_dropped_past_dates' && $newValuesJson !== null) {
+				$payload = json_decode($newValuesJson, true);
+				if (is_array($payload) && ($payload['mandate_waived'] ?? false) === true) {
+					$label = $this->l10n->t('%1$s (mandate waived)', [$label]);
+				}
+			}
+			return $label;
 		}
 
 		$humanized = ucfirst(str_replace('_', ' ', $key));

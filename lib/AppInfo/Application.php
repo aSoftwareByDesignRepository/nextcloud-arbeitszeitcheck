@@ -32,6 +32,7 @@ use OCA\ArbeitszeitCheck\Repair\RepairOrphanedPausedEntries;
 use OCA\ArbeitszeitCheck\Repair\ReportAssignmentStateAfterUpgrade;
 use OCA\ArbeitszeitCheck\Repair\SeedWorkLocationCatalog;
 use OCA\ArbeitszeitCheck\Repair\UninstallDropTables;
+use OCA\ArbeitszeitCheck\Repair\VerifyDeployedTree;
 use OCA\ArbeitszeitCheck\Listener\LoadSidebarScripts;
 use OCA\ArbeitszeitCheck\Listener\CSPListener;
 use OCA\ArbeitszeitCheck\Listener\TimeClientBootstrapListener;
@@ -826,6 +827,10 @@ class Application extends App implements IBootstrap {
 			return new BackupBeforeUpdate(
 				$c->query(UpgradeBackupService::class),
 			);
+		});
+
+		$context->registerService(VerifyDeployedTree::class, function ($c): VerifyDeployedTree {
+			return new VerifyDeployedTree();
 		});
 
 

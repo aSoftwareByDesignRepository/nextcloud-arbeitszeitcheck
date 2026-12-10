@@ -921,10 +921,11 @@ class PaidAbsencePlannedHoursCreditServiceTest extends TestCase
 		}
 	}
 
-	public function testCustomSollCreditTypeCreditsWhenOnlySickGateOn(): void
+	public function testCustomSollCreditTypeGatedWhenOnlySickGateOn(): void
 	{
-		// The customer case: sick opt-in ON, leave effects OFF — a paid-leave
-		// custom type must still credit (OR-gate leg 1).
+		// Spec absence-lifecycle-truth FM-01: a custom `soll_credit` type
+		// binds to the paid-leave gate only (its flag is explicit admin
+		// intent for paid leave) — the sick opt-in alone does not open it.
 		$this->flags('1', '0');
 		$this->withCustomType('custom_religious', true);
 		$this->rotation->method('isEnabledForOrg')->willReturn(true);
@@ -940,15 +941,15 @@ class PaidAbsencePlannedHoursCreditServiceTest extends TestCase
 			new \DateTime('2026-09-09'),
 		);
 
-		$this->assertEqualsWithDelta(8.0, $result['hours'], 0.001);
-		$this->assertSame(1, $result['days_credited']);
+		$this->assertEqualsWithDelta(0.0, $result['hours'], 0.001);
+		$this->assertSame(0, $result['days_credited']);
 	}
 
 	public function testCustomSollCreditTypeCreditsWhenOnlyLeaveGateOn(): void
 	{
-		// OR-gate leg 2: leave effects ON alone also opens the paid-leave
-		// custom type — and proves the aggregate path runs at all with the
-		// sick opt-in off (the top-level check is an OR too).
+		// Leave effects ON alone opens the paid-leave custom type — and
+		// proves the aggregate path runs at all with the sick opt-in off
+		// (the top-level check is an OR too).
 		$this->flags('0', '1');
 		$this->withCustomType('custom_religious', true);
 		$this->rotation->method('isEnabledForOrg')->willReturn(true);

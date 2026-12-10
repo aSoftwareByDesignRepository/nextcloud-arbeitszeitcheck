@@ -196,6 +196,60 @@ class PageController extends Controller
 		}
 	}
 
+	/**
+	 * Suite conveyor S1 (FM-02): attention items for this actor, with
+	 * deep links resolved server-side (NN-I: never render raw hrefs).
+	 *
+	 * @return list<array{kind:string,count:int,labelKey:string,severity:string,url:string,viewCount:int}>
+	 */
+	private function loadAttentionItems(string $userId): array
+	{
+		try {
+			$facade = \OCP\Server::get(\OCA\ArbeitszeitCheck\Public\AzcAttentionReadFacade::class);
+			$items = $facade->itemsForActor($userId);
+		} catch (\Throwable) {
+			return [];
+		}
+		$out = [];
+		foreach ($items as $item) {
+			if (!is_array($item)) {
+				continue;
+			}
+			$url = $this->resolveAttentionDeepLink((string)($item['deepLink'] ?? ''));
+			if ($url === null) {
+				continue;
+			}
+			$out[] = [
+				'kind' => (string)($item['kind'] ?? ''),
+				'count' => max(0, (int)($item['count'] ?? 0)),
+				'labelKey' => (string)($item['labelKey'] ?? ''),
+				'severity' => (string)($item['severity'] ?? 'info'),
+				'url' => $url,
+				'viewCount' => max(0, (int)($item['viewCount'] ?? 0)),
+			];
+		}
+		return $out;
+	}
+
+	/**
+	 * Resolve a logical deepLink (appid.routeName[#fragment]) to a same-origin
+	 * URL. Returns null on any invalid/unknown route (fail closed).
+	 */
+	private function resolveAttentionDeepLink(string $deepLink): ?string
+	{
+		if (!preg_match('/^([a-z0-9_]+)\.([A-Za-z0-9_.-]+)(#[A-Za-z0-9_-]+)?$/', $deepLink, $m)) {
+			return null;
+		}
+		$app = $m[1];
+		$route = $m[2];
+		$fragment = $m[3] ?? '';
+		try {
+			return $this->urlGenerator->linkToRoute($app . '.' . $route) . $fragment;
+		} catch (\Throwable) {
+			return null;
+		}
+	}
+
 	private function workLocationChipContext(string $userId, array $status): ?array
 	{
 		try {
@@ -513,6 +567,7 @@ class PageController extends Controller
 				'projectCheckProjects' => $projectCheckLinkingEnabled ? $this->projectCheckIntegration->getAvailableProjects($userId) : [],
 				'workLocation' => $this->workLocationChipContext($userId, $status),
 				'pendingExternalStamps' => $this->listPendingExternalStamps($userId),
+				'attentionItems' => $this->loadAttentionItems($userId),
 				'timeCapture' => $this->timeCaptureMethodService->getSettings($userId),
 				'stats' => [
 					'total_time_entries' => $timeEntryCount,
@@ -804,7 +859,7 @@ class PageController extends Controller
 				// ignore invalid dates
 			}
 		}
-		if (!empty($statusParam) && in_array($statusParam, ['pending', 'approved', 'rejected', 'substitute_pending', 'substitute_declined'], true)) {
+		if (!empty($statusParam) && in_array($statusParam, \OCA\ArbeitszeitCheck\Db\Absence::STATUSES, true)) {
 			$filters['status'] = $statusParam;
 		}
 

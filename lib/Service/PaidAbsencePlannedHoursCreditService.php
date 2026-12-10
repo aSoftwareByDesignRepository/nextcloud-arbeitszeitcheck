@@ -79,27 +79,6 @@ class PaidAbsencePlannedHoursCreditService
 	}
 
 	/**
-	 * Paid-leave types governed by the leave-effects gate rather than the sick
-	 * opt-in. Custom types credit under an OR of both gates — their
-	 * `soll_credit` flag is explicit admin intent for paid leave (A-R1).
-	 */
-	private const LEAVE_CREDIT_TYPES = [
-		Absence::TYPE_VACATION,
-		Absence::TYPE_PERSONAL_LEAVE,
-		Absence::TYPE_SPECIAL_LEAVE,
-	];
-
-	/**
-	 * Statutory sick family — credited under the leave-effects gate (default
-	 * on) OR the legacy sick opt-in, so stock config can never produce
-	 * Minusstunden for certified sick days.
-	 */
-	private const SICK_CREDIT_TYPES = [
-		Absence::TYPE_SICK_LEAVE,
-		Absence::TYPE_CHILD_SICK,
-	];
-
-	/**
 	 * Planned-hours credit for approved paid absences overlapping the period.
 	 *
 	 * Iterates calendar days in the absence span (not Mon–Fri working-day counts),
@@ -710,43 +689,34 @@ class PaidAbsencePlannedHoursCreditService
 	}
 
 	/**
-	 * Which gate governs a creditable type: leave types follow the
-	 * leave-effects flag; sick builtins stay strictly behind the sick
-	 * opt-in; custom `soll_credit` types open when EITHER gate is on —
-	 * their paid flag is an explicit admin intent (like paid leave), and
-	 * both gates disable them only together.
+	 * Pure dispatch on {@see AbsenceTypeCatalog::gateRequirement()} — the
+	 * catalog owns which gate governs a type; this service only resolves the
+	 * flags. `GATE_SICK_OPTIN` credits under EITHER gate: sick pay
+	 * continuation is statutory (EFZG), not an org policy choice, so it
+	 * rides the default-on leave gate and keeps the dedicated opt-in as an
+	 * additional explicit enable for orgs running with leave effects off.
 	 */
 	private function creditGateAllows(string $type): bool
 	{
-		if (in_array($type, self::LEAVE_CREDIT_TYPES, true)) {
-			return $this->isLeaveEffectsEnabled();
-		}
-		if (in_array($type, self::SICK_CREDIT_TYPES, true)) {
-			/* Sick leave pay continuation is statutory (EFZG), not an org
-			 * policy choice: credit under the default-on leave gate. The
-			 * dedicated opt-in survives as an explicit additional enable for
-			 * orgs that run with leave effects off. */
-			return $this->isLeaveEffectsEnabled() || $this->isEnabled();
-		}
-		if (AbsenceTypeCatalog::isCustom($type)) {
-			return $this->isEnabled() || $this->isLeaveEffectsEnabled();
-		}
-		return $this->isEnabled();
+		return match (AbsenceTypeCatalog::gateRequirement($type)) {
+			AbsenceTypeCatalog::GATE_LEAVE_EFFECTS => $this->isLeaveEffectsEnabled(),
+			AbsenceTypeCatalog::GATE_SICK_OPTIN => $this->isLeaveEffectsEnabled() || $this->isEnabled(),
+			AbsenceTypeCatalog::GATE_NONE => true,
+			default => throw new \LogicException("Unknown gate requirement for absence type '$type'"),
+		};
 	}
 
 	/**
 	 * Config key of the setting the org should open to unblock a
 	 * gate-disabled credit — surfaced as `gate` on not_counted breakdown
-	 * items (A-R5). Custom types recommend the leave gate because their
-	 * `soll_credit` flag marks them as paid leave; sick builtins keep
-	 * their dedicated opt-in.
+	 * items (A-R5). Sick types recommend their dedicated opt-in — the
+	 * narrower enable that does not switch on every leave effect.
 	 */
 	private function creditGateRecommendation(string $type): string
 	{
-		if (in_array($type, self::LEAVE_CREDIT_TYPES, true) || AbsenceTypeCatalog::isCustom($type)) {
-			return Constants::CONFIG_LEAVE_SOLL_EFFECTS;
-		}
-		return Constants::CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT;
+		return AbsenceTypeCatalog::gateRequirement($type) === AbsenceTypeCatalog::GATE_SICK_OPTIN
+			? Constants::CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT
+			: Constants::CONFIG_LEAVE_SOLL_EFFECTS;
 	}
 
 	/**

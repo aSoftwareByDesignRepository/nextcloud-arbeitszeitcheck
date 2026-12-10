@@ -14,6 +14,7 @@ namespace OCA\ArbeitszeitCheck\Controller;
 use OCA\ArbeitszeitCheck\Constants;
 use OCA\ArbeitszeitCheck\Db\Absence;
 use OCA\ArbeitszeitCheck\Db\AbsenceMapper;
+use OCA\ArbeitszeitCheck\Policy\AbsenceDecisionPolicy;
 use OCA\ArbeitszeitCheck\Service\AbsenceService;
 use OCA\ArbeitszeitCheck\Service\CSPService;
 use OCA\ArbeitszeitCheck\Service\PermissionService;
@@ -635,6 +636,27 @@ class AbsenceController extends Controller
 			], Http::STATUS_NOT_FOUND);
 		} catch (\Throwable $e) {
 			\OCP\Log\logger('arbeitszeitcheck')->error('AbsenceController::cancel failed: ' . $e->getMessage(), ['exception' => $e]);
+			// Policy deny codes from cancelAbsence's owner_cancel_booked leg —
+			// stable 409 envelope so clients (web + companion) map the code,
+			// not the prose.
+			$denyCopy = [
+				AbsenceDecisionPolicy::DENY_ALREADY_DECIDED => 'This absence was already decided.',
+				AbsenceDecisionPolicy::DENY_NOT_CANCELLABLE => 'This absence cannot be cancelled.',
+				AbsenceDecisionPolicy::DENY_UNKNOWN_STATUS => 'This absence is in an unexpected state.',
+			];
+			$denyCode = (string)$e->getMessage();
+			if (isset($denyCopy[$denyCode])) {
+				$msg = $this->l10n->t($denyCopy[$denyCode]);
+				if (!$this->wantsJson()) {
+					$url = $this->urlGenerator->linkToRoute('arbeitszeitcheck.page.absences') . '?error=' . rawurlencode($msg);
+					return new RedirectResponse($url, Http::STATUS_SEE_OTHER);
+				}
+				return new JSONResponse([
+					'success' => false,
+					'error' => $msg,
+					'error_code' => $denyCode,
+				], Http::STATUS_CONFLICT);
+			}
 			$msg = $this->getSafeErrorMessage($e);
 			if (!$this->wantsJson()) {
 				$url = $this->urlGenerator->linkToRoute('arbeitszeitcheck.page.absences') . '?error=' . rawurlencode($msg);
@@ -1952,11 +1974,15 @@ class AbsenceController extends Controller
 					'error' => $this->l10n->t('Absence not found')
 				], Http::STATUS_NOT_FOUND);
 			}
-			if (!in_array($absence->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING], true)) {
+			$decisionStatus = $absence->getStatus();
+			if (!AbsenceDecisionPolicy::allows($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE)) {
+				$denyCode = AbsenceDecisionPolicy::denyCode($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE);
 				return new JSONResponse([
 					'success' => false,
-					'error' => $this->l10n->t('This absence was already decided by another manager.'),
-					'error_code' => 'already_decided',
+					'error' => $denyCode === AbsenceDecisionPolicy::DENY_UNKNOWN_STATUS
+						? $this->l10n->t('This absence is in an unexpected state.')
+						: $this->l10n->t('This absence was already decided by another manager.'),
+					'error_code' => $denyCode,
 				], Http::STATUS_CONFLICT);
 			}
 			try {
@@ -2013,11 +2039,15 @@ class AbsenceController extends Controller
 					'error' => $this->l10n->t('Absence not found')
 				], Http::STATUS_NOT_FOUND);
 			}
-			if (!in_array($absence->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING], true)) {
+			$decisionStatus = $absence->getStatus();
+			if (!AbsenceDecisionPolicy::allows($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_REJECT)) {
+				$denyCode = AbsenceDecisionPolicy::denyCode($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_REJECT);
 				return new JSONResponse([
 					'success' => false,
-					'error' => $this->l10n->t('This absence was already decided by another manager.'),
-					'error_code' => 'already_decided',
+					'error' => $denyCode === AbsenceDecisionPolicy::DENY_UNKNOWN_STATUS
+						? $this->l10n->t('This absence is in an unexpected state.')
+						: $this->l10n->t('This absence was already decided by another manager.'),
+					'error_code' => $denyCode,
 				], Http::STATUS_CONFLICT);
 			}
 			try {

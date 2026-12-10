@@ -40,7 +40,7 @@ class SplitOverrideStaleException extends ConcurrentDecisionException
 	/**
 	 * Same envelope as the parent, but with the normative wire code —
 	 * {@see BusinessRuleException::toHttpPayload()} reads the pinned
-	 * 'already_decided' reason code, so the code is corrected here.
+	 * 'concurrent_decision' reason code, so the code is corrected here.
 	 *
 	 * @return array{success: false, error: string, message: string, error_code: string}
 	 */

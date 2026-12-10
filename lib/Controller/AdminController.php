@@ -3882,7 +3882,7 @@ class AdminController extends Controller
 			'id' => $log->getId(),
 			'userId' => $log->getUserId(),
 			'userDisplayName' => $this->auditLogPresenter->formatActor($log->getUserId(), $user ?: null),
-			'action' => $this->auditLogPresenter->formatAction($log->getAction()),
+			'action' => $this->auditLogPresenter->formatAction($log->getAction(), $log->getNewValues()),
 			'actionKey' => $log->getAction(),
 			'entityType' => $this->auditLogPresenter->formatEntityType($log->getEntityType()),
 			'entityTypeKey' => $log->getEntityType(),

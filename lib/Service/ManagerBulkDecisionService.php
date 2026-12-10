@@ -17,6 +17,7 @@ namespace OCA\ArbeitszeitCheck\Service;
 
 use OCA\ArbeitszeitCheck\Db\Absence;
 use OCA\ArbeitszeitCheck\Db\AbsenceMapper;
+use OCA\ArbeitszeitCheck\Policy\AbsenceDecisionPolicy;
 use OCA\ArbeitszeitCheck\Db\AuditLogMapper;
 use OCA\ArbeitszeitCheck\Db\BusinessTrip;
 use OCA\ArbeitszeitCheck\Db\BusinessTripMapper;
@@ -177,7 +178,7 @@ final class ManagerBulkDecisionService
 
 			$decidable = match ($type) {
 				'time_entry' => $entity->getStatus() === TimeEntry::STATUS_PENDING_APPROVAL,
-				'absence' => in_array($entity->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING], true),
+				'absence' => AbsenceDecisionPolicy::allows($entity->getStatus(), AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE),
 				default => $entity->getStatus() === BusinessTrip::STATUS_SUBMITTED,
 			};
 			if (!$decidable) {

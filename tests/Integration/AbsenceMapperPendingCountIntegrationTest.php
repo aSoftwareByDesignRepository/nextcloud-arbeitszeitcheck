@@ -54,9 +54,9 @@ class AbsenceMapperPendingCountIntegrationTest extends TestCase
 		return $this->mapper->insert($a);
 	}
 
-	public function testCountsBothPendingStatusesAndNothingElse(): void
+	public function testCountsAllManagerDecidableStatusesAndNothingElse(): void
 	{
-		// USER_A: one pending + one substitute_pending + three non-pending.
+		// USER_A: three manager-decidable statuses + two decided rows.
 		$this->absence(self::USER_A, Absence::STATUS_PENDING, '2026-05-10');
 		$this->absence(self::USER_A, Absence::STATUS_SUBSTITUTE_PENDING, '2026-05-11');
 		$this->absence(self::USER_A, Absence::STATUS_SUBSTITUTE_DECLINED, '2026-05-12');
@@ -67,21 +67,25 @@ class AbsenceMapperPendingCountIntegrationTest extends TestCase
 
 		$counts = $this->mapper->countPendingApprovalByUser([self::USER_A, self::USER_B, '__nobody__']);
 
-		$this->assertSame(2, $counts[self::USER_A]);
+		$this->assertSame(3, $counts[self::USER_A]);
 		$this->assertArrayNotHasKey(self::USER_B, $counts);
 		$this->assertArrayNotHasKey('__nobody__', $counts);
 	}
 
-	public function testMatchesServicePendingFilterSemantics(): void
+	public function testBadgeCountMatchesPendingApprovalsFeed(): void
 	{
+		// AC-16b: badge == count of decidable rows in the feed — the phantom
+		// badge (counting a status the feed never listed) cannot return.
 		$this->absence(self::USER_A, Absence::STATUS_PENDING, '2026-05-10');
 		$this->absence(self::USER_A, Absence::STATUS_SUBSTITUTE_PENDING, '2026-05-11');
+		$this->absence(self::USER_A, Absence::STATUS_SUBSTITUTE_DECLINED, '2026-05-12');
+		$this->absence(self::USER_A, Absence::STATUS_REJECTED, '2026-05-13');
 
 		$batched = $this->mapper->countPendingApprovalByUser([self::USER_A]);
-		$serviceRows = $this->service->getAbsencesByUser(self::USER_A, ['status' => 'pending']);
+		$feedRows = $this->mapper->findPendingForUsers([self::USER_A]);
 
-		$this->assertSame(count($serviceRows), $batched[self::USER_A]);
-		$this->assertSame(2, $batched[self::USER_A]);
+		$this->assertSame(count($feedRows), $batched[self::USER_A]);
+		$this->assertSame(3, $batched[self::USER_A]);
 	}
 
 	public function testEmptyAndDegenerateInput(): void

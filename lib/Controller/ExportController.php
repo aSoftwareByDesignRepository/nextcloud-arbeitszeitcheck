@@ -379,14 +379,7 @@ class ExportController extends Controller
 		// `types`/`statuses` are CSV multi-select counterparts of `type`/`status`
 		// (payroll handoff: e.g. exclude sick_leave). Mixing singular+plural of
 		// the same dimension is ambiguous → 400 (cecilienstift pack spec §9.3).
-		$allowedStatuses = [
-			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_PENDING,
-			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_SUBSTITUTE_PENDING,
-			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_SUBSTITUTE_DECLINED,
-			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_APPROVED,
-			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_REJECTED,
-			\OCA\ArbeitszeitCheck\Db\Absence::STATUS_CANCELLED,
-		];
+		$allowedStatuses = \OCA\ArbeitszeitCheck\Db\Absence::STATUSES;
 		$status = $status !== null ? trim($status) : '';
 		if ($status !== '' && !in_array($status, $allowedStatuses, true)) {
 			return new JSONResponse([

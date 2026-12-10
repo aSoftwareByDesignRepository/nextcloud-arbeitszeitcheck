@@ -21,7 +21,9 @@ use OCA\ArbeitszeitCheck\Service\CSPService;
 use OCA\ArbeitszeitCheck\Service\TeamResolverService;
 use OCA\ArbeitszeitCheck\Service\PermissionService;
 use OCA\ArbeitszeitCheck\Db\TeamMapper;
+use OCA\ArbeitszeitCheck\Db\Absence;
 use OCA\ArbeitszeitCheck\Db\AbsenceMapper;
+use OCA\ArbeitszeitCheck\Policy\AbsenceDecisionPolicy;
 use OCA\ArbeitszeitCheck\Db\TeamManagerMapper;
 use OCA\ArbeitszeitCheck\Db\AuditLogMapper;
 use OCA\ArbeitszeitCheck\Db\TimeEntryMapper;
@@ -2047,14 +2049,7 @@ class ManagerController extends Controller
 
 			$status = $status !== null ? trim($status) : null;
 			$type = $type !== null ? trim($type) : null;
-			$allowedStatuses = [
-				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_PENDING,
-				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_SUBSTITUTE_PENDING,
-				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_SUBSTITUTE_DECLINED,
-				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_APPROVED,
-				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_REJECTED,
-				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_CANCELLED,
-			];
+			$allowedStatuses = Absence::STATUSES;
 			$allowedTypes = AbsenceTypeCatalog::all();
 			$statusFilter = ($status !== null && $status !== '' && in_array($status, $allowedStatuses, true)) ? $status : null;
 			$typeFilter = ($type !== null && $type !== '' && in_array($type, $allowedTypes, true)) ? $type : null;
@@ -2718,6 +2713,14 @@ class ManagerController extends Controller
 		if ($e instanceof AbsenceMutationBusyException) {
 			return new JSONResponse($e->toHttpPayload(), Http::STATUS_LOCKED);
 		}
+		if ($e instanceof ConcurrentDecisionException) {
+			// CAS-race loser: 409 concurrent_decision, not a generic 400.
+			return new JSONResponse($e->toHttpPayload(), Http::STATUS_CONFLICT);
+		}
+		if ($e instanceof BusinessRuleException && $e->getReasonCode() === 'unknown_status') {
+			// Fail-closed lifecycle deny (AbsenceDecisionPolicy): 409 unknown_status.
+			return new JSONResponse($e->toHttpPayload(), Http::STATUS_CONFLICT);
+		}
 		if ($e instanceof BusinessRuleException) {
 			return new JSONResponse([
 				'success' => false,
@@ -2744,6 +2747,9 @@ class ManagerController extends Controller
 			'retry_required' => [Http::STATUS_CONFLICT, 'retry_required', 'The request outcome could not be confirmed. Please retry.'],
 			'reason_required' => [Http::STATUS_BAD_REQUEST, 'reason_required', 'Please provide a reason (max. 500 characters).'],
 			'reason_too_long' => [Http::STATUS_BAD_REQUEST, 'reason_too_long', 'The comment is too long (max. 500 characters).'],
+			'not_awaiting_substitute' => [Http::STATUS_CONFLICT, 'not_awaiting_substitute', 'This absence is not awaiting substitute approval anymore.'],
+			'unknown_status' => [Http::STATUS_CONFLICT, 'unknown_status', 'This absence is in an unexpected state.'],
+			'already_decided' => [Http::STATUS_CONFLICT, 'already_decided', 'This absence was already decided.'],
 		];
 		if (isset($mapped[$code])) {
 			[$status, $errCode, $msg] = $mapped[$code];
@@ -4252,16 +4258,18 @@ class ManagerController extends Controller
 				], Http::STATUS_NOT_FOUND);
 			}
 			// substitute_pending is decidable too — the service closes the
-			// substitute stage implicitly (audited). Only truly decided
-			// states collapse to the 409 already_decided envelope.
-			if (!in_array($absence->getStatus(), [
-				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_PENDING,
-				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_SUBSTITUTE_PENDING,
-			], true)) {
+			// substitute stage implicitly (audited). The decision policy owns
+			// the decidable set; only truly decided states collapse to the
+			// 409 already_decided envelope.
+			$decisionStatus = $absence->getStatus();
+			if (!AbsenceDecisionPolicy::allows($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE)) {
+				$denyCode = AbsenceDecisionPolicy::denyCode($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_APPROVE);
 				return new JSONResponse([
 					'success' => false,
-					'error' => $this->l10n->t('This absence was already decided by another manager.'),
-					'error_code' => 'already_decided',
+					'error' => $denyCode === AbsenceDecisionPolicy::DENY_UNKNOWN_STATUS
+						? $this->l10n->t('This absence is in an unexpected state.')
+						: $this->l10n->t('This absence was already decided by another manager.'),
+					'error_code' => $denyCode,
 				], Http::STATUS_CONFLICT);
 			}
 			try {
@@ -4322,14 +4330,15 @@ class ManagerController extends Controller
 					'error' => $this->l10n->t('Absence not found')
 				], Http::STATUS_NOT_FOUND);
 			}
-			if (!in_array($absence->getStatus(), [
-				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_PENDING,
-				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_SUBSTITUTE_PENDING,
-			], true)) {
+			$decisionStatus = $absence->getStatus();
+			if (!AbsenceDecisionPolicy::allows($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_REJECT)) {
+				$denyCode = AbsenceDecisionPolicy::denyCode($decisionStatus, AbsenceDecisionPolicy::ACTION_MANAGER_REJECT);
 				return new JSONResponse([
 					'success' => false,
-					'error' => $this->l10n->t('This absence was already decided by another manager.'),
-					'error_code' => 'already_decided',
+					'error' => $denyCode === AbsenceDecisionPolicy::DENY_UNKNOWN_STATUS
+						? $this->l10n->t('This absence is in an unexpected state.')
+						: $this->l10n->t('This absence was already decided by another manager.'),
+					'error_code' => $denyCode,
 				], Http::STATUS_CONFLICT);
 			}
 			try {

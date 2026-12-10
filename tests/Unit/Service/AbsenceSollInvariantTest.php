@@ -175,6 +175,53 @@ class AbsenceSollInvariantTest extends TestCase
 	}
 
 	/**
+	 * AC-1/NN-01: every `credit_ist` type in the catalog is reachable under
+	 * default config — the gate it declares is backed by ≥1 default-on flag.
+	 * A type added without a gate path fails here at declaration time.
+	 */
+	public function testEveryCreditIstTypeIsReachableUnderDefaultConfig(): void
+	{
+		foreach (AbsenceTypeCatalog::ORDER as $type) {
+			$effect = AbsenceTypeCatalog::sollEffect($type);
+			$gate = AbsenceTypeCatalog::gateRequirement($type);
+			if ($effect === AbsenceTypeCatalog::SOLL_EFFECT_CREDIT_IST) {
+				$this->assertContains(
+					$gate,
+					[AbsenceTypeCatalog::GATE_LEAVE_EFFECTS, AbsenceTypeCatalog::GATE_SICK_OPTIN],
+					"$type is creditable but has no gate backed by a default-on flag"
+				);
+			} else {
+				$this->assertSame(
+					AbsenceTypeCatalog::GATE_NONE,
+					$gate,
+					"$type has effect '$effect' and must require no credit gate"
+				);
+			}
+		}
+	}
+
+	/**
+	 * Every gate name the catalog can emit maps to a real flag combination —
+	 * no orphan gate names a caller cannot dispatch on.
+	 */
+	public function testEveryGateRequirementIsCoveredByAFlagConstant(): void
+	{
+		$this->assertSame('1', Constants::CONFIG_LEAVE_SOLL_EFFECTS_DEFAULT);
+		$this->assertSame('1', Constants::CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT_DEFAULT);
+		foreach (AbsenceTypeCatalog::ORDER as $type) {
+			$this->assertContains(
+				AbsenceTypeCatalog::gateRequirement($type),
+				[
+					AbsenceTypeCatalog::GATE_LEAVE_EFFECTS,
+					AbsenceTypeCatalog::GATE_SICK_OPTIN,
+					AbsenceTypeCatalog::GATE_NONE,
+				],
+				"$type declares an unknown gate requirement"
+			);
+		}
+	}
+
+	/**
 	 * The 3b-3d incident: a stock install must credit certified sick days —
 	 * the "balance heals itself after the update" promise covers sick too.
 	 */

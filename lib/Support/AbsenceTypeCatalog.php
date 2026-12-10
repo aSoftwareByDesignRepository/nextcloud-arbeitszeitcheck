@@ -27,9 +27,11 @@ declare(strict_types=1);
  * degrades to built-ins only. Admin write paths must call
  * {@see resetCustomTypeCache()} after committing.
  *
- * Semantics live elsewhere by design: which gate applies to a creditable type is
- * owned by {@see \OCA\ArbeitszeitCheck\Service\PaidAbsencePlannedHoursCreditService};
- * the per-type Soll *effect* ({@see sollEffect()}) is the matrix owned here —
+ * Type semantics live here by design: the per-type Soll *effect*
+ * ({@see sollEffect()}) AND the credit-gate requirement
+ * ({@see gateRequirement()}) are matrices owned by this catalog — declaring
+ * a type forces declaring both; the credit service only dispatches on them.
+ * The per-type Soll effect matrix is:
  * paid leave credits planned hours (credit_ist), contract suspensions remove the
  * day's Soll (reduce_soll), everything else leaves the balance untouched.
  * `overtime_comp` deliberately stays outside the credit list — its Soll gap is
@@ -442,6 +444,64 @@ final class AbsenceTypeCatalog
 		return ($custom !== null && (bool)$custom->getSollCredit())
 			? self::SOLL_EFFECT_CREDIT_IST
 			: self::SOLL_EFFECT_NONE;
+	}
+
+	/**
+	 * Which admin gate governs a type's planned-hours credit.
+	 *
+	 * - {@see GATE_LEAVE_EFFECTS}: credits only when `leave_soll_effects` is
+	 *   on (default on) — the paid-leave family.
+	 * - {@see GATE_SICK_OPTIN}: credits when `leave_soll_effects` OR the
+	 *   legacy `paid_absence_planned_hours_credit` opt-in is on — the
+	 *   statutory sick family, which can never be default-off (EFZG).
+	 * - {@see GATE_NONE}: the type never credits — no gate applies.
+	 */
+	public const GATE_LEAVE_EFFECTS = 'leave_effects';
+	public const GATE_SICK_OPTIN = 'sick_optin';
+	public const GATE_NONE = 'none';
+
+	/**
+	 * Built-in gate matrix — must cover every entry in {@see ORDER}, same
+	 * exhaustiveness contract as {@see SOLL_EFFECT_MATRIX}. A built-in
+	 * absent from this map is a declaration error that fails at boot/test.
+	 *
+	 * @var array<string, string>
+	 */
+	private const GATE_MATRIX = [
+		Absence::TYPE_VACATION => self::GATE_LEAVE_EFFECTS,
+		Absence::TYPE_SICK_LEAVE => self::GATE_SICK_OPTIN,
+		Absence::TYPE_CHILD_SICK => self::GATE_SICK_OPTIN,
+		Absence::TYPE_PERSONAL_LEAVE => self::GATE_LEAVE_EFFECTS,
+		Absence::TYPE_SPECIAL_LEAVE => self::GATE_LEAVE_EFFECTS,
+		Absence::TYPE_UNPAID_LEAVE => self::GATE_NONE,
+		Absence::TYPE_PARENTAL_LEAVE => self::GATE_NONE,
+		Absence::TYPE_OVERTIME_COMP => self::GATE_NONE,
+		Absence::TYPE_HOME_OFFICE => self::GATE_NONE,
+		Absence::TYPE_BUSINESS_TRIP => self::GATE_NONE,
+	];
+
+	/**
+	 * Per-type credit-gate requirement. Custom types with `soll_credit=1`
+	 * bind to the paid-leave gate — their paid flag is explicit admin intent
+	 * for paid leave. An unknown creditable type binds to the leave gate
+	 * too: fail toward statutory-correct, never toward Minusstunden.
+	 *
+	 * @throws \LogicException when a built-in type has no matrix entry —
+	 *         declaring a type forces declaring its gate.
+	 */
+	public static function gateRequirement(string $type): string
+	{
+		if (isset(self::GATE_MATRIX[$type])) {
+			return self::GATE_MATRIX[$type];
+		}
+		if (in_array($type, self::ORDER, true)) {
+			throw new \LogicException(
+				"Absence type '$type' has no GATE_MATRIX entry — declare its credit gate before shipping"
+			);
+		}
+		return self::sollEffect($type) === self::SOLL_EFFECT_CREDIT_IST
+			? self::GATE_LEAVE_EFFECTS
+			: self::GATE_NONE;
 	}
 
 	/**

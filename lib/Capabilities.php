@@ -20,14 +20,14 @@ use OCA\ArbeitszeitCheck\Support\OfflineStampSkewPolicy;
 use OCA\ArbeitszeitCheck\Support\RegionRegistry;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Services\IAppConfig;
-use OCP\Capabilities\ICapability;
+use OCP\Capabilities\IPublicCapability;
 use OCP\IConfig;
 use OCP\IUserSession;
 
 /**
  * Class Capabilities
  */
-class Capabilities implements ICapability {
+class Capabilities implements IPublicCapability {
 	public function __construct(
 		private readonly IConfig $config,
 		private readonly IAppConfig $appConfig,
@@ -95,6 +95,11 @@ class Capabilities implements ICapability {
 		}
 
 		return [
+			'check' => [
+				'attention' => [
+					'facadeVersion' => 1,
+				],
+			],
 			'arbeitszeitcheck' => [
 				// B-3: report the real installed app version, never a literal.
 				'version' => $this->appManager->getAppVersion('arbeitszeitcheck'),

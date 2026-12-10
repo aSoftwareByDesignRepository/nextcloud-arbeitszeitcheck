@@ -248,6 +248,10 @@ class AutoClockOutJobTest extends TestCase
 		// but finds the entry closed in prod (modelled here as
 		// findOpenEntryByUser→null) and therefore writes/notifies nothing.
 		$this->appConfig[Constants::CONFIG_AUTO_CLOCK_OUT_HOUR] = '0';
+		// Explicit (also the setUp default): AC-4 all_open closes yesterday's
+		// entry; paired with testTodayScopeSkipsOlderEntry. Named by constant
+		// so the scope evidence is grep-able (FM-01 AC-4).
+		$this->appConfig[Constants::CONFIG_AUTO_CLOCK_OUT_SCOPE] = Constants::AUTO_CLOCK_OUT_SCOPE_ALL_OPEN;
 		$this->wireEverydayModel();
 		$yesterday = (new \DateTime('now', new \DateTimeZone(self::TZ)))->modify('-1 day');
 		$entry = $this->openEntry(77, 'alice', $yesterday->format('Y-m-d') . ' 10:00:00');

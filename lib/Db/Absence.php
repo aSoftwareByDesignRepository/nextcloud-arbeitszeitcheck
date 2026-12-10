@@ -86,6 +86,23 @@ class Absence extends Entity
 	public const STATUS_REJECTED = 'rejected';
 	public const STATUS_CANCELLED = 'cancelled';
 
+	/**
+	 * Canonical status enum — the single list every validator, filter
+	 * whitelist, and decision policy consumes. A new status must land here
+	 * AND in {@see \OCA\ArbeitszeitCheck\Policy\AbsenceDecisionPolicy}'s
+	 * table; the totality test fails otherwise.
+	 *
+	 * @var list<string>
+	 */
+	public const STATUSES = [
+		self::STATUS_PENDING,
+		self::STATUS_SUBSTITUTE_PENDING,
+		self::STATUS_SUBSTITUTE_DECLINED,
+		self::STATUS_APPROVED,
+		self::STATUS_REJECTED,
+		self::STATUS_CANCELLED,
+	];
+
 	/** @var string */
 	protected $userId;
 
@@ -300,15 +317,7 @@ class Absence extends Entity
 		}
 
 		// Validate status
-		$validStatuses = [
-			self::STATUS_PENDING,
-			self::STATUS_SUBSTITUTE_PENDING,
-			self::STATUS_SUBSTITUTE_DECLINED,
-			self::STATUS_APPROVED,
-			self::STATUS_REJECTED,
-			self::STATUS_CANCELLED
-		];
-		if (!in_array($this->status, $validStatuses)) {
+		if (!in_array($this->status, self::STATUSES)) {
 			$errors['status'] = 'Invalid status';
 		}
 

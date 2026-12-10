@@ -447,6 +447,7 @@ Vi forbedrer denne appen med bruk i praksis. Feilrapporter, friksjon og idéer h
 			<step>OCA\ArbeitszeitCheck\Repair\UninstallDropTables</step>
 		</uninstall>
 		<pre-migration>
+			<step>OCA\ArbeitszeitCheck\Repair\VerifyDeployedTree</step>
 			<step>OCA\ArbeitszeitCheck\Repair\BackupBeforeUpdate</step>
 		</pre-migration>
 	</repair-steps>

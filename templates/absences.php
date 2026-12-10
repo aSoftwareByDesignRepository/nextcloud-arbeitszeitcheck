@@ -635,6 +635,7 @@ if ($mode === 'list') {
                             <option value=""><?php p($l->t('No substitute')); ?></option>
                         </select>
                         <p id="absence-substitute-help" class="form-help"><?php p($l->t('Choose a colleague from your team who will cover your tasks during your absence. Only team members appear in this list.')); ?></p>
+                        <p id="absence-substitute-past-warning" class="form-help form-help--warning" hidden role="status"><?php p($l->t('The substitute applies to upcoming absences only — this request goes directly to your approver.')); ?></p>
                         <p id="absence-substitute-status" class="form-help form-help--status" aria-live="polite" role="status"></p>
                         <p id="absence-substitute-empty" class="form-help form-help--info" hidden role="status"><?php p($l->t('No team members found. Add yourself to a team or group to select a substitute.')); ?></p>
                         <p id="absence-substitute-error" class="form-help form-help--error" hidden role="alert"><?php p($l->t('Could not load team members. Please try again.')); ?></p>
@@ -1119,11 +1120,12 @@ if ($mode === 'list') {
                                             <?php elseif (strlen($reason) <= 60): ?>
                                                 <?php p($reason); ?>
                                             <?php else: ?>
-                                                <span class="reason-truncated" aria-expanded="false">
+                                                <span class="reason-truncated">
                                                     <span class="reason-truncated__short"><?php p(substr($reason, 0, 60)); ?>&hellip;</span>
                                                     <span class="reason-truncated__full" hidden><?php p($reason); ?></span>
                                                     <button type="button"
                                                             class="btn btn--tertiary btn--sm reason-truncated__toggle"
+                                                            aria-expanded="false"
                                                             aria-label="<?php p($l->t('Show full reason')); ?>">
                                                         <?php p($l->t('more')); ?>
                                                     </button>
@@ -2240,6 +2242,7 @@ if ($mode === 'list') {
         const substituteGroupEl = document.getElementById('absence-substitute-group');
         const substituteSelectEl = document.getElementById('absence-substitute');
         const substituteHelpEl = document.getElementById('absence-substitute-help');
+        const substitutePastWarningEl = document.getElementById('absence-substitute-past-warning');
         const employeeHasAssignableManagerForJs = <?php echo $employeeHasAssignableManager ? 'true' : 'false'; ?>;
         const useAppTeamsForJs = <?php echo $useAppTeams ? 'true' : 'false'; ?>;
         const willAutoApprovePastEntry = useAppTeamsForJs && !employeeHasAssignableManagerForJs;
@@ -2259,6 +2262,7 @@ if ($mode === 'list') {
                     substituteSelectEl.removeAttribute('aria-disabled');
                 }
                 if (substituteHelpEl) substituteHelpEl.textContent = substituteHelpDefaultText;
+                if (substitutePastWarningEl) substitutePastWarningEl.hidden = true;
                 return;
             }
             const today = new Date();
@@ -2270,13 +2274,15 @@ if ($mode === 'list') {
                 historicalDefaultText.hidden = !(isPast && !willAutoApprovePastEntry);
             }
             /* For past dates, the substitute workflow is not meaningful – nobody
-             * can cover a shift that already happened. Disable the select and
-             * explain it in form-help so the user is not confused. The required
-             * flag is also dropped so type-based requirements (vacation etc.)
-             * do not block historical submission. */
+             * can cover a shift that already happened. Disable the select (a
+             * disabled field is not submitted) and explain it in form-help so
+             * the user is not confused. When a substitute was picked before the
+             * dates went retroactive, keep the choice visible and show an inline
+             * warning — the waived mandate must be announced, not silently
+             * dropped (FM-05). The required flag is also dropped so type-based
+             * requirements do not block historical submission. */
             if (substituteSelectEl) {
                 if (isPast) {
-                    substituteSelectEl.value = '';
                     substituteSelectEl.disabled = true;
                     substituteSelectEl.setAttribute('aria-disabled', 'true');
                     substituteSelectEl.required = false;
@@ -2288,6 +2294,9 @@ if ($mode === 'list') {
                         updateSubstituteRequiredState();
                     }
                 }
+            }
+            if (substitutePastWarningEl) {
+                substitutePastWarningEl.hidden = !(isPast && substituteSelectEl && substituteSelectEl.value !== '');
             }
             if (substituteGroupEl) {
                 substituteGroupEl.classList.toggle('absence-form-fieldset--disabled', isPast);
@@ -2539,8 +2548,8 @@ if ($mode === 'list') {
             if (!container) return;
             const short = container.querySelector('.reason-truncated__short');
             const full  = container.querySelector('.reason-truncated__full');
-            const expanded = container.getAttribute('aria-expanded') === 'true';
-            container.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+            const expanded = btn.getAttribute('aria-expanded') === 'true';
+            btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
             if (short) short.hidden = !expanded;
             if (full)  full.hidden  =  expanded;
             btn.textContent = expanded

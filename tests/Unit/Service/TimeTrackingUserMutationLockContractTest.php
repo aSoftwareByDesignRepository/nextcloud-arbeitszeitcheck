@@ -25,6 +25,7 @@ use OCP\IDateTimeZone;
 use OCP\IL10N;
 use OCP\IUserSession;
 use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -116,6 +117,47 @@ class TimeTrackingUserMutationLockContractTest extends TestCase
 		}
 
 		$this->assertTrue($released, 'Exclusive user mutation lock must release in finally');
+	}
+
+	public function testGetStatusServesRealEntryWhenMutationLockIsContended(): void
+	{
+		// Live-log regression (test system 2026-11-18..27, 17x level-3 traces):
+		// getStatus() ran its repair side effects under the exclusive user
+		// lock; on contention the LockedException bubbled into getStatus()'s
+		// catch-all, which fabricated a "clocked_out" / 0.0h status — even
+		// for a user with a live entry. Contention must defer the side
+		// effects, never the read.
+		$userId = 'zeus-lock-contended';
+		$expectedKey = DbLockKeys::timeTrackingUser($userId);
+
+		$entry = new TimeEntry();
+		$entry->setId(8);
+		$entry->setUserId($userId);
+		$entry->setStatus(TimeEntry::STATUS_ACTIVE);
+		$entry->setStartTime(new \DateTime('-2 hours'));
+
+		$timeEntryMapper = $this->createMock(TimeEntryMapper::class);
+		$timeEntryMapper->method('findActiveByUser')->willReturn($entry);
+		$timeEntryMapper->method('findOnBreakByUser')->willReturn(null);
+		$timeEntryMapper->method('findOverlapping')->willReturn([$entry]);
+		// Side effects must be skipped entirely while the lock is held elsewhere.
+		$timeEntryMapper->expects($this->never())->method('findStalePausedAutomaticEntries');
+
+		$lockingProvider = $this->createMock(ILockingProvider::class);
+		// DbLockGuard: initial attempt + one retry after the expired-row sweep.
+		$lockingProvider->expects($this->exactly(2))
+			->method('acquireLock')
+			->with($expectedKey, ILockingProvider::LOCK_EXCLUSIVE, $this->anything())
+			->willThrowException(new LockedException($expectedKey));
+		$lockingProvider->expects($this->never())->method('releaseLock');
+
+		$service = $this->buildService($timeEntryMapper, $lockingProvider);
+
+		$status = $service->getStatus($userId);
+
+		$this->assertSame(TimeEntry::STATUS_ACTIVE, $status['status'], 'Contended read must serve the real entry, not the clocked_out fallback');
+		$this->assertSame(8, $status['current_entry']['id']);
+		$this->assertGreaterThan(0, $status['current_session_duration']);
 	}
 
 	private function buildService(

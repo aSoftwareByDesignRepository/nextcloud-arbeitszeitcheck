@@ -514,6 +514,45 @@ $arbeitszeitCheckFormatHours = static function (float $hours): string {
                 <?php endif; ?>
 
                 <?php
+                // Suite conveyor S1 (FM-02): attention items (act-only), hidden at zero.
+                $azcAttentionItems = is_array($_['attentionItems'] ?? null) ? $_['attentionItems'] : [];
+                $azcAttentionLabels = [
+                    'attention.stamp_suggestions' => $l->t('Suggested stamps to confirm'),
+                    'attention.own_corrections' => $l->t('Your time entries awaiting review'),
+                    'attention.team_approvals' => $l->t('Team approvals waiting'),
+                ];
+                ?>
+                <?php if ($azcAttentionItems !== []): ?>
+                <section class="azc-card azc-attention" id="azc-attention" aria-labelledby="azc-attention-title">
+                    <header class="azc-card__header">
+                        <div class="azc-card__header-text">
+                            <h3 id="azc-attention-title" class="azc-card__title"><?php p($l->t('Needs attention')); ?></h3>
+                            <p class="azc-card__subtitle"><?php p($l->t('Items that need your decision. Nothing counts until you confirm.')); ?></p>
+                        </div>
+                    </header>
+                    <ul class="azc-attention__list">
+                        <?php foreach ($azcAttentionItems as $azcAtt): ?>
+                            <?php
+                            $azcAttKind = (string)($azcAtt['kind'] ?? '');
+                            $azcAttCount = max(0, (int)($azcAtt['count'] ?? 0));
+                            $azcAttLabelKey = (string)($azcAtt['labelKey'] ?? '');
+                            $azcAttLabel = $azcAttentionLabels[$azcAttLabelKey] ?? $l->t($azcAttLabelKey);
+                            $azcAttUrl = (string)($azcAtt['url'] ?? '');
+                            $azcAttSeverity = (string)($azcAtt['severity'] ?? 'info');
+                            ?>
+                            <li class="azc-attention__item azc-attention__item--<?php p($azcAttSeverity === 'warn' ? 'warn' : 'info'); ?>">
+                                <a class="azc-attention__link" href="<?php p($azcAttUrl); ?>">
+                                    <span class="azc-attention__count" aria-hidden="true"><?php p((string)$azcAttCount); ?></span>
+                                    <span class="azc-attention__label"><?php p($azcAttLabel); ?></span>
+                                    <span class="azc-attention__kind azc-visually-hidden"><?php p($azcAttKind); ?></span>
+                                </a>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </section>
+                <?php endif; ?>
+
+                <?php
                 // F16/F19b: pending suite draft stamps (TourCheck first scan,
                 // CareCheck work log). Nothing counts until the worker confirms.
                 $pendingExternalStamps = is_array($_['pendingExternalStamps'] ?? null) ? $_['pendingExternalStamps'] : [];

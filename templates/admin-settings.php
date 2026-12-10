@@ -46,6 +46,7 @@ $sectionFiles = [
 	'regional' => 'regional.php',
 	'retention' => 'retention.php',
 	'work-locations' => 'work-locations.php',
+	'connected-apps' => 'connected-apps.php',
 	'transfer' => 'transfer.php',
 	'workforce' => 'workforce.php',
 ];

@@ -179,6 +179,8 @@
 	margin: var(--azc-space-3, 0.75rem) 0 0;
 	padding-inline-start: 1.25rem;
 	color: var(--azc-text, var(--color-main-text));
+
+	list-style: disc;
 }
 
 #app-content.azc-app--settings .settings-callout-list li {

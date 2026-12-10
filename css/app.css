@@ -1283,6 +1283,12 @@ dialog .azc-icon-btn > svg,
 	line-height: var(--azc-line-tight);
 	color: var(--azc-text);
 }
+#app-content.azc-app .azc-card__subtitle {
+	margin: var(--azc-space-1, 0.25rem) 0 0;
+	font-size: var(--azc-fs-sm, 0.875rem);
+	color: var(--azc-muted, var(--color-text-maxcontrast));
+}
+
 #app-content.azc-app .azc-card__lead {
 	margin: var(--azc-space-2) 0 0;
 	max-width: 52rem;
@@ -1452,6 +1458,8 @@ dialog .azc-icon-btn > svg,
 #app-content.azc-app .azc-callout__body .azc-break-policy-summary__list {
 	margin: 0;
 	padding-inline-start: var(--azc-space-5);
+
+	list-style: disc;
 }
 /* Callout variant accents + icon wells: common/notification-surfaces.css (loaded after base callout rules) */
 #app-content.azc-app .azc-callout__title,

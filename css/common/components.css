@@ -685,6 +685,20 @@ body[data-theme-dark-highcontrast] .form-input.form-select option {
   background: none;
 }
 
+.inline-message--warning,
+.form-help--warning {
+  font-size: var(--arbeitszeitcheck-font-size-sm);
+  line-height: var(--arbeitszeitcheck-line-height-relaxed);
+  font-weight: var(--arbeitszeitcheck-font-weight-semibold);
+  color: var(--color-main-text);
+  background-color: color-mix(in srgb, var(--color-warning) 14%, var(--color-main-background));
+  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, var(--color-border));
+  border-left-width: 4px;
+  border-left-color: var(--color-warning);
+  border-radius: var(--radius-base);
+  padding: var(--space-2) var(--space-3);
+}
+
 .inline-message--success,
 .month-closure-feedback--success {
   font-size: var(--arbeitszeitcheck-font-size-sm);

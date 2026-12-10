@@ -30,6 +30,7 @@ final class AdminSettingsSectionCatalog
 	public const SECTION_RETENTION = 'retention';
 	public const SECTION_WORK_LOCATIONS = 'work-locations';
 	public const SECTION_PROJECTCHECK = 'projectcheck';
+	public const SECTION_CONNECTED_APPS = 'connected-apps';
 	public const SECTION_TRANSFER = 'transfer';
 	public const SECTION_WORKFORCE = 'workforce';
 
@@ -54,6 +55,7 @@ final class AdminSettingsSectionCatalog
 		self::SECTION_RETENTION,
 		self::SECTION_WORK_LOCATIONS,
 		self::SECTION_PROJECTCHECK,
+		self::SECTION_CONNECTED_APPS,
 		self::SECTION_TRANSFER,
 		self::SECTION_WORKFORCE,
 	];
@@ -81,7 +83,7 @@ final class AdminSettingsSectionCatalog
 			self::SECTION_TRANSFER,
 			self::SECTION_WORKFORCE,
 		],
-		'connections' => [self::SECTION_PROJECTCHECK],
+		'connections' => [self::SECTION_PROJECTCHECK, self::SECTION_CONNECTED_APPS],
 	];
 
 	/**
@@ -103,6 +105,7 @@ final class AdminSettingsSectionCatalog
 		self::SECTION_RETENTION => 'retention.php',
 		self::SECTION_WORK_LOCATIONS => 'work-locations.php',
 		self::SECTION_PROJECTCHECK => 'projectcheck', // special: shared partial
+		self::SECTION_CONNECTED_APPS => 'connected-apps.php',
 		self::SECTION_TRANSFER => 'transfer.php', // wrapper partial includes the synced pack template
 		self::SECTION_WORKFORCE => 'workforce.php',
 	];
@@ -264,6 +267,7 @@ final class AdminSettingsSectionCatalog
 			self::SECTION_RETENTION => $l->t('Retention'),
 			self::SECTION_WORK_LOCATIONS => $l->t('Locations'),
 			self::SECTION_PROJECTCHECK => $l->t('ProjectCheck'),
+			self::SECTION_CONNECTED_APPS => $l->t('Connected apps'),
 			self::SECTION_TRANSFER => $l->t('Transfer'),
 			self::SECTION_WORKFORCE => $l->t('Workforce'),
 			default => $l->t('Settings'),
@@ -285,6 +289,7 @@ final class AdminSettingsSectionCatalog
 			self::SECTION_RETENTION => $l->t('How long time records are kept before cleanup.'),
 			self::SECTION_WORK_LOCATIONS => $l->t('Manage selectable work locations, effective defaults, and the home-office migration.'),
 			self::SECTION_PROJECTCHECK => $l->t('Optional link from time entries to ProjectCheck projects.'),
+			self::SECTION_CONNECTED_APPS => $l->t('See which Check apps are connected and whether their integration is live.'),
 			self::SECTION_TRANSFER => $l->t('Export all settings and data as one encrypted file, then import it on your production instance. Review the preview before confirming.'),
 			self::SECTION_WORKFORCE => $l->t('Past-absence corrections, hour-based leave, and the year-end overtime reset.'),
 			default => '',

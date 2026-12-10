@@ -35,6 +35,30 @@ class AuditLogPresenterTest extends TestCase
 		$this->assertSame('Organisation time recording methods updated', $this->presenter->formatAction('organization_time_capture_methods_updated'));
 	}
 
+	public function testSubstituteDroppedPastDatesSuffixesMandateWaivedOnlyWhenFlagged(): void
+	{
+		$base = $this->presenter->formatAction('absence_substitute_dropped_past_dates');
+		$this->assertStringNotContainsString('mandate waived', $base);
+
+		$waived = $this->presenter->formatAction(
+			'absence_substitute_dropped_past_dates',
+			json_encode(['mandate_waived' => true])
+		);
+		$this->assertSame($base . ' (mandate waived)', $waived);
+
+		$notWaived = $this->presenter->formatAction(
+			'absence_substitute_dropped_past_dates',
+			json_encode(['mandate_waived' => false])
+		);
+		$this->assertSame($base, $notWaived);
+
+		// Other actions ignore the payload entirely.
+		$this->assertSame(
+			$this->presenter->formatAction('user_time_capture_methods_updated'),
+			$this->presenter->formatAction('user_time_capture_methods_updated', json_encode(['mandate_waived' => true]))
+		);
+	}
+
 	public function testFormatEntityTypeUsesKnownLabel(): void
 	{
 		$this->assertSame('Tariff rule set', $this->presenter->formatEntityType('tariff_rule_set'));

@@ -100,6 +100,33 @@ declare(strict_types=1);
 						</div>
 					</header>
 					<div class="azc-card__body">
+						<?php
+						// FM-04: surface which type families lose their planned-hours
+						// effect while a gate is off — an explicit opt-out must still
+						// be visible where it lives, not discovered via Minusstunden.
+						$azcLeaveEffectsOn = (bool)($settings['leaveSollEffectsEnabled'] ?? true);
+						$azcSickCreditOn = (bool)($settings['paidAbsencePlannedHoursCreditEnabled'] ?? true);
+						$azcGateWarnings = [];
+						if (!$azcLeaveEffectsOn) {
+							$azcGateWarnings[] = $l->t('Leave rules are off: approved vacation, personal and special leave and custom types marked "Counts as paid absence" no longer credit their planned hours, and unpaid or parental leave no longer remove the day\'s target — open periods accumulate minus hours.');
+						}
+						if (!$azcLeaveEffectsOn && !$azcSickCreditOn) {
+							$azcGateWarnings[] = $l->t('The sick-leave credit is off too: approved sick leave and sick-child leave create minus hours in open periods.');
+						} elseif (!$azcSickCreditOn) {
+							$azcGateWarnings[] = $l->t('The sick-leave credit is off: sick days still credit while leave rules are on — turning those off as well would create minus hours.');
+						}
+						?>
+						<?php if ($azcGateWarnings !== []): ?>
+						<div id="absence-credit-gate-warning" class="azc-callout azc-callout--warning" role="status">
+							<span class="azc-callout__icon azc-notif-icon-well" aria-hidden="true"><?php print_unescaped(\OCA\ArbeitszeitCheck\Service\IconCatalog::render('alert-triangle', 'azc-callout__icon-svg')); ?></span>
+							<div class="azc-callout__body">
+								<p class="azc-callout__title"><?php p($l->t('Some absence credits are switched off')); ?></p>
+								<?php foreach ($azcGateWarnings as $azcGateWarning): ?>
+								<p class="azc-callout__text"><?php p($azcGateWarning); ?></p>
+								<?php endforeach; ?>
+							</div>
+						</div>
+						<?php endif; ?>
 						<div class="form-group">
 							<div class="form-checkbox">
 								<input type="checkbox"

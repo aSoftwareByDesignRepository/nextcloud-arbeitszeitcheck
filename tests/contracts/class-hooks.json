@@ -6,6 +6,8 @@
 	"azc-admin-policy-live": "aria-live region alias; styled via admin-notifications-live twin, JS selects both",
 	"azc-admin-vacation-policy-layout": "page-variant marker on styled azc-admin-policy-layout (vacation policy pages)",
 	"azc-app--access-denied": "page-variant marker on .azc-app root; layout owned by .azc-denied",
+	"azc-attention": "anchor/semantic marker on styled azc-card (Needs attention section; id azc-attention deep-link)",
+	"azc-attention__kind": "machine-readable kind inside azc-visually-hidden span (test/JS data hook)",
 	"azc-auto-clockout-badge": "semantic marker on styled badge--info (auto-clockout flag)",
 	"azc-break-policy-summary": "marker on styled azc-callout--info (break rules callout)",
 	"azc-bt-admin": "page-variant marker on azc-page-stack (admin business trips)",

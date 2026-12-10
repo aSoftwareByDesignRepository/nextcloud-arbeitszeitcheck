@@ -46,14 +46,12 @@ describe('shipped l10n JavaScript catalog mirrors', () => {
 			const registrations = executeLocaleMirror(file)
 
 			expect(registrations).toHaveLength(1)
-			const [appId, payload, pluralForm] = registrations[0]
+			const [appId, payload, ...extraArgs] = registrations[0]
 			expect(appId).toBe('arbeitszeitcheck')
 			expect(payload).toEqual(catalog.translations)
-			if (catalog.pluralForm) {
-				expect(pluralForm).toBe(catalog.pluralForm)
-			} else {
-				expect(registrations[0]).toHaveLength(2)
-			}
+			expect(extraArgs).toEqual([])
+			expect(typeof catalog.pluralForm).toBe('string')
+			expect(catalog.pluralForm).toMatch(/^nplurals=\d+; plural=/)
 		})
 	}
 })

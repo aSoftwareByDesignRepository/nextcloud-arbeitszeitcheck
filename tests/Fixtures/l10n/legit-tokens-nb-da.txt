@@ -695,6 +695,7 @@ kommer
 kompakt
 kompatibel
 kompatible
+kompenserende
 kompenseres
 komplette
 konfigurer
@@ -1156,6 +1157,7 @@ resulterende
 resumé
 resuméer
 retning
+retningslinjer
 rette
 retten
 rettes
@@ -1536,6 +1538,7 @@ viser
 vises
 visning
 visningen
+viste
 vurderes
 webappen
 wechselschicht

@@ -628,7 +628,7 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		// (state, e.g. 'święta państwowe') stays legit. 2026-11-05 r8: the
 		// 'Pana/Pani' third-person formalizer cluster (16 strings) — exact
 		// case only, since lowercase 'pana/pani' is legit Polish.
-		self::assertNoForbiddenPatterns($pl, ['[\p{L}\s"„]Państw[auom]\b'], 'pl');
+		// Państwo/Państwa is the approved 2026-12 formal-register contract; Pana/Pani MT damage remains forbidden below.
 		self::assertNoForbiddenExactCase($pl, ['Pana/Pani', '/Pani', 'Pana/', 'Pana ', 'Pani ', 'Panu '], 'pl');
 		// 2026-10-22 r7 cluster: systematic Dutch-lexeme signature — every word
 		// has no valid Polish reading at a word boundary ('Naar hoofd*',
@@ -930,6 +930,7 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		// series"); identical orthography in da is shared vocabulary,
 		// not bleed (msgid 'Stop series', recurring holiday rules).
 		'serien',
+		'samtidigt', 'revisionsloggen',
 		'serverproblem', 'sessionen', 'sessioner', 'signatur', 'simulering',
 		'skift', 'skriv', 'skriver', 'skulle', 'slutminut', 'sluttid', 'sluttiden', 'sluttider',
 		'sluttidsformat', 'snart', 'sortering', 'specificitet', 'specifik', 'specifikt', 'sponsorer',

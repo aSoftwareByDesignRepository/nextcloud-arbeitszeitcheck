@@ -938,19 +938,38 @@ body.azc-license-modal-open { overflow: hidden; }
 	.azc-license-seats-table td {
 		border-bottom: none;
 		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: var(--azc-space-3, 0.75rem);
+		flex-direction: column;
+		justify-content: flex-start;
+		align-items: stretch;
+		gap: var(--azc-space-1, 0.25rem);
 	}
 
 	.azc-license-seats-table td::before {
 		content: attr(data-label);
+		display: block;
+		flex: 0 0 auto;
+		max-width: 100%;
 		font-weight: 600;
 		font-size: var(--azc-fs-xs, 0.8125rem);
 		color: var(--azc-muted, var(--color-text-maxcontrast));
+		text-align: start;
+		overflow-wrap: break-word;
 	}
 
-	.azc-license-seats-table td.actions-cell { text-align: start; }
+	.azc-license-seats-table td > * {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.azc-license-seats-table td.actions-cell {
+		text-align: start;
+		white-space: normal;
+	}
+
+	.azc-license-seats-table td.actions-cell .azc-license-table-actions {
+		flex-wrap: wrap;
+		justify-content: flex-start;
+	}
 }
 
 @media (forced-colors: active) {

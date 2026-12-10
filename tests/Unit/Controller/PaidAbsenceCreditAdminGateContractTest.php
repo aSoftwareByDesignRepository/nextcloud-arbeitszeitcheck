@@ -26,11 +26,13 @@ class PaidAbsenceCreditAdminGateContractTest extends TestCase
 		$this->assertStringContainsString("array_key_exists('paidAbsencePlannedHoursCreditEnabled', \$params)", $src);
 	}
 
-	public function testDefaultConfigIsOff(): void
+	public function testDefaultConfigIsOn(): void
 	{
+		// Statutory sick credit ships enabled — certified sick days must not
+		// create Minusstunden on a stock install (3b-3d incident, 1.13.5).
 		$src = (string)file_get_contents(dirname(__DIR__, 3) . '/lib/Constants.php');
 		$this->assertStringContainsString(
-			"CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT_DEFAULT = '0'",
+			"CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT_DEFAULT = '1'",
 			$src
 		);
 	}

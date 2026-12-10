@@ -3698,6 +3698,7 @@
 		"On break": "Na przerwie",
 		"On break · Worked: %1$s": "W przerwie · Przepracowano: %1$s",
 		"On by default — entitlement days are granted paid days off, so planned hours credit the working-time account like vacation. Turn off for an unpaid special leave; for a general unpaid variant use the built-in \"Unpaid leave\" absence type.": "Domyślnie włączone — dni uprawnień to płatne dni wolne, więc planowane godziny zasilają konto czasu pracy jak urlop. Wyłącz dla niepłatnego zwolnienia specjalnego; dla ogólnej wersji niepłatnej użyj wbudowanego typu nieobecności „Urlop bezpłatny”.",
+		"On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked \"Counts as paid absence\" are handled by the leave-rules setting above, which also covers sick leave when this option is off.": "Włączone domyślnie. Zatwierdzone zwolnienia chorobowe zaliczają zaplanowane godziny netto danego dnia na saldo nadgodzin (harmonogram tygodniowy lub grafik służb, w tym planowane dyżury sobotnie/niedzielne) — udokumentowane dni choroby nie mogą tworzyć godzin ujemnych. Wolne weekendy pozostają na 0. Zmiany przeliczają bieżące saldo za przeszłe dni chorobowe w otwartych okresach — potwierdź zgodność z układem zbiorowym lub regulaminem zakładu. Urlop bezpłatny nigdy nie jest zaliczany. Urlop, wolne oraz typy niestandardowe oznaczone \"Zaliczana jako płatna nieobecność\" obsługuje powyższa reguła urlopowa, która obejmuje również zwolnienia chorobowe, gdy ta opcja jest wyłączona.",
 		"On by default. Approved vacation, personal and special leave credit their planned net hours like worked time — a vacation day can no longer create minus hours. Custom absence types marked \"Counts as paid absence\" are covered by this setting too. Unpaid and parental leave remove the day's target instead, so they stay neutral without inventing paid hours. Applies to open (unsealed) periods and recalculates the live balance.": "Domyślnie włączone. Zatwierdzony urlop oraz zwolnienia osobiste i specjalne zaliczają swoje zaplanowane godziny netto jak czas pracy — dzień urlopu nie może już tworzyć godzin ujemnych. Niestandardowe typy nieobecności oznaczone „Zaliczana jako płatna nieobecność“ również objęte są tym ustawieniem. Urlop bezpłatny i rodzicielski usuwają zamiast tego cel danego dnia, pozostając neutralnymi bez wymyślania płatnych godzin. Dotyczy otwartych (niezamkniętych) okresów i przelicza saldo na żywo.",
 		"On call — no fixed target": "Na żądanie — brak stałego celu",
 		"On days when this local clock time does not exist (daylight-saving switch), the next valid clock time applies automatically.": "W dniach, gdy ta lokalna godzina nie istnieje (zmiana czasu), obowiązuje automatycznie najbliższa prawidłowa godzina.",
@@ -7263,6 +7264,7 @@
 		"the model has no fixed end of day": "model nie ma stałego końca dnia",
 		"the month is finalized": "miesiąc jest zamknięty",
 		"the planned end could not be resolved": "nie można było ustalić planowanego końca",
+		"the planned end is later than the run time": "planowany koniec jest późniejszy niż moment uruchomienia",
 		"the planned end is not valid": "planowany koniec jest nieprawidłowy",
 		"the planned end overlaps another entry": "planowany koniec nakłada się na inny wpis",
 		"the session started on an earlier day (scope)": "sesja rozpoczęła się w jednym z wcześniejszych dni (zakres)",
@@ -7354,8 +7356,7 @@
 		"≈ %1$s compensatory day available": "≈ %1$s dzień wolny za nadgodziny dostępny",
 		"≈ %1$s compensatory days available": "≈ %1$s dni wolne za nadgodziny dostępne",
 		"≈ %n compensatory day available": "≈ %n dzień odbioru nadgodzin dostępny",
-		"≈ %n compensatory days available": "≈ %n dni odbioru nadgodzin dostępne",
-		"the planned end is later than the run time": "planowany koniec jest późniejszy niż moment uruchomienia"
+		"≈ %n compensatory days available": "≈ %n dni odbioru nadgodzin dostępne"
 	},
 	"pluralForm": "nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);"
 }

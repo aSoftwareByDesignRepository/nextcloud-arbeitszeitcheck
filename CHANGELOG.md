@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.13.5 - 2026-12-10
+
+### Fixed
+
+- approved sick leave and sick-child leave now credit planned hours under the
+  default-on leave-effects gate: a certified sick day can no longer produce
+  minus hours on a stock install. The dedicated sick-leave credit switch now
+  defaults on and remains available as an explicit opt-out for organisations
+  whose Betriebsvereinbarung handles sick time differently
+- managers can now approve or reject absence requests that are waiting on
+  substitute approval ("substitute pending"). Previously such requests showed
+  a wrong "already decided by another manager" error and could deadlock when
+  the substitute never responded; the manager bypass is written to the audit
+  log
+- the substitute (Vertretung) drop for absence ranges that already elapsed is
+  now also applied when editing a request and is written to the audit log,
+  instead of silently discarding the named substitute
+- bulk decisions can now clear substitute-pending absence requests as well
+
 ## 1.13.4 - 2026-12-09
 
 ### Fixed

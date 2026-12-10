@@ -129,7 +129,7 @@ declare(strict_types=1);
 								</label>
 							</div>
 							<p id="paidAbsencePlannedHoursCreditEnabled-help" class="form-help">
-								<?php p($l->t('When enabled, approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday/Sunday shifts). Free weekends stay at 0. Enabling recalculates the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked "Counts as paid absence" are handled by the leave-rules setting above — this option governs the sick-leave family only.')); ?>
+								<?php p($l->t('On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked "Counts as paid absence" are handled by the leave-rules setting above, which also covers sick leave when this option is off.')); ?>
 							</p>
 						</div>
 					</div>

@@ -3698,6 +3698,7 @@
 		"On break": "In pausa",
 		"On break · Worked: %1$s": "In pausa · Lavorato: %1$s",
 		"On by default — entitlement days are granted paid days off, so planned hours credit the working-time account like vacation. Turn off for an unpaid special leave; for a general unpaid variant use the built-in \"Unpaid leave\" absence type.": "Attivo per impostazione predefinita — i giorni di diritto sono giorni liberi retribuiti, quindi le ore pianificate accreditano il conto ore come le ferie. Disattiva per un congedo speciale non retribuito; per una variante generale non retribuita usa il tipo di assenza integrato \"Congedo non retribuito\".",
+		"On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked \"Counts as paid absence\" are handled by the leave-rules setting above, which also covers sick leave when this option is off.": "Attivo per impostazione predefinita. Le assenze per malattia approvate accreditano le ore nette pianificate di quel giorno sul saldo straordinari (orario settimanale o turni di servizio, inclusi i turni di sabato/domenica pianificati) — i giorni di malattia certificati non devono creare ore negative. I fine settimana liberi restano a 0. Le modifiche ricalcolano il saldo live per i giorni di malattia passati nei periodi aperti — verifica la coerenza con il vostro accordo aziendale o contratto collettivo. L'aspettativa non retribuita non viene mai accreditata. Ferie, permessi e tipi personalizzati contrassegnati come \"Conta come assenza retribuita\" sono gestiti dalla regola per ferie e permessi qui sopra, che copre anche la malattia quando questa opzione è disattivata.",
 		"On by default. Approved vacation, personal and special leave credit their planned net hours like worked time — a vacation day can no longer create minus hours. Custom absence types marked \"Counts as paid absence\" are covered by this setting too. Unpaid and parental leave remove the day's target instead, so they stay neutral without inventing paid hours. Applies to open (unsealed) periods and recalculates the live balance.": "Attivo per impostazione predefinita. Ferie approvate e permessi personali e speciali accreditano le loro ore nette pianificate come tempo lavorato — un giorno di ferie non può più creare ore negative. I tipi di assenza personalizzati contrassegnati \"Conta come assenza retribuita\" sono coperti anche da questa impostazione. Congedo non retribuito e congedo parentale rimuovono invece l’obiettivo del giorno, restando neutri senza inventare ore retribuite. Si applica ai periodi aperti (non chiusi) e ricalcola il saldo live.",
 		"On call — no fixed target": "Su richiesta — nessun obiettivo fisso",
 		"On days when this local clock time does not exist (daylight-saving switch), the next valid clock time applies automatically.": "Nei giorni in cui quest'ora locale non esiste (cambio dell'ora legale), si applica automaticamente il primo orario valido successivo.",
@@ -7244,6 +7245,7 @@
 		"the model has no fixed end of day": "il modello non prevede un orario fisso di fine giornata",
 		"the month is finalized": "il mese è chiuso",
 		"the planned end could not be resolved": "non è stato possibile determinare la fine pianificata",
+		"the planned end is later than the run time": "la fine pianificata è successiva all’orario di esecuzione",
 		"the planned end is not valid": "la fine pianificata non è valida",
 		"the planned end overlaps another entry": "la fine pianificata si sovrappone a un’altra registrazione",
 		"the session started on an earlier day (scope)": "la sessione è iniziata in un giorno precedente (ambito)",
@@ -7335,8 +7337,7 @@
 		"≈ %1$s compensatory day available": "≈ %1$s giorno compensativo disponibile",
 		"≈ %1$s compensatory days available": "≈ %1$s giorni compensativi disponibili",
 		"≈ %n compensatory day available": "≈ %n giorno di compensazione disponibile",
-		"≈ %n compensatory days available": "≈ %n giorni di compensazione disponibili",
-		"the planned end is later than the run time": "la fine pianificata è successiva all’orario di esecuzione"
+		"≈ %n compensatory days available": "≈ %n giorni di compensazione disponibili"
 	},
 	"pluralForm": "nplurals=2; plural=(n != 1);"
 }

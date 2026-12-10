@@ -1096,6 +1096,50 @@ class AbsenceServiceTest extends TestCase
 	}
 
 	/**
+	 * Parity with createAbsence: a substitute on a fully elapsed range is
+	 * dropped (and audit-logged), never persisted into substitute_pending.
+	 */
+	public function testUpdateAbsencePastDateDropsSubstituteAndStaysPending(): void
+	{
+		$userId = 'testuser';
+		$absenceId = 225;
+		$start = (new \DateTime())->modify('-5 days');
+		$end = (clone $start)->modify('+2 days');
+
+		$absence = new Absence();
+		$absence->setId($absenceId);
+		$absence->setUserId($userId);
+		$absence->setStatus(Absence::STATUS_PENDING);
+		$absence->setType(Absence::TYPE_SICK_LEAVE);
+		$absence->setStartDate(clone $start);
+		$absence->setEndDate(clone $end);
+		$absence->setDays(3.0);
+		$absence->setSubstituteUserId(null);
+
+		$this->absenceMapper->method('find')->willReturn($absence);
+		$this->absenceMapper->method('findOverlapping')->willReturn([]);
+		$this->holidayCalendarService->method('computeWorkingDaysPerYearForUser')
+			->willReturn([(int)$start->format('Y') => 3.0]);
+		$this->holidayCalendarService->method('computeWorkingDaysForUser')->willReturn(3.0);
+		$this->absenceMapper->method('update')->willReturnCallback(static fn (Absence $a) => $a);
+
+		$actions = [];
+		$this->auditLogMapper->expects($this->exactly(2))
+			->method('logAction')
+			->willReturnCallback(function ($u, $action) use (&$actions) {
+				$actions[] = $action;
+				return new \OCA\ArbeitszeitCheck\Db\AuditLog();
+			});
+		$this->notificationService->expects($this->never())->method('notifySubstitutionRequest');
+
+		$result = $this->service->updateAbsence($absenceId, ['substitute_user_id' => 'colleague1'], $userId);
+
+		$this->assertSame(Absence::STATUS_PENDING, $result->getStatus());
+		$this->assertNull($result->getSubstituteUserId());
+		$this->assertSame(['absence_updated', 'absence_substitute_dropped_past_dates'], $actions);
+	}
+
+	/**
 	 * Test updating a non-pending absence (should fail)
 	 */
 	public function testUpdateAbsenceNotPending(): void
@@ -1247,6 +1291,96 @@ class AbsenceServiceTest extends TestCase
 		$this->expectExceptionMessage('This absence was already decided by another manager.');
 
 		$this->service->approveAbsence($absenceId, $approverId);
+	}
+
+	/**
+	 * A substitute-pending request must be decidable by an in-scope manager —
+	 * otherwise a non-responding substitute deadlocks it (3b-3d incident).
+	 */
+	public function testApproveAbsenceOnSubstitutePendingSkipsSubstituteStageWithAudit(): void
+	{
+		$userId = 'employee';
+		$approverId = 'manager';
+		$absenceId = 125;
+
+		$absence = new Absence();
+		$absence->setId($absenceId);
+		$absence->setUserId($userId);
+		$absence->setStatus(Absence::STATUS_SUBSTITUTE_PENDING);
+		$absence->setType(Absence::TYPE_SICK_LEAVE);
+		$absence->setSubstituteUserId('colleague1');
+		$absence->setStartDate((new \DateTime())->modify('-3 days'));
+		$absence->setEndDate((new \DateTime())->modify('-1 day'));
+		$absence->setDays(3.0);
+
+		$this->absenceMapper->expects($this->exactly(3))
+			->method('find')
+			->with($absenceId)
+			->willReturn($absence);
+
+		$this->absenceMapper->expects($this->once())
+			->method('update')
+			->willReturnCallback(static fn (Absence $a) => $a);
+
+		$actions = [];
+		$this->auditLogMapper->expects($this->exactly(2))
+			->method('logAction')
+			->willReturnCallback(function ($u, $action) use (&$actions) {
+				$actions[] = $action;
+				return new \OCA\ArbeitszeitCheck\Db\AuditLog();
+			});
+
+		$this->notificationService->expects($this->once())
+			->method('notifyAbsenceApproved')
+			->with($userId, $this->isType('array'));
+
+		$result = $this->service->approveAbsence($absenceId, $approverId);
+
+		$this->assertSame(Absence::STATUS_APPROVED, $result->getStatus());
+		$this->assertSame(['absence_approved', 'absence_substitute_stage_skipped'], $actions);
+	}
+
+	/**
+	 * Same bypass on the reject path — a manager must be able to decline a
+	 * substitute-pending request too, and the skip is audited.
+	 */
+	public function testRejectAbsenceOnSubstitutePendingSkipsSubstituteStageWithAudit(): void
+	{
+		$userId = 'employee';
+		$approverId = 'manager';
+		$absenceId = 126;
+
+		$absence = new Absence();
+		$absence->setId($absenceId);
+		$absence->setUserId($userId);
+		$absence->setStatus(Absence::STATUS_SUBSTITUTE_PENDING);
+		$absence->setType(Absence::TYPE_SICK_LEAVE);
+		$absence->setSubstituteUserId('colleague1');
+		$absence->setStartDate((new \DateTime())->modify('-3 days'));
+		$absence->setEndDate((new \DateTime())->modify('-1 day'));
+		$absence->setDays(3.0);
+
+		$this->absenceMapper->expects($this->exactly(3))
+			->method('find')
+			->with($absenceId)
+			->willReturn($absence);
+
+		$this->absenceMapper->expects($this->once())
+			->method('update')
+			->willReturnCallback(static fn (Absence $a) => $a);
+
+		$actions = [];
+		$this->auditLogMapper->expects($this->exactly(2))
+			->method('logAction')
+			->willReturnCallback(function ($u, $action) use (&$actions) {
+				$actions[] = $action;
+				return new \OCA\ArbeitszeitCheck\Db\AuditLog();
+			});
+
+		$result = $this->service->rejectAbsence($absenceId, $approverId, 'No coverage needed');
+
+		$this->assertSame(Absence::STATUS_REJECTED, $result->getStatus());
+		$this->assertSame(['absence_rejected', 'absence_substitute_stage_skipped'], $actions);
 	}
 
 	public function testApproveAbsenceMapsLockedExceptionToConcurrentDecision(): void
@@ -1896,7 +2030,14 @@ class AbsenceServiceTest extends TestCase
 				$persisted = $absence;
 				return $absence;
 			});
-		$this->auditLogMapper->expects($this->once())->method('logAction');
+		// absence_created + the dedicated drop entry — the discard is audited.
+		$createActions = [];
+		$this->auditLogMapper->expects($this->exactly(2))
+			->method('logAction')
+			->willReturnCallback(function ($u, $action) use (&$createActions) {
+				$createActions[] = $action;
+				return new \OCA\ArbeitszeitCheck\Db\AuditLog();
+			});
 		/* The substitute notification path must never fire for historical entries.
 		 * If it did, the substitute would receive a misleading "please approve a
 		 * shift that already happened" notification. */
@@ -1911,6 +2052,8 @@ class AbsenceServiceTest extends TestCase
 			'Substitute reference must be cleared for historical entries.');
 		$this->assertNotSame(Absence::STATUS_SUBSTITUTE_PENDING, $persisted->getStatus(),
 			'Historical entries must never enter the substitute-pending workflow.');
+		$this->assertSame(['absence_created', 'absence_substitute_dropped_past_dates'], $createActions,
+			'The silent discard must leave an audit trail.');
 	}
 
 	/**

@@ -3699,6 +3699,7 @@
 	"On break" : "På pause",
 	"On break · Worked: %1$s" : "I pausen · Jobbet: %1$s",
 	"On by default — entitlement days are granted paid days off, so planned hours credit the working-time account like vacation. Turn off for an unpaid special leave; for a general unpaid variant use the built-in \"Unpaid leave\" absence type." : "På som standard — berettigelsesdager er betalte fridager, så planlagte timer krediterer arbeidstidskontoen som ferie. Slå av for ulønnet spesialpermisjon; for en generell ulønnet variant bruk den innebygde fraværstypen \"Ulønnet permisjon\".",
+	"On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday\/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked \"Counts as paid absence\" are handled by the leave-rules setting above, which also covers sick leave when this option is off." : "På som standard. Godkjent sykefravær krediterer dagens planlagte nettotimer til overtidssaldoen (ukeplan eller vaktliste, inkludert planlagte lørdag-\/søndagsvakter) — dokumenterte sykedager skal ikke skape minustimer. Frie helger forblir 0. Endringer beregner den løpende saldoen for tidligere sykedager i åpne perioder på nytt — bekreft at det samsvarer med deres bedriftsavtale eller tariffavtale. Ulønnet permisjon krediteres aldri. Ferie, permisjon og egendefinerte typer markert \"Regnes som betalt fravær\" håndteres av fraværsregelen ovenfor, som også dekker sykefravær når dette valget er av.",
 	"On by default. Approved vacation, personal and special leave credit their planned net hours like worked time — a vacation day can no longer create minus hours. Custom absence types marked \"Counts as paid absence\" are covered by this setting too. Unpaid and parental leave remove the day's target instead, so they stay neutral without inventing paid hours. Applies to open (unsealed) periods and recalculates the live balance." : "På som standard. Godkjent ferie samt personlig og spesiell permisjon godskriver sine planlagte nettotimer som arbeidstid — en feriedag kan ikke lenger skape minustimer. Egendefinerte fraværstyper merket \"Regnes som betalt fravær\" er også dekket av denne innstillingen. Ulønnet permisjon og foreldrepermisjon fjerner i stedet dagens mål, slik at de forblir nøytrale uten å finne på lønnede timer. Gjelder for åpne (ikke forseglede) perioder og beregner live-saldoen på nytt.",
 	"On call — no fixed target" : "Etter behov — intet fast tidsmål",
 	"On days when this local clock time does not exist (daylight-saving switch), the next valid clock time applies automatically." : "Dager da dette klokkeslettet ikke finnes (sommertid), gjelder automatisk neste gyldige klokkeslett.",
@@ -7188,6 +7189,7 @@
 	"the model has no fixed end of day" : "modellen har ingen fast sluttid for arbeidsdagen",
 	"the month is finalized" : "måneden er avsluttet",
 	"the planned end could not be resolved" : "den planlagte slutten kunne ikke fastslås",
+	"the planned end is later than the run time" : "den planlagte slutten er senere enn kjøringstidspunktet",
 	"the planned end is not valid" : "den planlagte slutten er ikke gyldig",
 	"the planned end overlaps another entry" : "den planlagte slutten overlapper en annen oppføring",
 	"the session started on an earlier day (scope)" : "økten startet en tidligere dag (omfang)",
@@ -7279,8 +7281,7 @@
 	"≈ %1$s compensatory day available" : "≈ %1$s avspaseringsdag tilgjengelig",
 	"≈ %1$s compensatory days available" : "≈ %1$s avspaseringsdager tilgjengelige",
 	"≈ %n compensatory day available" : "≈ %n avspasseringsdag tilgjengelig",
-	"≈ %n compensatory days available" : "≈ %n avspasseringsdager tilgjengelige",
-	"the planned end is later than the run time" : "den planlagte slutten er senere enn kjøringstidspunktet"
+	"≈ %n compensatory days available" : "≈ %n avspasseringsdager tilgjengelige"
 	}
 );
 }});})();

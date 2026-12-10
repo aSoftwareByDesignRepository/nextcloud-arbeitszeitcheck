@@ -3699,6 +3699,7 @@
 	"On break" : "Op pauze",
 	"On break · Worked: %1$s" : "Op pauze · Gewerkt: %1$s",
 	"On by default — entitlement days are granted paid days off, so planned hours credit the working-time account like vacation. Turn off for an unpaid special leave; for a general unpaid variant use the built-in \"Unpaid leave\" absence type." : "Standaard aan — rechtdagen zijn betaalde vrije dagen, dus geplande uren schrijven de werktijdrekening bij zoals verlof. Uitschakelen voor een onbetaald bijzonder verlof; voor een algemene onbetaalde variant gebruikt u het ingebouwde afwezigheidstype \"Onbetaald verlof\".",
+	"On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday\/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked \"Counts as paid absence\" are handled by the leave-rules setting above, which also covers sick leave when this option is off." : "Standaard ingeschakeld. Goedgekeurd ziekteverlof schrijft de geplande netto-uren van die dag bij op het overwerkensaldo (weekrooster of dienstregeling, inclusief geplande zaterdag-\/zondagdiensten) — gemelde ziektedagen mogen geen minuren veroorzaken. Vrije weekends blijven op 0. Wijzigingen herberekenen het live saldo voor eerdere ziektedagen in open periodes — controleer of dit overeenkomt met uw cao of bedrijfsregeling. Onbetaald verlof wordt nooit bijgeschreven. Vakantie, verlof en aangepaste types met de markering \"Telt als betaald verlof\" worden afgehandeld via de verlofregel hierboven, die ook ziekteverlof dekt wanneer deze optie uit staat.",
 	"On by default. Approved vacation, personal and special leave credit their planned net hours like worked time — a vacation day can no longer create minus hours. Custom absence types marked \"Counts as paid absence\" are covered by this setting too. Unpaid and parental leave remove the day's target instead, so they stay neutral without inventing paid hours. Applies to open (unsealed) periods and recalculates the live balance." : "Standaard aan. Goedgekeurde vakantie en persoonlijk en bijzonder verlof schrijven hun geplande netto-uren bij als gewerkte tijd — een vakantiedag kan geen minuren meer opleveren. Aangepaste afwezigheidstypen met de markering \"Telt als betaald verlof\" vallen ook onder deze instelling. Onbetaald verlof en ouderschapsverlof schrappen in plaats daarvan de dagnorm, zodat ze neutraal blijven zonder betaalde uren te verzinnen. Geldt voor open (niet-afgesloten) periodes en herberekent het live saldo.",
 	"On call — no fixed target" : "Op oproep — geen vast doel",
 	"On days when this local clock time does not exist (daylight-saving switch), the next valid clock time applies automatically." : "Op dagen waarop dit lokale tijdstip niet bestaat (zomertijd), geldt automatisch het eerstvolgende geldige tijdstip.",
@@ -7188,6 +7189,7 @@
 	"the model has no fixed end of day" : "het model heeft geen vast einde van de dag",
 	"the month is finalized" : "de maand is afgerond",
 	"the planned end could not be resolved" : "het geplande einde kon niet worden bepaald",
+	"the planned end is later than the run time" : "het geplande einde valt later dan het tijdstip van de run",
 	"the planned end is not valid" : "het geplande einde is niet geldig",
 	"the planned end overlaps another entry" : "het geplande einde overlapt een andere registratie",
 	"the session started on an earlier day (scope)" : "de sessie is op een eerdere dag gestart (bereik)",
@@ -7279,8 +7281,7 @@
 	"≈ %1$s compensatory day available" : "≈ %1$s compensatiedag beschikbaar",
 	"≈ %1$s compensatory days available" : "≈ %1$s compensatiedagen beschikbaar",
 	"≈ %n compensatory day available" : "≈ %n compensatiedag beschikbaar",
-	"≈ %n compensatory days available" : "≈ %n compensatiedagen beschikbaar",
-	"the planned end is later than the run time" : "het geplande einde valt later dan het tijdstip van de run"
+	"≈ %n compensatory days available" : "≈ %n compensatiedagen beschikbaar"
 	}
 );
 }});})();

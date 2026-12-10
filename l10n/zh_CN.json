@@ -3698,6 +3698,7 @@
 		"On break": "休息中",
 		"On break · Worked: %1$s": "休息中 · 已工作：%1$s",
 		"On by default — entitlement days are granted paid days off, so planned hours credit the working-time account like vacation. Turn off for an unpaid special leave; for a general unpaid variant use the built-in \"Unpaid leave\" absence type.": "默认开启——权益日为带薪休息日，因此计划工时会像休假一样记入工时账户。对于无薪特别假请关闭；一般性的无薪变体请使用内置的“无薪假”缺勤类型。",
+		"On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked \"Counts as paid absence\" are handled by the leave-rules setting above, which also covers sick leave when this option is off.": "默认开启。已批准的病假将当天的计划净工时计入加班余额(每周日程或排班表,包括计划的周六/周日班次)——经证明的病假不得产生负工时。休息的周末保持为 0。更改会重新计算未结算周期内过往病假的实时余额——请确认与贵司的集体协议或企业规章一致。无薪假期从不计入。标记为\"计为带薪缺勤\"的休假、事假和自定义类型由上方的休假规则处理;当此选项关闭时,该规则同样涵盖病假。",
 		"On by default. Approved vacation, personal and special leave credit their planned net hours like worked time — a vacation day can no longer create minus hours. Custom absence types marked \"Counts as paid absence\" are covered by this setting too. Unpaid and parental leave remove the day's target instead, so they stay neutral without inventing paid hours. Applies to open (unsealed) periods and recalculates the live balance.": "默认开启。已批准的年假、事假和特别假像工时一样计入其计划净工时——年假日不再产生负工时。标记为\"计为带薪缺勤\"的自定义缺勤类型也受此设置覆盖。无薪假和育儿假改为免除当天目标，保持中性而不虚构带薪工时。适用于未封存期间，并重算实时余额。",
 		"On call — no fixed target": "按需——无固定目标",
 		"On days when this local clock time does not exist (daylight-saving switch), the next valid clock time applies automatically.": "当此本地时间不存在时（夏令时切换），自动应用下一个有效时间。",
@@ -7225,6 +7226,7 @@
 		"the model has no fixed end of day": "该模型没有固定的下班时间",
 		"the month is finalized": "该月已完成月结",
 		"the planned end could not be resolved": "无法确定计划结束时间",
+		"the planned end is later than the run time": "计划结束时间晚于运行时间",
 		"the planned end is not valid": "计划结束时间无效",
 		"the planned end overlaps another entry": "计划结束时间与另一条目重叠",
 		"the session started on an earlier day (scope)": "会话开始于较早的日期（范围）",
@@ -7316,8 +7318,7 @@
 		"≈ %1$s compensatory day available": "≈ 可用 %1$s 个补休日",
 		"≈ %1$s compensatory days available": "≈ 可用 %1$s 个补休日",
 		"≈ %n compensatory day available": "≈ %n 个调休日可用",
-		"≈ %n compensatory days available": "≈ %n 个调休日可用",
-		"the planned end is later than the run time": "计划结束时间晚于运行时间"
+		"≈ %n compensatory days available": "≈ %n 个调休日可用"
 	},
 	"pluralForm": "nplurals=1; plural=0;"
 }

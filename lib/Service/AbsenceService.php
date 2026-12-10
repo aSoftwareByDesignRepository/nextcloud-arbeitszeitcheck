@@ -253,6 +253,8 @@ class AbsenceService
 			$todayForSubstitute = $this->nowInStorage();
 			$todayForSubstitute->setTime(0, 0, 0);
 			$absenceFullyInPast = $absence->getEndDate() < $todayForSubstitute;
+			$substituteDroppedForPastDates = $substituteUserId !== null && $absenceFullyInPast;
+			$droppedSubstituteUserId = $substituteDroppedForPastDates ? $substituteUserId : null;
 			if ($absenceFullyInPast) {
 				$substituteUserId = null;
 			}
@@ -349,6 +351,20 @@ class AbsenceService
 				null,
 				$savedAbsence->getSummary()
 			);
+			if ($substituteDroppedForPastDates) {
+				/* The requester named a Vertretung that was discarded because
+				 * the range already elapsed — the drop must be traceable,
+				 * otherwise the designated person "was never recognized". */
+				$this->auditLogMapper->logAction(
+					$userId,
+					'absence_substitute_dropped_past_dates',
+					'absence',
+					$savedAbsence->getId(),
+					null,
+					['submitted_substitute_user_id' => $droppedSubstituteUserId],
+					$userId
+				);
+			}
 
 			// Auto-approve when no assignable manager exists (avoids deadlock: pending with nobody who can approve)
 			if ($savedAbsence->getStatus() === Absence::STATUS_PENDING && !$this->teamResolver->hasAssignableManagerForEmployee($userId)) {
@@ -662,8 +678,19 @@ class AbsenceService
 		if (isset($data['reason'])) {
 			$absence->setReason($data['reason']);
 		}
+		$substituteDroppedForPastDates = false;
 		if ($substituteFieldTouched) {
-			$absence->setSubstituteUserId($data['substitute_user_id'] ? (string)$data['substitute_user_id'] : null);
+			$submittedSubstituteId = $data['substitute_user_id'] ? (string)$data['substitute_user_id'] : null;
+			/* Same forward-looking rule as createAbsence: a Vertretung on an
+			 * elapsed range is meaningless and would strand the request in
+			 * substitute_pending. Drop it instead of persisting. */
+			$todayForSubstitute = $this->nowInStorage();
+			$todayForSubstitute->setTime(0, 0, 0);
+			if ($submittedSubstituteId !== null && $absence->getEndDate() !== null && $absence->getEndDate() < $todayForSubstitute) {
+				$submittedSubstituteId = null;
+				$substituteDroppedForPastDates = true;
+			}
+			$absence->setSubstituteUserId($submittedSubstituteId);
 		}
 
 		$startDate = $absence->getStartDate();
@@ -893,6 +920,17 @@ class AbsenceService
 				$oldData,
 				$updatedAbsence->getSummary()
 			);
+			if ($substituteDroppedForPastDates) {
+				$this->auditLogMapper->logAction(
+					$userId,
+					'absence_substitute_dropped_past_dates',
+					'absence',
+					$updatedAbsence->getId(),
+					$oldData,
+					$updatedAbsence->getSummary(),
+					$userId
+				);
+			}
 
 			$this->invalidateVacationStatsAfterCommit($updatedAbsence->getUserId());
 
@@ -1275,11 +1313,16 @@ class AbsenceService
 			if (!$absence) {
 				throw new \Exception($this->l10n->t('Absence not found'));
 			}
-			if ($absence->getStatus() !== Absence::STATUS_PENDING) {
+			if (!in_array($absence->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING], true)) {
 				throw new ConcurrentDecisionException(
 					$this->l10n->t('This absence was already decided by another manager.')
 				);
 			}
+			/* An in-scope manager may decide a substitute-pending request
+			 * directly — the substitute stage is a coverage acknowledgement,
+			 * not a compliance signature, and without this exit a non-responding
+			 * substitute deadlocks the request. The bypass is audit-logged. */
+			$substituteStageSkipped = $absence->getStatus() === Absence::STATUS_SUBSTITUTE_PENDING;
 			// Re-assert under the month-closure locks.
 			$this->assertAbsenceMutable($absence);
 
@@ -1349,6 +1392,17 @@ class AbsenceService
 				$updatedAbsence->getSummary(),
 				$approverId
 			);
+			if ($substituteStageSkipped) {
+				$this->auditLogMapper->logAction(
+					$updatedAbsence->getUserId(),
+					'absence_substitute_stage_skipped',
+					'absence',
+					$updatedAbsence->getId(),
+					$oldData,
+					$updatedAbsence->getSummary(),
+					$approverId
+				);
+			}
 
 			$this->invalidateVacationStatsAfterCommit($updatedAbsence->getUserId());
 
@@ -1416,11 +1470,13 @@ class AbsenceService
 			if (!$absence) {
 				throw new \Exception($this->l10n->t('Absence not found'));
 			}
-			if ($absence->getStatus() !== Absence::STATUS_PENDING) {
+			if (!in_array($absence->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING], true)) {
 				throw new ConcurrentDecisionException(
 					$this->l10n->t('This absence was already decided by another manager.')
 				);
 			}
+			// Same manager bypass as approveAbsence — audit-logged below.
+			$substituteStageSkipped = $absence->getStatus() === Absence::STATUS_SUBSTITUTE_PENDING;
 			// Re-assert under the month-closure locks.
 			$this->assertAbsenceMutable($absence);
 
@@ -1444,6 +1500,17 @@ class AbsenceService
 				$updatedAbsence->getSummary(),
 				$approverId
 			);
+			if ($substituteStageSkipped) {
+				$this->auditLogMapper->logAction(
+					$updatedAbsence->getUserId(),
+					'absence_substitute_stage_skipped',
+					'absence',
+					$updatedAbsence->getId(),
+					$oldData,
+					$updatedAbsence->getSummary(),
+					$approverId
+				);
+			}
 
 			$this->invalidateVacationStatsAfterCommit($updatedAbsence->getUserId());
 

@@ -7,14 +7,15 @@ declare(strict_types=1);
  *
  * Two gates, one matrix ({@see AbsenceTypeCatalog::sollEffect}):
  *
- * - `paid_absence_planned_hours_credit` (opt-in, default off): approved
- *   `sick_leave` / `child_sick` on a planned day (weekday schedule, DutyCheck
- *   rotation incl. Sat/Sun, or legacy Mon–Fri daily hours) add those planned
- *   net hours to overtime Ist.
  * - `leave_soll_effects` (default on): approved `vacation` / `personal_leave` /
- *   `special_leave` credit the same way — leave pay continuation is not an org
+ *   `special_leave` credit planned hours — leave pay continuation is not an org
  *   policy choice — while `unpaid_leave` / `parental_leave` *reduce* the day's
  *   Soll instead of crediting Ist (contract suspended: neutral, never paid).
+ *   The statutory sick family (`sick_leave` / `child_sick`) credits under this
+ *   same gate — certified sick days must never create Minusstunden.
+ * - `paid_absence_planned_hours_credit` (default on): legacy sick-family
+ *   opt-in, kept as an explicit additional enable so sick credit still works
+ *   for orgs that run with `leave_soll_effects` off.
  * - Custom types with `soll_credit` credit when EITHER gate is on (OR): the
  *   flag is an explicit "paid absence" intent that belongs to the leave
  *   family, so `leave_soll_effects` covers them and the sick opt-in keeps
@@ -86,6 +87,16 @@ class PaidAbsencePlannedHoursCreditService
 		Absence::TYPE_VACATION,
 		Absence::TYPE_PERSONAL_LEAVE,
 		Absence::TYPE_SPECIAL_LEAVE,
+	];
+
+	/**
+	 * Statutory sick family — credited under the leave-effects gate (default
+	 * on) OR the legacy sick opt-in, so stock config can never produce
+	 * Minusstunden for certified sick days.
+	 */
+	private const SICK_CREDIT_TYPES = [
+		Absence::TYPE_SICK_LEAVE,
+		Absence::TYPE_CHILD_SICK,
 	];
 
 	/**
@@ -709,6 +720,13 @@ class PaidAbsencePlannedHoursCreditService
 	{
 		if (in_array($type, self::LEAVE_CREDIT_TYPES, true)) {
 			return $this->isLeaveEffectsEnabled();
+		}
+		if (in_array($type, self::SICK_CREDIT_TYPES, true)) {
+			/* Sick leave pay continuation is statutory (EFZG), not an org
+			 * policy choice: credit under the default-on leave gate. The
+			 * dedicated opt-in survives as an explicit additional enable for
+			 * orgs that run with leave effects off. */
+			return $this->isLeaveEffectsEnabled() || $this->isEnabled();
 		}
 		if (AbsenceTypeCatalog::isCustom($type)) {
 			return $this->isEnabled() || $this->isLeaveEffectsEnabled();

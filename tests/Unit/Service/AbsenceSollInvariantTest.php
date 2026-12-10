@@ -16,6 +16,7 @@ declare(strict_types=1);
 
 namespace OCA\ArbeitszeitCheck\Tests\Unit\Service;
 
+use OCA\ArbeitszeitCheck\Constants;
 use OCA\ArbeitszeitCheck\Db\Absence;
 use OCA\ArbeitszeitCheck\Db\AbsenceMapper;
 use OCA\ArbeitszeitCheck\Db\TimeEntryMapper;
@@ -151,17 +152,46 @@ class AbsenceSollInvariantTest extends TestCase
 	}
 
 	/**
-	 * The sick opt-in stays an explicit org decision: with only the leave flag
-	 * on, sick leave still shows the raw −40 h while vacation is covered.
+	 * Statutory sick leave credits under EITHER gate: the default-on leave
+	 * gate covers it (a stock install can never produce sick Minusstunden),
+	 * and the legacy opt-in still works when leave effects are off. Only with
+	 * BOTH gates off does a sick day hit the balance.
 	 */
-	public function testSickGateOffLeavesVacationWorking(): void
+	public function testSickLeaveCreditsUnderEitherGate(): void
 	{
-		$sick = $this->overtimeService(Absence::TYPE_SICK_LEAVE, '0', '1')
+		$leaveGateOnly = $this->overtimeService(Absence::TYPE_SICK_LEAVE, '0', '1')
 			->calculateOvertime('alice', new \DateTime(self::WEEK_START), new \DateTime(self::WEEK_END));
-		$this->assertEqualsWithDelta(-40.0, $sick['overtime_hours'], 0.01);
+		$this->assertEqualsWithDelta(0.0, $leaveGateOnly['overtime_hours'], 0.01);
+		$this->assertEqualsWithDelta(40.0, $leaveGateOnly['absence_credit_hours'], 0.01);
 
-		$vacation = $this->overtimeService(Absence::TYPE_VACATION, '0', '1')
+		$sickOptInOnly = $this->overtimeService(Absence::TYPE_SICK_LEAVE, '1', '0')
 			->calculateOvertime('alice', new \DateTime(self::WEEK_START), new \DateTime(self::WEEK_END));
-		$this->assertEqualsWithDelta(0.0, $vacation['overtime_hours'], 0.01);
+		$this->assertEqualsWithDelta(0.0, $sickOptInOnly['overtime_hours'], 0.01);
+		$this->assertEqualsWithDelta(40.0, $sickOptInOnly['absence_credit_hours'], 0.01);
+
+		$bothOff = $this->overtimeService(Absence::TYPE_SICK_LEAVE, '0', '0')
+			->calculateOvertime('alice', new \DateTime(self::WEEK_START), new \DateTime(self::WEEK_END));
+		$this->assertEqualsWithDelta(-40.0, $bothOff['overtime_hours'], 0.01);
+	}
+
+	/**
+	 * The 3b-3d incident: a stock install must credit certified sick days —
+	 * the "balance heals itself after the update" promise covers sick too.
+	 */
+	public function testApprovedSickLeaveCreditsUnderDefaultConfig(): void
+	{
+		$service = $this->overtimeService(
+			Absence::TYPE_SICK_LEAVE,
+			Constants::CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT_DEFAULT,
+			Constants::CONFIG_LEAVE_SOLL_EFFECTS_DEFAULT,
+		);
+		$result = $service->calculateOvertime(
+			'alice',
+			new \DateTime(self::WEEK_START),
+			new \DateTime(self::WEEK_END),
+		);
+
+		$this->assertEqualsWithDelta(0.0, $result['overtime_hours'], 0.01);
+		$this->assertEqualsWithDelta(40.0, $result['absence_credit_hours'], 0.01);
 	}
 }

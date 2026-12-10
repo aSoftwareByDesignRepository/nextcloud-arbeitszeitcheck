@@ -1952,7 +1952,7 @@ class AbsenceController extends Controller
 					'error' => $this->l10n->t('Absence not found')
 				], Http::STATUS_NOT_FOUND);
 			}
-			if ($absence->getStatus() !== Absence::STATUS_PENDING) {
+			if (!in_array($absence->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING], true)) {
 				return new JSONResponse([
 					'success' => false,
 					'error' => $this->l10n->t('This absence was already decided by another manager.'),
@@ -2013,7 +2013,7 @@ class AbsenceController extends Controller
 					'error' => $this->l10n->t('Absence not found')
 				], Http::STATUS_NOT_FOUND);
 			}
-			if ($absence->getStatus() !== Absence::STATUS_PENDING) {
+			if (!in_array($absence->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING], true)) {
 				return new JSONResponse([
 					'success' => false,
 					'error' => $this->l10n->t('This absence was already decided by another manager.'),

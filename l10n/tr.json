@@ -3698,6 +3698,7 @@
 		"On break": "Molada",
 		"On break · Worked: %1$s": "Molada · Çalışılan: %1$s",
 		"On by default — entitlement days are granted paid days off, so planned hours credit the working-time account like vacation. Turn off for an unpaid special leave; for a general unpaid variant use the built-in \"Unpaid leave\" absence type.": "Varsayılan olarak açık — hak ediş günleri ücretli izin günleridir, bu nedenle planlanan saatler çalışma süresi hesabına tatil gibi kredilenir. Ücretsiz özel izin için kapatın; genel ücretsiz bir varyant için yerleşik \"Ücretsiz izin\" devamsızlık türünü kullanın.",
+		"On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked \"Counts as paid absence\" are handled by the leave-rules setting above, which also covers sick leave when this option is off.": "Varsayılan olarak açık. Onaylı hastalık izinleri, o günün planlanan net saatlerini fazla mesai bakiyesine yazar (haftalık program veya vardiya listesi, planlı Cumartesi/Pazar vardiyaları dahil) — belgeli hasta günleri eksi saat oluşturmamalıdır. Boş hafta sonları 0'da kalır. Değişiklikler, açık dönemlerdeki geçmiş hasta günleri için canlı bakiyeyi yeniden hesaplar — işyeri sözleşmeniz veya toplu iş sözleşmenizle uyumlu olduğunu doğrulayın. Ücretsiz izin asla yazılmaz. \"Ücretli devamsızlık sayılır\" işaretli tatil, izin ve özel türler yukarıdaki izin kuralı tarafından işlenir; bu kural, bu seçenek kapalıyken hastalık izinlerini de kapsar.",
 		"On by default. Approved vacation, personal and special leave credit their planned net hours like worked time — a vacation day can no longer create minus hours. Custom absence types marked \"Counts as paid absence\" are covered by this setting too. Unpaid and parental leave remove the day's target instead, so they stay neutral without inventing paid hours. Applies to open (unsealed) periods and recalculates the live balance.": "Varsayılan olarak açık. Onaylı yıllık izin, kişisel ve özel izinler, planlanan net saatlerini çalışılmış gibi değerlendirir — bir izin günü artık eksi saat oluşturamaz. \"Ücretli devamsızlık sayılır\" olarak işaretlenmiş özel devamsızlık türleri de bu ayar kapsamındadır. Ücretsiz ve ebeveyn izni bunun yerine günün hedefini kaldırır; böylece ücretli saat uydurmadan nötr kalırlar. Açık (mühürlenmemiş) dönemlere uygulanır ve canlı bakiyeyi yeniden hesaplar.",
 		"On call — no fixed target": "Talep üzerine — sabit hedef yok",
 		"On days when this local clock time does not exist (daylight-saving switch), the next valid clock time applies automatically.": "Bu yerel saatin var olmadığı günlerde (yaz saati geçişi), otomatik olarak bir sonraki geçerli saat uygulanır.",
@@ -7225,6 +7226,7 @@
 		"the model has no fixed end of day": "modelin sabit bir gün sonu yok",
 		"the month is finalized": "ay kapatıldı",
 		"the planned end could not be resolved": "planlanan bitiş belirlenemedi",
+		"the planned end is later than the run time": "planlanan bitiş çalıştırma zamanından sonra",
 		"the planned end is not valid": "planlanan bitiş geçerli değil",
 		"the planned end overlaps another entry": "planlanan bitiş başka bir kayıtla çakışıyor",
 		"the session started on an earlier day (scope)": "oturum daha önceki bir gün başladı (kapsam)",
@@ -7316,8 +7318,7 @@
 		"≈ %1$s compensatory day available": "≈ %1$s denkleştirme günü kullanılabilir",
 		"≈ %1$s compensatory days available": "≈ %1$s denkleştirme günü kullanılabilir",
 		"≈ %n compensatory day available": "≈ %n denkleştirme günü mevcut",
-		"≈ %n compensatory days available": "≈ %n denkleştirme günü mevcut",
-		"the planned end is later than the run time": "planlanan bitiş çalıştırma zamanından sonra"
+		"≈ %n compensatory days available": "≈ %n denkleştirme günü mevcut"
 	},
 	"pluralForm": "nplurals=1; plural=0;"
 }

@@ -3699,6 +3699,7 @@
 	"On break" : "On break",
 	"On break · Worked: %1$s" : "On break · Worked: %1$s",
 	"On by default — entitlement days are granted paid days off, so planned hours credit the working-time account like vacation. Turn off for an unpaid special leave; for a general unpaid variant use the built-in \"Unpaid leave\" absence type." : "On by default — entitlement days are granted paid days off, so planned hours credit the working-time account like vacation. Turn off for an unpaid special leave; for a general unpaid variant use the built-in \"Unpaid leave\" absence type.",
+	"On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday\/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked \"Counts as paid absence\" are handled by the leave-rules setting above, which also covers sick leave when this option is off." : "On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday\/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked \"Counts as paid absence\" are handled by the leave-rules setting above, which also covers sick leave when this option is off.",
 	"On by default. Approved vacation, personal and special leave credit their planned net hours like worked time — a vacation day can no longer create minus hours. Custom absence types marked \"Counts as paid absence\" are covered by this setting too. Unpaid and parental leave remove the day's target instead, so they stay neutral without inventing paid hours. Applies to open (unsealed) periods and recalculates the live balance." : "On by default. Approved vacation, personal and special leave credit their planned net hours like worked time — a vacation day can no longer create minus hours. Custom absence types marked \"Counts as paid absence\" are covered by this setting too. Unpaid and parental leave remove the day's target instead, so they stay neutral without inventing paid hours. Applies to open (unsealed) periods and recalculates the live balance.",
 	"On call — no fixed target" : "On call — no fixed target",
 	"On days when this local clock time does not exist (daylight-saving switch), the next valid clock time applies automatically." : "On days when this local clock time does not exist (daylight-saving switch), the next valid clock time applies automatically.",
@@ -7188,6 +7189,7 @@
 	"the model has no fixed end of day" : "the model has no fixed end of day",
 	"the month is finalized" : "the month is finalized",
 	"the planned end could not be resolved" : "the planned end could not be resolved",
+	"the planned end is later than the run time" : "the planned end is later than the run time",
 	"the planned end is not valid" : "the planned end is not valid",
 	"the planned end overlaps another entry" : "the planned end overlaps another entry",
 	"the session started on an earlier day (scope)" : "the session started on an earlier day (scope)",
@@ -7279,8 +7281,7 @@
 	"≈ %1$s compensatory day available" : "≈ %1$s compensatory day available",
 	"≈ %1$s compensatory days available" : "≈ %1$s compensatory days available",
 	"≈ %n compensatory day available" : "≈ %n compensatory day available",
-	"≈ %n compensatory days available" : "≈ %n compensatory days available",
-	"the planned end is later than the run time" : "the planned end is later than the run time"
+	"≈ %n compensatory days available" : "≈ %n compensatory days available"
 	}
 );
 }});})();

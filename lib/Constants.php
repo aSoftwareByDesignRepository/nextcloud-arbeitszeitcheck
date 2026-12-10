@@ -634,7 +634,7 @@ final class Constants
 	public const CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT = 'paid_absence_planned_hours_credit';
 
 	/** Default for {@see CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT}. */
-	public const CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT_DEFAULT = '0';
+	public const CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT_DEFAULT = '1';
 
 	/**
 	 * When "1", the leave Soll matrix applies: approved vacation, personal

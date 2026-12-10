@@ -3699,6 +3699,7 @@
 	"On break" : "In Pause",
 	"On break · Worked: %1$s" : "In Pause · Gearbeitet: %1$s",
 	"On by default — entitlement days are granted paid days off, so planned hours credit the working-time account like vacation. Turn off for an unpaid special leave; for a general unpaid variant use the built-in \"Unpaid leave\" absence type." : "Standardmäßig aktiviert — Anspruchstage werden als bezahlte freie Tage gewährt, sodass geplante Stunden dem Arbeitszeitkonto wie Urlaub gutgeschrieben werden. Für unbezahlte Sonderfreistellung deaktivieren; für eine allgemeine unbezahlte Variante die integrierte Abwesenheitsart „Unbezahlter Urlaub“ verwenden.",
+	"On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday\/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked \"Counts as paid absence\" are handled by the leave-rules setting above, which also covers sick leave when this option is off." : "Standardmäßig aktiviert. Genehmigte Krankmeldungen schreiben die geplanten Nettostunden des Tages dem Überstundensaldo gut (Wochenplan oder Dienstplan, einschließlich geplanter Samstag-\/Sonntagsschichten) — ärztlich bescheinigte Kranktage dürfen keine Minusstunden erzeugen. Freie Wochenenden bleiben bei 0. Änderungen berechnen den Live-Saldo für vergangene Kranktage in offenen Zeiträumen neu — bitte prüfen Sie die Übereinstimmung mit Ihrer Betriebsvereinbarung oder Ihrem Tarifvertrag. Unbezahlte Freistellung wird nie gutgeschrieben. Urlaub, Freistellung und benutzerdefinierte Typen mit der Markierung \"Zählt als bezahlte Abwesenheit\" werden über die obige Abwesenheitsregel abgewickelt, die Kranktage ebenfalls abdeckt, wenn diese Option deaktiviert ist.",
 	"On by default. Approved vacation, personal and special leave credit their planned net hours like worked time — a vacation day can no longer create minus hours. Custom absence types marked \"Counts as paid absence\" are covered by this setting too. Unpaid and parental leave remove the day's target instead, so they stay neutral without inventing paid hours. Applies to open (unsealed) periods and recalculates the live balance." : "Standardmäßig aktiv. Genehmigter Urlaub sowie persönliche und besondere Abwesenheit schreiben ihre geplanten Netto-Stunden wie Arbeitszeit gut — ein Urlaubstag kann keine Minusstunden mehr erzeugen. Eigene Abwesenheitsarten mit der Markierung „Zählt als bezahlte Abwesenheit“ fallen ebenfalls unter diese Einstellung. Unbezahlte Abwesenheit und Elternzeit streichen stattdessen das Tages-Soll, bleiben also neutral, ohne bezahlte Stunden zu erfinden. Gilt für offene (nicht abgeschlossene) Zeiträume und berechnet den Live-Saldo neu.",
 	"On call — no fixed target" : "Auf Abruf — kein festes Ziel",
 	"On days when this local clock time does not exist (daylight-saving switch), the next valid clock time applies automatically." : "An Tagen, an denen diese lokale Uhrzeit nicht existiert (Sommerzeitumstellung), gilt automatisch die nächste gültige Uhrzeit.",
@@ -7188,6 +7189,7 @@
 	"the model has no fixed end of day" : "das Modell hat kein festes Tagesende",
 	"the month is finalized" : "der Monat ist abgeschlossen",
 	"the planned end could not be resolved" : "das geplante Ende konnte nicht ermittelt werden",
+	"the planned end is later than the run time" : "das geplante Ende liegt nach dem aktuellen Laufzeitpunkt",
 	"the planned end is not valid" : "das geplante Ende ist ungültig",
 	"the planned end overlaps another entry" : "das geplante Ende überschneidet sich mit einem anderen Eintrag",
 	"the session started on an earlier day (scope)" : "die Sitzung begann an einem früheren Tag (Umfang)",
@@ -7279,8 +7281,7 @@
 	"≈ %1$s compensatory day available" : "≈ %1$s Ausgleichstag verfügbar",
 	"≈ %1$s compensatory days available" : "≈ %1$s Ausgleichstage verfügbar",
 	"≈ %n compensatory day available" : "≈ %n Abbummeltag verfügbar",
-	"≈ %n compensatory days available" : "≈ %n Abbummeltage verfügbar",
-	"the planned end is later than the run time" : "das geplante Ende liegt nach dem aktuellen Laufzeitpunkt"
+	"≈ %n compensatory days available" : "≈ %n Abbummeltage verfügbar"
 	}
 );
 }});})();

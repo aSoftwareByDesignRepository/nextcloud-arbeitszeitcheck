@@ -200,7 +200,7 @@ class PaidAbsenceCreditBreakdownTest extends TestCase
 
 	public function testSickBehindClosedGateIsGateDisabled(): void
 	{
-		$this->flags('0', '1'); // leave on, sick opt-in off
+		$this->flags('0', '0'); // sick is gate_disabled only with BOTH gates closed
 		$this->withAbsences([
 			$this->absence(Absence::TYPE_SICK_LEAVE, Absence::STATUS_APPROVED, '2026-09-14', '2026-09-14'),
 		]);

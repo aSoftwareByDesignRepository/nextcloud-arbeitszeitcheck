@@ -4251,8 +4251,13 @@ class ManagerController extends Controller
 					'error' => $this->l10n->t('Absence not found')
 				], Http::STATUS_NOT_FOUND);
 			}
-			// Already decided → 409 so clients uniformly refresh (same envelope as time-entry races).
-			if ($absence->getStatus() !== \OCA\ArbeitszeitCheck\Db\Absence::STATUS_PENDING) {
+			// substitute_pending is decidable too — the service closes the
+			// substitute stage implicitly (audited). Only truly decided
+			// states collapse to the 409 already_decided envelope.
+			if (!in_array($absence->getStatus(), [
+				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_PENDING,
+				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_SUBSTITUTE_PENDING,
+			], true)) {
 				return new JSONResponse([
 					'success' => false,
 					'error' => $this->l10n->t('This absence was already decided by another manager.'),
@@ -4317,7 +4322,10 @@ class ManagerController extends Controller
 					'error' => $this->l10n->t('Absence not found')
 				], Http::STATUS_NOT_FOUND);
 			}
-			if ($absence->getStatus() !== \OCA\ArbeitszeitCheck\Db\Absence::STATUS_PENDING) {
+			if (!in_array($absence->getStatus(), [
+				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_PENDING,
+				\OCA\ArbeitszeitCheck\Db\Absence::STATUS_SUBSTITUTE_PENDING,
+			], true)) {
 				return new JSONResponse([
 					'success' => false,
 					'error' => $this->l10n->t('This absence was already decided by another manager.'),

@@ -177,7 +177,7 @@ final class ManagerBulkDecisionService
 
 			$decidable = match ($type) {
 				'time_entry' => $entity->getStatus() === TimeEntry::STATUS_PENDING_APPROVAL,
-				'absence' => $entity->getStatus() === Absence::STATUS_PENDING,
+				'absence' => in_array($entity->getStatus(), [Absence::STATUS_PENDING, Absence::STATUS_SUBSTITUTE_PENDING], true),
 				default => $entity->getStatus() === BusinessTrip::STATUS_SUBMITTED,
 			};
 			if (!$decidable) {

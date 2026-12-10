@@ -3699,6 +3699,7 @@
 	"On break" : "В перерыве",
 	"On break · Worked: %1$s" : "На перерыве · Работает: %1$s",
 	"On by default — entitlement days are granted paid days off, so planned hours credit the working-time account like vacation. Turn off for an unpaid special leave; for a general unpaid variant use the built-in \"Unpaid leave\" absence type." : "По умолчанию включено — дни права являются оплачиваемыми выходными, поэтому плановые часы начисляются на рабочий счёт как отпуск. Отключите для неоплачиваемого специального отпуска; для общего неоплачиваемого варианта используйте встроенный тип отсутствия «Неоплачиваемый отпуск».",
+	"On by default. Approved sick leave credits the planned net hours for that day into the overtime balance (weekday schedule or duty roster, including planned Saturday\/Sunday shifts) — certified sick days must not create minus hours. Free weekends stay at 0. Changes recalculate the live balance for past sick days in open periods — confirm this matches your Betriebsvereinbarung or Tarifvertrag. Unpaid leave is never credited. Vacation, leave and custom types marked \"Counts as paid absence\" are handled by the leave-rules setting above, which also covers sick leave when this option is off." : "Включено по умолчанию. Одобренные больничные засчитывают запланированные чистые часы дня в баланс сверхурочных (недельный график или сменное расписание, включая запланированные субботние\/воскресные смены) — подтверждённые больничные дни не должны создавать минусовые часы. Свободные выходные остаются на 0. Изменения пересчитывают текущий баланс за прошлые больничные дни в открытых периодах — проверьте соответствие коллективному договору или локальному соглашению. Неоплачиваемый отпуск никогда не засчитывается. Отпуск, отгулы и пользовательские типы с отметкой \"Засчитывается как оплачиваемое отсутствие\" обрабатываются правилом отпусков выше, которое также покрывает больничные, когда эта опция выключена.",
 	"On by default. Approved vacation, personal and special leave credit their planned net hours like worked time — a vacation day can no longer create minus hours. Custom absence types marked \"Counts as paid absence\" are covered by this setting too. Unpaid and parental leave remove the day's target instead, so they stay neutral without inventing paid hours. Applies to open (unsealed) periods and recalculates the live balance." : "По умолчанию включено. Одобренный отпуск, личные и особые отсутствия зачисляют свои запланированные чистые часы как отработанное время — день отпуска больше не может создавать минус-часы. Пользовательские типы отсутствий с отметкой «Засчитывается как оплачиваемое отсутствие» также подпадают под эту настройку. Неоплачиваемый отпуск и отпуск по уходу за ребёнком вместо этого убирают цель дня, поэтому остаются нейтральными, не выдумывая оплачиваемых часов. Применяется к открытым (незавершённым) периодам и пересчитывает текущий баланс.",
 	"On call — no fixed target" : "Звонок — нет фиксированной цели",
 	"On days when this local clock time does not exist (daylight-saving switch), the next valid clock time applies automatically." : "В дни, когда это локальное время не существует (переход на летнее время), автоматически применяется ближайшее действительное время.",
@@ -7188,6 +7189,7 @@
 	"the model has no fixed end of day" : "в модели нет фиксированного окончания рабочего дня",
 	"the month is finalized" : "месяц закрыт",
 	"the planned end could not be resolved" : "не удалось определить запланированное окончание",
+	"the planned end is later than the run time" : "запланированное окончание позже момента запуска",
 	"the planned end is not valid" : "запланированное окончание недействительно",
 	"the planned end overlaps another entry" : "запланированное окончание пересекается с другой записью",
 	"the session started on an earlier day (scope)" : "сессия началась в более ранний день (область)",
@@ -7279,8 +7281,7 @@
 	"≈ %1$s compensatory day available" : "Компенсационный день %1$s",
 	"≈ %1$s compensatory days available" : "Компенсационные дни %1$s доступны",
 	"≈ %n compensatory day available" : "Компенсационный день %n",
-	"≈ %n compensatory days available" : "Компенсационные дни %n доступны",
-	"the planned end is later than the run time" : "запланированное окончание позже момента запуска"
+	"≈ %n compensatory days available" : "Компенсационные дни %n доступны"
 	}
 );
 }});})();

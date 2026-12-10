@@ -541,10 +541,10 @@ class PaidAbsencePlannedHoursCreditServiceTest extends TestCase
 		$this->assertSame(0, $result['days_credited']);
 	}
 
-	public function testSickLeaveStillRequiresOptInWhenLeaveEffectsOn(): void
+	public function testSickLeaveCreditsUnderLeaveGateWithoutOptIn(): void
 	{
-		// Leave effects ON alone must not silently enable Entgeltausfall —
-		// that stays an explicit org decision.
+		// Statutory sick credit follows the default-on leave gate — the sick
+		// opt-in is only an additional enable when leave effects are off.
 		$this->flags('0', '1');
 		$this->rotation->method('isEnabledForOrg')->willReturn(true);
 		$this->rotation->method('dayNetHoursForUser')->willReturn(8.0);
@@ -560,8 +560,8 @@ class PaidAbsencePlannedHoursCreditServiceTest extends TestCase
 			new \DateTime('2026-09-10'),
 		);
 
-		$this->assertSame(0.0, $result['hours']);
-		$this->assertSame(0, $result['days_credited']);
+		$this->assertSame(16.0, $result['hours']);
+		$this->assertSame(2, $result['days_credited']);
 	}
 
 	public function testPersonalAndSpecialLeaveCreditUnderLeaveEffects(): void

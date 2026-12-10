@@ -49,11 +49,15 @@ class MissingTimeEntryJobTest extends TestCase
 	private $userWorkingTimeModelMapper;
 	/** @var WorkingTimeModelMapper&MockObject */
 	private $workingTimeModelMapper;
+	/** @var ITimeFactory&MockObject */
+	private $timeFactory;
 	/** @var MissingTimeEntryJob */
 	private $job;
 
 	/** App timezone the injected real TimeZoneService resolves (per test). */
 	private string $appTimezone = 'UTC';
+	/** Instant returned by the injected clock (ISO-8601 with explicit offset). */
+	private string $frozenIso = '2026-01-15T08:00:00+00:00';
 
 	protected function setUp(): void
 	{
@@ -82,8 +86,19 @@ class MissingTimeEntryJobTest extends TestCase
 		$userSession->method('getUser')->willReturn(null);
 		$timeZoneService = new TimeZoneService($this->config, $dateTimeZone, $userSession, new NullLogger());
 
+		$this->timeFactory = $this->createMock(ITimeFactory::class);
+		$this->timeFactory->method('getDateTime')->willReturnCallback(
+			function (string $time = 'now', ?\DateTimeZone $timezone = null): \DateTime {
+				$dt = new \DateTime($this->frozenIso);
+				if ($timezone !== null) {
+					$dt->setTimezone($timezone);
+				}
+				return $dt;
+			}
+		);
+
 		$this->job = new MissingTimeEntryJob(
-			$this->createMock(ITimeFactory::class),
+			$this->timeFactory,
 			$this->timeEntryMapper,
 			$this->absenceMapper,
 			$this->holidayService,
@@ -109,12 +124,13 @@ class MissingTimeEntryJobTest extends TestCase
 
 	public function testRunReturnsEarlyOutsideTargetHour(): void
 	{
-		// App TZ is NOT at hour 9 while the SERVER clock is — the gate
-		// must follow the app timezone and stay silent (FM-02). The old
-		// server-clock gate would have proceeded here.
-		$this->appTimezone = $this->timezoneNotAtHour(9);
+		// Europe/Berlin is at 10:00 on the frozen instant while the UTC host
+		// clock is at 9:00 — the gate must follow the app timezone and stay
+		// silent even when the host default zone is inside the target hour.
+		$this->appTimezone = 'Europe/Berlin';
+		$this->frozenIso = '2026-01-15T09:00:00+00:00';
 		$previousTz = date_default_timezone_get();
-		date_default_timezone_set($this->timezoneAtHour(9));
+		date_default_timezone_set('UTC');
 		try {
 			$this->userManager->expects($this->never())->method('callForAllUsers');
 
@@ -126,11 +142,12 @@ class MissingTimeEntryJobTest extends TestCase
 
 	public function testRunIteratesUsersDuringTargetHour(): void
 	{
-		// Mirror image: app TZ at hour 9, server clock elsewhere — the
-		// job must scan (FM-02 app-TZ gate).
-		$this->appTimezone = $this->timezoneAtHour(9);
+		// Mirror image: Europe/Berlin is at 9:00 while the UTC host clock is
+		// outside the target hour — the job must scan on the app clock.
+		$this->appTimezone = 'Europe/Berlin';
+		$this->frozenIso = '2026-01-15T08:00:00+00:00';
 		$previousTz = date_default_timezone_get();
-		date_default_timezone_set($this->timezoneNotAtHour(9));
+		date_default_timezone_set('UTC');
 		try {
 			$user = $this->createMock(\OCP\IUser::class);
 			$user->method('getUID')->willReturn('u1');
@@ -151,16 +168,67 @@ class MissingTimeEntryJobTest extends TestCase
 
 	public function testRunSendsAlertForMissingYesterdayEntry(): void
 	{
-		// App TZ at hour 9 with a weekday yesterday; PHP default TZ is
-		// set to the same zone because the job still derives its
-		// yesterday window in the default TZ (out of FM-02's fence).
-		$this->appTimezone = $this->timezoneAtNineWithWeekdayYesterday();
+		// At the frozen instant Berlin is already on 2026-04-15 09:00 while
+		// the host default zone is still on 2026-04-14 evening. The correct
+		// missing-entry day is Berlin's 2026-04-14, not the host zone's
+		// 2026-04-13.
+		$this->appTimezone = 'Europe/Berlin';
+		$this->frozenIso = '2026-04-15T07:00:00+00:00';
+		$this->runSingleUserMissingEntryScenario('2026-04-14', 'Pacific/Honolulu');
+	}
+
+	/**
+	 * Hard boundary matrix: one permanently negative-offset zone and one
+	 * >= UTC+11 zone. In both rows the host default zone is on a different
+	 * calendar day, so a bare new DateTime() window selects the wrong date.
+	 *
+	 * @dataProvider storageTimezoneWindowProvider
+	 */
+	public function testRunDerivesYesterdayWindowInStorageTimezone(
+		string $appTimezone,
+		string $frozenIso,
+		string $hostDefaultTimezone,
+		string $expectedDate
+	): void {
+		$this->appTimezone = $appTimezone;
+		$this->frozenIso = $frozenIso;
+		$this->runSingleUserMissingEntryScenario($expectedDate, $hostDefaultTimezone);
+	}
+
+	public static function storageTimezoneWindowProvider(): array
+	{
+		return [
+			'negative offset America/Los_Angeles' => [
+				'America/Los_Angeles',
+				'2026-04-15T16:00:00+00:00', // 2026-04-15 09:00 PDT
+				'Pacific/Kiritimati', // host is already on 2026-04-16
+				'2026-04-14',
+			],
+			'UTC+14 Pacific/Kiritimati' => [
+				'Pacific/Kiritimati',
+				'2026-04-14T19:00:00+00:00', // 2026-04-15 09:00 +14
+				'Pacific/Honolulu', // host is still on 2026-04-14
+				'2026-04-14',
+			],
+		];
+	}
+
+	private function runSingleUserMissingEntryScenario(string $expectedDate, string $hostDefaultTimezone): void
+	{
 		$previousTz = date_default_timezone_get();
-		date_default_timezone_set($this->appTimezone);
+		date_default_timezone_set($hostDefaultTimezone);
 		try {
 			$user = $this->createMock(\OCP\IUser::class);
 			$user->method('getUID')->willReturn('u1');
 			$user->method('isEnabled')->willReturn(true);
+
+			$tz = new \DateTimeZone($this->appTimezone);
+			$expectedStart = new \DateTimeImmutable($expectedDate . ' 00:00:00', $tz);
+			$expectedEnd = $expectedStart->modify('+1 day');
+			$windowMatches = function (\DateTimeInterface $actual, \DateTimeImmutable $expected) use ($tz): bool {
+				return $actual->format('Y-m-d H:i:s') === $expected->format('Y-m-d H:i:s')
+					&& $actual->getTimezone()->getName() === $tz->getName();
+			};
 
 			$this->userManager->method('callForAllUsers')
 				->willReturnCallback(static function (callable $cb) use ($user): void {
@@ -169,12 +237,19 @@ class MissingTimeEntryJobTest extends TestCase
 			$this->notificationService->method('shouldSendMissingClockInReminder')->willReturn(true);
 			$this->holidayService->method('isHolidayForUser')->willReturn(false);
 			$this->absenceMapper->method('findByUserAndDateRange')->willReturn([]);
-			$this->timeEntryMapper->method('findByUserAndDateRange')->willReturn([]);
+			$this->timeEntryMapper->expects($this->once())
+				->method('findByUserAndDateRange')
+				->with(
+					'u1',
+					self::callback(static fn (\DateTime $start) => $windowMatches($start, $expectedStart)),
+					self::callback(static fn (\DateTime $end) => $windowMatches($end, $expectedEnd)),
+				)
+				->willReturn([]);
 			$this->config->method('getUserValue')->willReturn('');
 			$this->config->expects($this->once())->method('setUserValue')
-				->with('u1', 'arbeitszeitcheck', 'last_missing_clock_in_reminder_date', self::isType('string'));
+				->with('u1', 'arbeitszeitcheck', 'last_missing_clock_in_reminder_date', $expectedDate);
 			$this->notificationService->expects($this->once())->method('notifyMissingTimeEntry')
-				->with('u1', self::isType('string'));
+				->with('u1', $expectedDate);
 			$this->logger->expects($this->atLeastOnce())->method('info');
 
 			$this->invokeRun();
@@ -399,44 +474,5 @@ class MissingTimeEntryJobTest extends TestCase
 		return $method->invoke($this->job, $userId, $yesterday, $today);
 	}
 
-	/**
-	 * A timezone whose CURRENT local hour is $hour. The hour is read from
-	 * a DateTimeImmutable bound to that zone — never from PHP's default
-	 * timezone (FM-02 AC-3: tests must pass at any wall-clock time).
-	 */
-	private function timezoneAtHour(int $hour): string
-	{
-		foreach (\DateTimeZone::listIdentifiers() as $tzId) {
-			if ((int)(new \DateTimeImmutable('now', new \DateTimeZone($tzId)))->format('G') === $hour) {
-				return $tzId;
-			}
-		}
-		self::markTestSkipped('No timezone currently has local hour ' . $hour);
-	}
-
-	private function timezoneNotAtHour(int $hour): string
-	{
-		foreach (\DateTimeZone::listIdentifiers() as $tzId) {
-			if ((int)(new \DateTimeImmutable('now', new \DateTimeZone($tzId)))->format('G') !== $hour) {
-				return $tzId;
-			}
-		}
-		self::fail('Could not find timezone with local hour != ' . $hour . '.');
-	}
-
-	/**
-	 * The alert path only fires when "yesterday" was a working day — pick
-	 * a timezone where the wall clock is 9 AM *and* yesterday was Mon–Fri.
-	 */
-	private function timezoneAtNineWithWeekdayYesterday(): string
-	{
-		foreach (\DateTimeZone::listIdentifiers() as $tzId) {
-			$now = new \DateTimeImmutable('now', new \DateTimeZone($tzId));
-			if ((int)$now->format('G') === 9 && (int)$now->modify('-1 day')->format('N') <= 5) {
-				return $tzId;
-			}
-		}
-		self::markTestSkipped('No timezone currently has 9 AM on a working-day boundary');
-	}
 }
 

@@ -119,7 +119,10 @@ class MissingTimeEntryJob extends TimedJob
 
 	private function doRun($argument): void
 	{
-		$currentHour = (int)$this->timeZoneService->nowInStorage()->format('G');
+		$storageTimeZone = $this->timeZoneService->storageTimeZone();
+		$nowStorage = $this->time->getDateTime('now', $storageTimeZone);
+		$nowStorage->setTimezone($storageTimeZone);
+		$currentHour = (int)$nowStorage->format('G');
 		
 		// Only run at 9 AM
 		if ($currentHour !== 9) {
@@ -132,9 +135,8 @@ class MissingTimeEntryJob extends TimedJob
 		$this->skippedOnDemand = 0;
 
 		try {
-			$yesterday = (new \DateTime())->modify('-1 day')->setTime(0, 0, 0);
-			$today = new \DateTime();
-			$today->setTime(0, 0, 0);
+			[$today] = $this->timeZoneService->dayWindowInStorage($nowStorage);
+			$yesterday = (clone $today)->modify('-1 day');
 
 			$alertsSent = 0;
 

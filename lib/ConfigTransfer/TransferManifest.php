@@ -179,6 +179,9 @@ final class TransferManifest extends AbstractTransferManifest
 			'transfer_receipts' => 'internal',
 			'transfer_job_state' => 'internal',
 			'transfer_last_import_at' => 'internal',
+			// Per-instance auto clock-out runtime diagnostics; overwritten every
+			// job run and meaningless (plus misleading) on another instance.
+			'auto_clockout_last_run' => 'internal',
 			// Gate-artifact placeholders — NOT real keys. The manifest gate's
 			// second-argument heuristic captures the DEFAULT literals of
 			// two-argument getAppValueString(key, 'default') calls

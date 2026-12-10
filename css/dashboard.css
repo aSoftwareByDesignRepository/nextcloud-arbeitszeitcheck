@@ -1761,8 +1761,8 @@ body[data-theme-dark-highcontrast] #app-content.azc-app--dashboard .dashboard-st
 	font-size: var(--azc-fs-sm, 0.875rem);
 }
 .azc-attention__item--warn .azc-attention__count {
-	background: var(--color-warning);
-	color: var(--color-main-text);
+	background: var(--azc-tint-warning);
+	color: var(--color-warning-text, var(--color-main-text));
 }
 .azc-attention__label {
 	flex: 1;

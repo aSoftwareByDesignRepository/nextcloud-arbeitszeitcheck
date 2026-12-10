@@ -35,6 +35,11 @@ class AuditLogPresenterTest extends TestCase
 		$this->assertSame('Organisation time recording methods updated', $this->presenter->formatAction('organization_time_capture_methods_updated'));
 	}
 
+	public function testSubstituteStageBypassHasUserFacingAuditLabel(): void
+	{
+		$this->assertSame('Substitute stage skipped by manager', $this->presenter->formatAction('absence_substitute_stage_skipped'));
+	}
+
 	public function testSubstituteDroppedPastDatesSuffixesMandateWaivedOnlyWhenFlagged(): void
 	{
 		$base = $this->presenter->formatAction('absence_substitute_dropped_past_dates');

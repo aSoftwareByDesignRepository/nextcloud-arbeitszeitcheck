@@ -74,7 +74,7 @@ final class AbsenceDecisionPolicy
 	 * The 66-cell decision table (6 statuses × 11 actions).
 	 *
 	 * Cell shape:
-	 *   allow: ['allow' => true, 'target' => <status>, 'audit' => <action>, 'skip_substitute' => bool]
+	 *   allow: ['allow' => true, 'target' => <status>, 'audit' => <action>, 'substitute_stage_bypass' => bool]
 	 *   deny:  ['allow' => false, 'deny' => <deny code>]
 	 *
 	 * `target` for owner_edit is the unchanged status (edit is not a
@@ -103,8 +103,8 @@ final class AbsenceDecisionPolicy
 			self::ACTION_DECLINE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 		],
 		Absence::STATUS_SUBSTITUTE_PENDING => [
-			self::ACTION_MANAGER_APPROVE => ['allow' => true, 'target' => Absence::STATUS_APPROVED, 'audit' => 'absence_approved', 'skip_substitute' => true],
-			self::ACTION_MANAGER_REJECT => ['allow' => true, 'target' => Absence::STATUS_REJECTED, 'audit' => 'absence_rejected', 'skip_substitute' => true],
+			self::ACTION_MANAGER_APPROVE => ['allow' => true, 'target' => Absence::STATUS_APPROVED, 'audit' => 'absence_approved', 'substitute_stage_bypass' => true],
+			self::ACTION_MANAGER_REJECT => ['allow' => true, 'target' => Absence::STATUS_REJECTED, 'audit' => 'absence_rejected', 'substitute_stage_bypass' => true],
 			self::ACTION_OWNER_CANCEL => ['allow' => true, 'target' => Absence::STATUS_CANCELLED, 'audit' => 'absence_deleted'],
 			self::ACTION_OWNER_CANCEL_BOOKED => ['allow' => true, 'target' => Absence::STATUS_CANCELLED, 'audit' => 'absence_cancelled'],
 			self::ACTION_OWNER_EDIT => ['allow' => true, 'target' => Absence::STATUS_SUBSTITUTE_PENDING, 'audit' => 'absence_updated'],
@@ -172,7 +172,7 @@ final class AbsenceDecisionPolicy
 	/**
 	 * The raw cell; unknown status AND unknown action both fail closed.
 	 *
-	 * @return array{allow: bool, target?: string, audit?: string, deny?: string, skip_substitute?: bool}
+	 * @return array{allow: bool, target?: string, audit?: string, deny?: string, substitute_stage_bypass?: bool}
 	 */
 	private static function cell(string $status, string $action): array
 	{
@@ -221,7 +221,7 @@ final class AbsenceDecisionPolicy
 	 */
 	public static function skipsSubstituteStage(string $status, string $action): bool
 	{
-		return (bool)(self::cell($status, $action)['skip_substitute'] ?? false);
+		return (bool)(self::cell($status, $action)['substitute_stage_bypass'] ?? false);
 	}
 
 	/**

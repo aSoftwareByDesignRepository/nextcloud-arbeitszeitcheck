@@ -296,7 +296,46 @@
 		if (typeof dlg.showModal === 'function') dlg.showModal();
 	}
 
+	function initFilePicker() {
+		const input = $('transfer-file');
+		const zone = $('transfer-dropzone');
+		const nameEl = $('transfer-file-name');
+		if (!input || !zone) return;
+		const syncName = () => {
+			const f = input.files && input.files[0];
+			if (nameEl) {
+				nameEl.textContent = f ? f.name : t('or drag and drop the .nctransfer file here');
+				nameEl.classList.toggle(P + '-transfer-dropzone__subtitle--has-file', !!f);
+			}
+		};
+		zone.addEventListener('click', () => input.click());
+		zone.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+		});
+		['dragenter', 'dragover'].forEach((ev) => zone.addEventListener(ev, (e) => {
+			e.preventDefault();
+			zone.classList.add('is-dragover');
+		}));
+		['dragleave', 'drop'].forEach((ev) => zone.addEventListener(ev, (e) => {
+			e.preventDefault();
+			zone.classList.remove('is-dragover');
+		}));
+		zone.addEventListener('drop', (e) => {
+			const dt = e.dataTransfer;
+			if (!dt || !dt.files || !dt.files.length) return;
+			// input.files assignment is supported in current engines; on an
+			// engine that refuses, files.length stays 0 and the picker hint
+			// remains — never leave a stale name claiming a file exists.
+			try { input.files = dt.files; } catch (err) { /* noop */ }
+			if (input.files && input.files.length) input.dispatchEvent(new Event('change'));
+		});
+		input.addEventListener('change', syncName);
+		syncName();
+		// A file dropped outside the zone would navigate the page away.
+		['dragover', 'drop'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault()));
+	}
 	function initImport() {
+		initFilePicker();
 		['transfer-file', 'transfer-import-passphrase'].forEach((id) => {
 			const el = $(id);
 			if (el) el.addEventListener(id === 'transfer-file' ? 'change' : 'input', schedulePreview);

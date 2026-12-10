@@ -131,7 +131,7 @@ final class OvertimeBreakdownIntegrationTest extends TestCase
 	private function workDay(int $daysAgo): string
 	{
 		$counter = \OCP\Server::get(ScheduledWorkdayCounter::class);
-		$day = new \DateTimeImmutable('today')->modify('-' . $daysAgo . ' days');
+		$day = (new \DateTimeImmutable('today'))->modify('-' . $daysAgo . ' days');
 		while (true) {
 			$weight = $counter->daysForUser(
 				$this->uid,
@@ -152,13 +152,13 @@ final class OvertimeBreakdownIntegrationTest extends TestCase
 	private function workDays(int $count, int $daysAgo): array
 	{
 		$found = [];
-		$probe = new \DateTimeImmutable('today')->modify('-' . $daysAgo . ' days');
+		$probe = (new \DateTimeImmutable('today'))->modify('-' . $daysAgo . ' days');
 		while (count($found) < $count) {
 			$day = $this->workDay(max(1, (int)((strtotime('now') - $probe->getTimestamp()) / 86400)));
 			if (!in_array($day, $found, true)) {
 				$found[] = $day;
 			}
-			$probe = new \DateTimeImmutable($day)->modify('-1 day');
+			$probe = (new \DateTimeImmutable($day))->modify('-1 day');
 		}
 		sort($found);
 		return $found;
@@ -168,7 +168,7 @@ final class OvertimeBreakdownIntegrationTest extends TestCase
 	private function freeDay(int $daysAgo): string
 	{
 		$counter = \OCP\Server::get(ScheduledWorkdayCounter::class);
-		$day = new \DateTimeImmutable('today')->modify('-' . $daysAgo . ' days');
+		$day = (new \DateTimeImmutable('today'))->modify('-' . $daysAgo . ' days');
 		while (true) {
 			$weight = $counter->daysForUser(
 				$this->uid,
@@ -342,11 +342,11 @@ final class OvertimeBreakdownIntegrationTest extends TestCase
 	}
 
 	/**
-	 * A-R1 customer case: a paid-leave custom type credits when ONLY the
-	 * sick opt-in is open — the OR-gate means either policy switch lets an
-	 * explicitly paid type through.
+	 * FM-01 (absence-lifecycle-truth): a custom `soll_credit` type binds to
+	 * the paid-leave gate only — the sick opt-in alone does NOT open it;
+	 * the row reports `gate_disabled` pointing at the leave-effects flag.
 	 */
-	public function testCustomSollCreditTypeCreditsUnderSickGateOnly(): void
+	public function testCustomSollCreditTypeGateDisabledUnderSickGateOnly(): void
 	{
 		$this->gates('1', '0');
 		$code = $this->createCustomType('Sonderurlaub OR-' . bin2hex(random_bytes(2)), true);
@@ -358,8 +358,9 @@ final class OvertimeBreakdownIntegrationTest extends TestCase
 		$bd = $svc->creditBreakdownForRange($this->uid, $start, new \DateTime($day));
 		$agg = $svc->creditHoursForRange($this->uid, $start, new \DateTime($day));
 
-		$this->assertContains((int)$row->getId(), array_column($bd['credited'], 'absence_id'));
-		$this->assertGreaterThan(0.0, $bd['credit_hours']);
+		$notCounted = array_column($bd['not_counted'], 'reason', 'absence_id');
+		$this->assertSame('gate_disabled', $notCounted[(int)$row->getId()] ?? null);
+		$this->assertSame(0.0, $bd['credit_hours']);
 		$this->assertSame($bd['credit_hours'], $agg['hours'], 'breakdown must reconcile with the aggregate path');
 	}
 

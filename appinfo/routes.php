@@ -183,6 +183,7 @@ return [
 		// Substitute (Vertretungs-Freigabe) routes
 		['name' => 'substitute#index', 'url' => '/substitution-requests', 'verb' => 'GET'],
 		['name' => 'substitute#getPending', 'url' => '/api/substitution-requests', 'verb' => 'GET'],
+		['name' => 'substitute#show', 'url' => '/api/substitution-requests/{absenceId}', 'verb' => 'GET', 'requirements' => ['absenceId' => '\d+']],
 		['name' => 'substitute#approve', 'url' => '/api/substitution-requests/{absenceId}/approve', 'verb' => 'POST', 'requirements' => ['absenceId' => '\d+']],
 		['name' => 'substitute#decline', 'url' => '/api/substitution-requests/{absenceId}/decline', 'verb' => 'POST', 'requirements' => ['absenceId' => '\d+']],
 

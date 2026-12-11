@@ -68,6 +68,7 @@ class MobileApiAttributesTest extends TestCase {
 	public function testSubstituteEndpointsHaveNoCsrfRequired(): void {
 		$this->assertMethodsHaveAttribute(NoCSRFRequired::class, SubstituteController::class, [
 			'getPending',
+			'show',
 			'approve',
 			'decline',
 		]);

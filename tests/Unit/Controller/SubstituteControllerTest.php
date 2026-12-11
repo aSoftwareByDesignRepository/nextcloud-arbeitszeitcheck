@@ -417,4 +417,106 @@ class SubstituteControllerTest extends TestCase
 		$this->assertSame('ghost', $d['requests'][0]['displayName']);
 		$this->assertSame('exotic_type', $d['requests'][0]['typeLabel']);
 	}
+
+	private function substitutionAbsence(string $owner, string $substitute, string $status): Absence
+	{
+		$absence = new Absence();
+		$absence->setId(42);
+		$absence->setUserId($owner);
+		$absence->setSubstituteUserId($substitute);
+		$absence->setType('sick_leave');
+		$absence->setStatus($status);
+		$absence->setReason('medical details the substitute must not read');
+		$absence->setStartDate(new \DateTime('2027-01-20'));
+		$absence->setEndDate(new \DateTime('2027-01-21'));
+		$absence->setCreatedAt(new \DateTime('2026-12-11T00:00:00+00:00'));
+		$absence->setUpdatedAt(new \DateTime('2026-12-11T00:00:00+00:00'));
+		return $absence;
+	}
+
+	public function testShowReturnsSubstituteFacingRequestWithoutReason(): void
+	{
+		$this->mockAuthenticatedUser('substitute1');
+		$absence = $this->substitutionAbsence('employee1', 'substitute1', Absence::STATUS_SUBSTITUTE_PENDING);
+		$this->absenceMapper->expects($this->once())
+			->method('find')
+			->with(42)
+			->willReturn($absence);
+
+		$colleague = $this->createMock(IUser::class);
+		$colleague->method('getDisplayName')->willReturn('Ada Employee');
+		$this->userManager->method('get')->with('employee1')->willReturn($colleague);
+
+		$response = $this->controller->show(42);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$data = $response->getData();
+		$this->assertTrue($data['success']);
+		$this->assertSame(42, $data['request']['id']);
+		$this->assertSame(Absence::STATUS_SUBSTITUTE_PENDING, $data['request']['status']);
+		$this->assertSame('Ada Employee', $data['request']['displayName']);
+		$this->assertSame('Sick Leave', $data['request']['typeLabel']);
+		$this->assertArrayNotHasKey('reason', $data['request']);
+		$this->assertArrayNotHasKey('userId', $data['request']);
+		$this->assertArrayNotHasKey('approverComment', $data['request']);
+		$this->assertArrayNotHasKey('approvedBy', $data['request']);
+		$this->assertArrayNotHasKey('cancelRequestReason', $data['request']);
+	}
+
+	public function testShowStaysReadableAfterSubstituteDecision(): void
+	{
+		$this->mockAuthenticatedUser('substitute1');
+		$absence = $this->substitutionAbsence('employee1', 'substitute1', Absence::STATUS_SUBSTITUTE_DECLINED);
+		$this->absenceMapper->method('find')->willReturn($absence);
+		$this->userManager->method('get')->willReturn(null);
+
+		$response = $this->controller->show(42);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(Absence::STATUS_SUBSTITUTE_DECLINED, $response->getData()['request']['status']);
+	}
+
+	public function testShowReturnsUniform404ForMissingAndForeignSubstituteRows(): void
+	{
+		$this->mockAuthenticatedUser('intruder');
+		$absence = $this->substitutionAbsence('employee1', 'substitute1', Absence::STATUS_SUBSTITUTE_PENDING);
+		$this->absenceMapper->method('find')->willReturnCallback(static function (int $id) use ($absence): Absence {
+			if ($id === 42) {
+				return $absence;
+			}
+			throw new DoesNotExistException('Absence not found');
+		});
+
+		$foreign = $this->controller->show(42);
+		$missing = $this->controller->show(999);
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $foreign->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $missing->getStatus());
+		$this->assertSame($foreign->getData(), $missing->getData());
+		$this->assertSame('Absence not found', $foreign->getData()['error']);
+		$this->assertArrayNotHasKey('request', $foreign->getData());
+	}
+
+	public function testShowReturns404ForOwnerBecauseEndpointIsSubstituteScoped(): void
+	{
+		$this->mockAuthenticatedUser('employee1');
+		$absence = $this->substitutionAbsence('employee1', 'substitute1', Absence::STATUS_SUBSTITUTE_PENDING);
+		$this->absenceMapper->method('find')->willReturn($absence);
+
+		$response = $this->controller->show(42);
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $response->getStatus());
+		$this->assertSame('Absence not found', $response->getData()['error']);
+	}
+
+	public function testShowReturnsUnauthorizedWhenNotLoggedIn(): void
+	{
+		$this->userSession->method('getUser')->willReturn(null);
+
+		$response = $this->controller->show(42);
+
+		$this->assertSame(Http::STATUS_UNAUTHORIZED, $response->getStatus());
+		$this->assertFalse($response->getData()['success']);
+	}
 }
+

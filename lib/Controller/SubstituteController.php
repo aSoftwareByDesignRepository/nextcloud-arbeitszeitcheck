@@ -235,6 +235,79 @@ class SubstituteController extends Controller
 	}
 
 	/**
+	 * Get one substitution request for the designated substitute.
+	 *
+	 * This deliberately narrow read contract is the substitute-facing detail
+	 * counterpart of the pending collection. It never delegates to the
+	 * owner-only absence detail endpoint: nonexistent rows and rows whose
+	 * designated substitute is somebody else collapse to the same 404 body,
+	 * so callers cannot use the endpoint as an existence oracle. The payload
+	 * uses the same redaction boundary as the collection (notably no free-text
+	 * reason) and remains readable after the substitute decision so the client
+	 * can honestly render the resulting read-only state.
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function show(int $absenceId): JSONResponse
+	{
+		try {
+			$userId = $this->getUserId();
+			$absence = $this->absenceMapper->find($absenceId);
+			if ($absence->getSubstituteUserId() !== $userId) {
+				throw new DoesNotExistException('Absence not found');
+			}
+
+			$summary = array_intersect_key($this->substituteFacingSummary($absence), array_flip([
+				'id',
+				'type',
+				'typeLabel',
+				'typeColor',
+				'typeIcon',
+				'startDate',
+				'endDate',
+				'days',
+				'durationHours',
+				'durationMode',
+				'durationMinutes',
+				'startDayFraction',
+				'startDaySlot',
+				'endDayFraction',
+				'endDaySlot',
+				'workingDays',
+				'status',
+				'substituteUserId',
+				'isPast',
+				'isCurrent',
+				'isFuture',
+				'updatedAt',
+			]));
+			$summary['displayName'] = $this->getDisplayName($absence->getUserId());
+			$summary['typeLabel'] = $this->getTypeLabel($absence->getType());
+
+			return new JSONResponse([
+				'success' => true,
+				'request' => $summary,
+			]);
+		} catch (NotAuthenticatedException $e) {
+			return new JSONResponse([
+				'success' => false,
+				'error' => $this->l10n->t('User not authenticated'),
+			], Http::STATUS_UNAUTHORIZED);
+		} catch (DoesNotExistException $e) {
+			return new JSONResponse([
+				'success' => false,
+				'error' => $this->l10n->t('Absence not found'),
+			], Http::STATUS_NOT_FOUND);
+		} catch (\Throwable $e) {
+			\OCP\Log\logger('arbeitszeitcheck')->error('SubstituteController::show: ' . $e->getMessage(), ['exception' => $e]);
+			return new JSONResponse([
+				'success' => false,
+				'error' => $this->l10n->t('An unexpected error occurred. Please try again. If the problem continues, contact your administrator.'),
+			], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	/**
 	 * Approve substitution request
 	 */
 	#[NoAdminRequired]

@@ -96,7 +96,7 @@ declare(strict_types=1);
 					<header class="azc-card__header">
 						<div class="azc-card__header-text">
 							<h2 id="paid-absence-credit-heading" class="azc-card__title"><?php p($l->t('Absences and planned hours')); ?></h2>
-							<p class="azc-card__lead"><?php p($l->t('How approved absences affect the flextime balance. Leave rules are on by default so vacation never creates minus hours; the sick-leave credit stays opt-in.')); ?></p>
+							<p class="azc-card__lead"><?php p($l->t('How approved absences affect the flextime balance. Both rules are on by default so approved vacation and certified sick days never create minus hours; each can be switched off separately.')); ?></p>
 						</div>
 					</header>
 					<div class="azc-card__body">

@@ -335,7 +335,7 @@ test.describe('Admin recurring holiday rules (AC-B9)', () => {
 test.describe('Absence-type paid-gate warning (A-R4)', () => {
 	test.skip(!process.env.NC_ADMIN_USER, 'Requires NC_ADMIN_USER / NC_ADMIN_PASS')
 
-	test('warning appears only while both credit gates are off', async ({ page }) => {
+	test('warning tracks the leave-effects gate — the sick credit does not cover custom types', async ({ page }) => {
 		await login(page, credsFromEnv('ADMIN'))
 
 		const before = await api(page, 'GET', '/apps/arbeitszeitcheck/api/admin/notifications/settings')
@@ -384,7 +384,18 @@ test.describe('Absence-type paid-gate warning (A-R4)', () => {
 			await expect(warning).toBeVisible()
 			await expect(page.locator(`#cat-tbody tr[data-soll-credit="1"]`)).not.toHaveCount(0)
 
-			// Opening either gate silences the warning (OR semantics, AC-A6).
+			// The sick-leave credit alone does NOT silence the warning: custom
+			// soll_credit types bind to the leave-effects gate only (gate
+			// matrix, FM-01). This leg is the regression guard for the stale
+			// "either gate" claim that survived the 1.13.5 gate rework.
+			await api(page, 'POST', '/apps/arbeitszeitcheck/api/admin/notifications/settings', {
+				data: { ...bankEcho, leaveSollEffectsEnabled: false, paidAbsencePlannedHoursCreditEnabled: true },
+			})
+			await page.reload()
+			await page.waitForSelector('#cat-tbody')
+			await expect(page.locator('#cat-paid-gate-warning')).toBeVisible()
+
+			// Only re-opening the leave gate silences it.
 			await api(page, 'POST', '/apps/arbeitszeitcheck/api/admin/notifications/settings', {
 				data: { ...bankEcho, leaveSollEffectsEnabled: true },
 			})

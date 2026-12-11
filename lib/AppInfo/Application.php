@@ -917,6 +917,9 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCA\ArbeitszeitCheck\Service\ProjectCheckLaborTimeSyncService::class),
 				$c->query(\OCA\ArbeitszeitCheck\Service\TimeCaptureMethodService::class),
 				$c->query(\OCA\ArbeitszeitCheck\Support\LaborLawProfileFactory::class),
+				$c->query(\OCA\ArbeitszeitCheck\Support\BreakPolicyResolver::class),
+				$c->query(\OCA\ArbeitszeitCheck\Service\UserWorkLocationService::class),
+				$c->query(\OCA\ArbeitszeitCheck\Service\SplitServiceAccountingService::class),
 			);
 		});
 
@@ -998,6 +1001,7 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCA\ArbeitszeitCheck\Service\PostCommitEffectQueue::class),
 				$c->query(\OCP\ICacheFactory::class),
 				$c->query(\OCA\ArbeitszeitCheck\Support\ScheduledWorkdayCounter::class),
+				$c->query(\OCA\ArbeitszeitCheck\Service\WorkforcePolicyService::class),
 			);
 		});
 
@@ -1111,6 +1115,7 @@ class Application extends App implements IBootstrap {
 			return new \OCA\ArbeitszeitCheck\Service\VacationProrationService(
 				$c->query(\OCA\ArbeitszeitCheck\Service\UserEmploymentSettingsService::class),
 				$c->query(\OCP\IConfig::class),
+				$c->query(\OCA\ArbeitszeitCheck\Service\VacationUnitService::class),
 			);
 		});
 
@@ -1133,6 +1138,7 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCA\ArbeitszeitCheck\Db\UserWorkingTimeModelMapper::class),
 				$c->query(\OCA\ArbeitszeitCheck\Db\WorkingTimeModelMapper::class),
 				$c->query(\OCA\ArbeitszeitCheck\Support\PremiumSurchargeClassifier::class),
+				$c->query(\OCP\Lock\ILockingProvider::class),
 			);
 		});
 
@@ -1187,7 +1193,9 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCA\ArbeitszeitCheck\Db\TeamVacationPolicyMapper::class),
 				$c->query(\OCA\ArbeitszeitCheck\Db\TeamMapper::class),
 				$c->query(\OCA\ArbeitszeitCheck\Db\TeamMemberMapper::class),
-				$c->query(\OCP\IConfig::class)
+				$c->query(\OCP\IConfig::class),
+				$c->query(\OCA\ArbeitszeitCheck\Service\VacationUnitService::class),
+				$c->query(\OCA\ArbeitszeitCheck\Policy\PolicyScopeResolver::class),
 			);
 		});
 
@@ -1316,6 +1324,9 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCP\IL10N::class),
 				$c->query(ProjectCheckIntegrationService::class),
 				$c->query(\OCA\ArbeitszeitCheck\Service\ProjectCheckLaborTimeSyncService::class),
+				$c->query(\OCA\ArbeitszeitCheck\Support\LaborLawProfileFactory::class),
+				$c->query(\OCA\ArbeitszeitCheck\Service\UserWorkLocationService::class),
+				$c->query(\OCA\ArbeitszeitCheck\Service\SplitServiceAccountingService::class),
 			);
 		});
 
@@ -1603,7 +1614,9 @@ class Application extends App implements IBootstrap {
 				$c->query(IDBConnection::class),
 			);
 		});
-		$context->registerService(\OCA\ArbeitszeitCheck\ConfigTransfer\TransferPendingStore::class, fn ($c) => new \OCA\ArbeitszeitCheck\ConfigTransfer\TransferPendingStore($c->query(IRootFolder::class), $c->query(\OCP\IConfig::class), 'arbeitszeitcheck'));
+		$context->registerService(\OCA\ArbeitszeitCheck\ConfigTransfer\TransferPendingStore::class, fn ($c) => new \OCA\ArbeitszeitCheck\ConfigTransfer\TransferPendingStore($c->query(IRootFolder::class), $c->query(\OCP\IConfig::class), 'arbeitszeitcheck',
+			$c->query(\Psr\Log\LoggerInterface::class),
+		));
 		$context->registerService(\OCA\ArbeitszeitCheck\ConfigTransfer\TransferReceiptStore::class, fn ($c) => new \OCA\ArbeitszeitCheck\ConfigTransfer\TransferReceiptStore($c->query(\OCP\IConfig::class), 'arbeitszeitcheck'));
 		$context->registerService(\OCA\ArbeitszeitCheck\ConfigTransfer\TransferService::class, function ($c): \OCA\ArbeitszeitCheck\ConfigTransfer\TransferService {
 			return new \OCA\ArbeitszeitCheck\ConfigTransfer\TransferService(

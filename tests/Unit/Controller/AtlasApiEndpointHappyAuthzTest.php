@@ -257,6 +257,9 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 	 */
 	private string $currentAction = '';
 
+	/** @var array<string, mixed> live request params captured mid-run (e.g. fresh CAS tokens) */
+	private array $liveActionParams = [];
+
 	/**
 	 * Global collaborator method fixtures: 'FQCN::method' => return value.
 	 * Applied to every controller — methods whose generic default shape is
@@ -643,6 +646,7 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 				}
 				$symbol = $ref->getShortName() . '::' . $method->getName();
 				$this->currentAction = $symbol;
+				$this->liveActionParams = [];
 				if (in_array($symbol, self::HAPPY_PATH_PERMANENT_NA, true)) {
 					try {
 						$result = $method->invokeArgs($ctrl, $this->dummyArgs($method));
@@ -657,6 +661,18 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 					}
 					$permanentNa[] = $symbol;
 					continue;
+				}
+				// CAS-guarded settings writes need a live revision token: fetch it
+				// from the sibling GET on the same controller instance, the same
+				// flow a real client follows (GET → save).
+				if ($symbol === 'AdminController::updateAdminSettings') {
+					$settingsResponse = $ctrl->getAdminSettings();
+					$rev = $settingsResponse instanceof JSONResponse
+						? ($settingsResponse->getData()['settings']['adminSettingsRevision'] ?? null)
+						: null;
+					if (is_string($rev)) {
+						$this->liveActionParams['adminSettingsRevision'] = $rev;
+					}
 				}
 				try {
 					$result = $method->invokeArgs($ctrl, $this->dummyArgs($method));
@@ -1668,7 +1684,7 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 		];
 		$request = $this->createMock(IRequest::class);
 		$request->method('getParams')->willReturnCallback(function () use ($params) {
-			$merged = array_merge($params, self::ACTION_PARAMS[$this->currentAction] ?? []);
+			$merged = array_merge($params, self::ACTION_PARAMS[$this->currentAction] ?? [], $this->liveActionParams);
 			foreach (self::ACTION_PARAM_REMOVALS[$this->currentAction] ?? [] as $rk) {
 				unset($merged[$rk]);
 			}
@@ -1676,6 +1692,9 @@ final class AtlasApiEndpointHappyAuthzTest extends TestCase
 		});
 		$request->method('getParam')->willReturnCallback(
 			function (string $k, $default = null) use ($params) {
+				if (array_key_exists($k, $this->liveActionParams)) {
+					return $this->liveActionParams[$k];
+				}
 				$ov = self::ACTION_PARAMS[$this->currentAction] ?? [];
 				if (array_key_exists($k, $ov)) {
 					return $ov[$k];

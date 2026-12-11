@@ -635,6 +635,43 @@ class TimeEntryMapper extends QBMapper
 	}
 
 	/**
+	 * SU-FM-06 check.usage: time entries started at/after $since (counts only).
+	 */
+	public function countStartedSince(\DateTimeInterface $since): int
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->createFunction('COUNT(*)'))
+			->from($this->getTableName())
+			->where($qb->expr()->gte('start_time', $qb->createNamedParameter($since->format('Y-m-d H:i:s'), IQueryBuilder::PARAM_STR)));
+
+		return (int)$qb->executeQuery()->fetchOne();
+	}
+
+	/**
+	 * SU-FM-06 check.usage: distinct actors (user_id) with an entry started
+	 * at/after $since. Grouped in SQL, counted in PHP — user ids never
+	 * leave this app (the caller gets a bare int).
+	 */
+	public function countDistinctActorsStartedSince(\DateTimeInterface $since): int
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('user_id')
+			->from($this->getTableName())
+			->where($qb->expr()->gte('start_time', $qb->createNamedParameter($since->format('Y-m-d H:i:s'), IQueryBuilder::PARAM_STR)))
+			->groupBy('user_id');
+		$result = $qb->executeQuery();
+		$count = 0;
+		while (($row = $result->fetch()) !== false) {
+			if (($row['user_id'] ?? '') !== '') {
+				$count++;
+			}
+		}
+		$result->closeCursor();
+
+		return $count;
+	}
+
+	/**
 	 * §6 observability: entries whose frozen split context resolved to state
 	 * `review` (e.g. a DST-unresolvable day) — the admin status counter.
 	 * JSON-path extraction is not portable across the supported databases;

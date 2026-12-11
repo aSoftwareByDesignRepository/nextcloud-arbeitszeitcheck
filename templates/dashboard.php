@@ -523,11 +523,42 @@ $arbeitszeitCheckFormatHours = static function (float $hours): string {
                 ];
                 ?>
                 <?php if ($azcAttentionItems !== []): ?>
+                <?php
+                // FM-02 one-teacher: server-persisted via the dismissed-hints
+                // set (same infra as the projectcheck callout above); shown
+                // until dismissed, never repeated for that user afterwards.
+                $azcDismissedHints = is_array($_['dismissedHints'] ?? null) ? $_['dismissedHints'] : [];
+                $azcAttentionTeacherDismissed = in_array('attention-teacher', $azcDismissedHints, true);
+                ?>
+                <?php if (empty($showProjectCheckLinkingOffHint)): ?>
+                <script type="application/json" id="azc-dismissed-hints-data"><?php print_unescaped(json_encode(array_values($azcDismissedHints), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)); ?></script>
+                <?php endif; ?>
+                <p id="azc-attention-status" class="azc-visually-hidden" role="status" aria-live="polite"></p>
                 <section class="azc-card azc-attention" id="azc-attention" aria-labelledby="azc-attention-title">
                     <header class="azc-card__header">
                         <div class="azc-card__header-text">
                             <h3 id="azc-attention-title" class="azc-card__title"><?php p($l->t('Needs attention')); ?></h3>
-                            <p class="azc-card__subtitle"><?php p($l->t('Items that need your decision. Nothing counts until you confirm.')); ?></p>
+                            <div class="azc-hint" data-hint="attention-teacher">
+                                <div class="azc-hint__body" id="attention-teacher"<?php echo $azcAttentionTeacherDismissed ? ' hidden' : ''; ?>>
+                                    <p class="azc-card__subtitle"><?php p($l->t('Items that need your decision. Nothing counts until you confirm.')); ?></p>
+                                    <button type="button"
+                                        class="azc-hint__dismiss"
+                                        data-hint-dismiss="attention-teacher"
+                                        aria-expanded="<?php echo $azcAttentionTeacherDismissed ? 'false' : 'true'; ?>"
+                                        aria-controls="attention-teacher"
+                                        aria-label="<?php p($l->t('Hide this help text permanently')); ?>">
+                                        <?php print_unescaped(IconCatalog::render('x', 'azc-hint__dismiss-icon')); ?>
+                                    </button>
+                                </div>
+                                <button type="button"
+                                    class="azc-hint__show azc-btn azc-btn--tertiary azc-btn--small"
+                                    data-hint-show="attention-teacher"
+                                    aria-expanded="<?php echo $azcAttentionTeacherDismissed ? 'true' : 'false'; ?>"
+                                    aria-controls="attention-teacher"
+                                    <?php echo $azcAttentionTeacherDismissed ? '' : 'hidden'; ?>>
+                                    <?php p($l->t('Show hint')); ?>
+                                </button>
+                            </div>
                         </div>
                     </header>
                     <ul class="azc-attention__list">
@@ -540,7 +571,7 @@ $arbeitszeitCheckFormatHours = static function (float $hours): string {
                             $azcAttUrl = (string)($azcAtt['url'] ?? '');
                             $azcAttSeverity = (string)($azcAtt['severity'] ?? 'info');
                             ?>
-                            <li class="azc-attention__item azc-attention__item--<?php p($azcAttSeverity === 'warn' ? 'warn' : 'info'); ?>">
+                            <li class="azc-attention__item azc-attention__item--<?php p($azcAttSeverity === 'warn' ? 'warn' : 'info'); ?>" data-attention-label-key="<?php p($azcAttLabelKey); ?>">
                                 <a class="azc-attention__link" href="<?php p($azcAttUrl); ?>">
                                     <span class="azc-attention__count" aria-hidden="true"><?php p((string)$azcAttCount); ?></span>
                                     <span class="azc-attention__label"><?php p($azcAttLabel); ?></span>

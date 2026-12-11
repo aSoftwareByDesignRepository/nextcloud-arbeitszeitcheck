@@ -58,13 +58,14 @@ class AbsenceTypeAdminController extends Controller
 	}
 
 	/**
-	 * Both paid-absence credit gates — the "Counts as paid absence" flag on
-	 * custom types only credits while at least one is open (OR semantics).
-	 * Resolved lazily so legacy constructions without the service still work.
+	 * The leave-effects gate — a "Counts as paid absence" flag on a custom
+	 * type binds to this gate only; the sick-leave credit does not cover
+	 * custom types (gate matrix, FM-01). Resolved lazily so legacy
+	 * constructions without the service still work.
 	 *
-	 * @return array{leaveSollEffectsEnabled: bool, paidAbsenceCreditEnabled: bool}
+	 * @return array{leaveSollEffectsEnabled: bool}
 	 */
-	private function paidCreditGateFlags(): array
+	private function creditGateFlags(): array
 	{
 		$service = $this->paidAbsenceCreditService;
 		if ($service === null) {
@@ -74,12 +75,8 @@ class AbsenceTypeAdminController extends Controller
 				$service = null;
 			}
 		}
-		if ($service === null) {
-			return ['leaveSollEffectsEnabled' => true, 'paidAbsenceCreditEnabled' => false];
-		}
 		return [
-			'leaveSollEffectsEnabled' => $service->isLeaveEffectsEnabled(),
-			'paidAbsenceCreditEnabled' => $service->isEnabled(),
+			'leaveSollEffectsEnabled' => $service === null || $service->isLeaveEffectsEnabled(),
 		];
 	}
 
@@ -127,7 +124,7 @@ class AbsenceTypeAdminController extends Controller
 				'urlGenerator' => $this->urlGenerator,
 				'l' => $this->l10n,
 				'overtimeSettingsUrl' => $this->urlGenerator->linkToRoute('arbeitszeitcheck.admin.overtimeSettings'),
-			] + $this->paidCreditGateFlags(),
+			] + $this->creditGateFlags(),
 		));
 		return $this->configureCSP($response, 'admin');
 	}

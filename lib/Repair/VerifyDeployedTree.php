@@ -20,6 +20,15 @@ declare(strict_types=1);
  * `make release` (scripts/add-app-tree-manifest.sh). A manifest is only
  * present in release tarballs; dev checkouts skip cleanly.
  *
+ * Second layer: when `appinfo/signature.json` is present, every file it
+ * covers must still match (sha512), and every manifest-scope file must be
+ * covered by it. An unsigned tree overlaid onto a signed install (rsync of
+ * a checkout, unsigned `make release` tarball, hotfix folder upload) keeps
+ * the old signature.json — every file INVALID_HASH, new files EXTRA_FILE
+ * on the customer's admin integrity page (2026-12-11 arbeitszeitcheck
+ * customer incident). The manifest check alone cannot see this: an overlay
+ * that ships a fresh manifest passes it while the signature is stale.
+ *
  * Rendered from scripts/templates/VerifyDeployedTree.php.tpl by
  * scripts/rollout-deployed-tree-guard.py — edit the template, re-roll.
  *
@@ -35,6 +44,9 @@ use OCP\Migration\IRepairStep;
 final class VerifyDeployedTree implements IRepairStep
 {
 	private const MANIFEST_REL = 'appinfo/tree-manifest.sha256';
+	private const SIGNATURE_REL = 'appinfo/signature.json';
+	/** Nextcloud may rewrite this file on install/update — warn, never abort. */
+	private const SIGNATURE_VOLATILE = 'appinfo/version';
 
 	public function __construct(
 		private readonly ?string $appRoot = null,
@@ -57,6 +69,8 @@ final class VerifyDeployedTree implements IRepairStep
 		}
 
 		$appRoot = $this->appRoot ?? \dirname(__DIR__, 2);
+		self::assertSignatureConsistency($appRoot, $output);
+
 		$manifestPath = $appRoot . '/' . self::MANIFEST_REL;
 		if (!is_file($manifestPath)) {
 			$output->info('WorkTimeCheck: no deployed-tree manifest (dev checkout); skipping consistency check.');
@@ -124,16 +138,97 @@ final class VerifyDeployedTree implements IRepairStep
 	}
 
 	/**
-	 * Files under lib/ (*.php) and appinfo/ (*.xml) that exist on disk but are
-	 * not part of the release — leftovers from a previous version uploaded
-	 * over the old directory without deleting it.
+	 * When appinfo/signature.json is present, the deployed files must still
+	 * be the ones it was minted over. A stale signature means an unsigned
+	 * tree was overlaid onto a signed install — the server integrity check
+	 * is already red for the admin; abort the upgrade here too.
+	 */
+	private static function assertSignatureConsistency(string $appRoot, IOutput $output): void
+	{
+		$sigPath = $appRoot . '/' . self::SIGNATURE_REL;
+		if (!is_file($sigPath)) {
+			return;
+		}
+
+		$decoded = json_decode((string) file_get_contents($sigPath), true);
+		$hashes = is_array($decoded) ? ($decoded['hashes'] ?? null) : null;
+		if (!is_array($hashes)) {
+			throw new \RuntimeException(
+				'WorkTimeCheck: appinfo/signature.json exists but cannot be parsed — the deployed '
+				. 'tree cannot be trusted. Re-upload the complete signed release, then re-run '
+				. 'the upgrade.'
+			);
+		}
+
+		$missing = [];
+		$differs = [];
+		foreach ($hashes as $rel => $sha512) {
+			if ($rel === self::SIGNATURE_VOLATILE) {
+				continue;
+			}
+			$path = $appRoot . '/' . $rel;
+			if (!is_file($path)) {
+				$missing[] = $rel;
+				continue;
+			}
+			if (!is_string($sha512) || hash_file('sha512', $path) !== $sha512) {
+				$differs[] = $rel;
+			}
+		}
+
+		// Manifest-scope files the signature does not cover — the calling card
+		// of an unsigned overlay (the overlay keeps the OLD signature.json).
+		$uncovered = [];
+		foreach (self::scopeFiles($appRoot) as $rel) {
+			if (!isset($hashes[$rel])) {
+				$uncovered[] = $rel;
+			}
+		}
+		if (is_file($appRoot . '/' . self::MANIFEST_REL) && !isset($hashes[self::MANIFEST_REL])) {
+			$uncovered[] = self::MANIFEST_REL;
+		}
+
+		$versionPath = $appRoot . '/' . self::SIGNATURE_VOLATILE;
+		if (isset($hashes[self::SIGNATURE_VOLATILE]) && is_file($versionPath)
+			&& hash_file('sha512', $versionPath) !== $hashes[self::SIGNATURE_VOLATILE]) {
+			$output->warning('WorkTimeCheck: ' . self::SIGNATURE_VOLATILE
+				. ' differs from signature.json (Nextcloud may rewrite it post-install — informational only).');
+		}
+
+		if (!$missing && !$differs && !$uncovered) {
+			return;
+		}
+
+		foreach ($missing as $rel) {
+			$output->warning('WorkTimeCheck signature MISSING: ' . $rel);
+		}
+		foreach ($differs as $rel) {
+			$output->warning('WorkTimeCheck signature DIFFERS: ' . $rel);
+		}
+		foreach ($uncovered as $rel) {
+			$output->warning('WorkTimeCheck signature does not cover: ' . $rel);
+		}
+
+		throw new \RuntimeException(sprintf(
+			'WorkTimeCheck deployed tree no longer matches appinfo/signature.json '
+			. '(%d signed file(s) missing, %d differing, %d file(s) not covered). '
+			. 'An unsigned tree was overlaid onto a signed install — re-upload the COMPLETE '
+			. 'signed release (or deploy release/deploy-from-release.sh against the signed '
+			. 'tarball), then re-run the upgrade.',
+			count($missing),
+			count($differs),
+			count($uncovered),
+		));
+	}
+
+	/**
+	 * Every lib/**‎*.php + appinfo/**‎*.xml on disk, app-root-relative.
 	 *
-	 * @param array<string,string> $expected
 	 * @return list<string>
 	 */
-	private static function findExtras(string $appRoot, array $expected): array
+	private static function scopeFiles(string $appRoot): array
 	{
-		$extra = [];
+		$files = [];
 		$scan = [
 			['lib', '/\.php$/'],
 			['appinfo', '/\.xml$/'],
@@ -152,13 +247,23 @@ final class VerifyDeployedTree implements IRepairStep
 				if (!$file->isFile() || !preg_match($pattern, $file->getFilename())) {
 					continue;
 				}
-				$rel = $dir . '/' . substr($file->getPathname(), strlen($root) + 1);
-				if (!isset($expected[$rel])) {
-					$extra[] = $rel;
-				}
+				$files[] = $dir . '/' . substr($file->getPathname(), strlen($root) + 1);
 			}
 		}
-		sort($extra);
-		return $extra;
+		sort($files);
+		return $files;
+	}
+
+	/**
+	 * Files under lib/ (*.php) and appinfo/ (*.xml) that exist on disk but are
+	 * not part of the release — leftovers from a previous version uploaded
+	 * over the old directory without deleting it.
+	 *
+	 * @param array<string,string> $expected
+	 * @return list<string>
+	 */
+	private static function findExtras(string $appRoot, array $expected): array
+	{
+		return array_values(array_diff(self::scopeFiles($appRoot), array_keys($expected)));
 	}
 }

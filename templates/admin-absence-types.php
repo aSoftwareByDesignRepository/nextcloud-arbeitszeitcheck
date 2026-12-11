@@ -23,11 +23,11 @@ $urlGenerator = $_['urlGenerator'] ?? \OCP\Server::get(\OCP\IURLGenerator::class
 $absenceTypes = $_['absenceTypes'] ?? [];
 $localeOptions = $_['localeOptions'] ?? [];
 $leaveSollEffectsEnabled = (bool)($_['leaveSollEffectsEnabled'] ?? true);
-$paidAbsenceCreditEnabled = (bool)($_['paidAbsenceCreditEnabled'] ?? false);
 $overtimeSettingsUrl = (string)($_['overtimeSettingsUrl'] ?? '');
 
-// A-R4: a soll_credit type only credits while at least one paid-credit gate is
-// open — warn inline when the org has flagged types but both gates are off.
+// A-R4: a soll_credit custom type binds to the leave-effects gate only —
+// the sick-leave credit does not cover custom types (gate matrix, FM-01).
+// Warn inline when flagged types exist while that gate is off.
 $hasSollCreditTypes = false;
 foreach ($absenceTypes as $catType) {
 	if (!empty($catType['sollCredit'])) {
@@ -35,7 +35,7 @@ foreach ($absenceTypes as $catType) {
 		break;
 	}
 }
-$showPaidGateWarning = $hasSollCreditTypes && !$leaveSollEffectsEnabled && !$paidAbsenceCreditEnabled;
+$showPaidGateWarning = $hasSollCreditTypes && !$leaveSollEffectsEnabled;
 ?>
 
 <?php include __DIR__ . '/common/page-start.php'; ?>
@@ -75,16 +75,14 @@ $showPaidGateWarning = $hasSollCreditTypes && !$leaveSollEffectsEnabled && !$pai
 					<?php
 					if ($overtimeSettingsUrl !== '') {
 						print_unescaped($l->t(
-							'No absence credit rule is enabled in the organisation settings. Enable %1$sApply leave rules%2$s or %3$sCredit planned hours for approved sick leave%4$s under Overtime & absences settings.',
+							'These types only credit through the leave rules. Enable %1$sApply leave rules%2$s under Overtime & absences settings.',
 							[
 								'<a href="' . \OCP\Util::sanitizeHTML($overtimeSettingsUrl . '#leaveSollEffectsEnabled') . '">',
-								'</a>',
-								'<a href="' . \OCP\Util::sanitizeHTML($overtimeSettingsUrl . '#paidAbsencePlannedHoursCreditEnabled') . '">',
 								'</a>',
 							]
 						));
 					} else {
-						p($l->t('No absence credit rule is enabled in the organisation settings. Enable "Apply leave rules" or "Credit planned hours for approved sick leave" under Overtime & absences settings.'));
+						p($l->t('These types only credit through the leave rules. Enable "Apply leave rules" under Overtime & absences settings.'));
 					}
 					?>
 				</p>
@@ -193,7 +191,6 @@ $showPaidGateWarning = $hasSollCreditTypes && !$leaveSollEffectsEnabled && !$pai
 		icons: <?php echo json_encode($_['allowedIcons'] ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>,
 		locales: <?php echo json_encode($localeOptions, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>,
 		leaveSollEffectsEnabled: <?php echo $leaveSollEffectsEnabled ? 'true' : 'false'; ?>,
-		paidAbsenceCreditEnabled: <?php echo $paidAbsenceCreditEnabled ? 'true' : 'false'; ?>,
 	};
 	<?php
 	$catL10n = [
@@ -207,7 +204,7 @@ $showPaidGateWarning = $hasSollCreditTypes && !$leaveSollEffectsEnabled && !$pai
 		'translationsLegend' => $l->t('Translations (optional)'),
 		'translationsHelp' => $l->t('Employees with another language see the translation below; everyone else sees the name above.'),
 		'sollCreditLabel' => $l->t('Counts as paid absence'),
-		'sollCreditHelp' => $l->t('When enabled, planned working hours during this absence count towards the working-time account (like paid leave), provided "Apply leave rules" or the sick-leave credit is turned on in the organisation settings.'),
+		'sollCreditHelp' => $l->t('When enabled, planned working hours during this absence count towards the working-time account (like paid leave), provided "Apply leave rules" is turned on in the organisation settings.'),
 		'maxDaysLabel' => $l->t('Maximum duration in days'),
 		'maxDaysHelp' => $l->t('Longest period employees can request with this type at once.'),
 		'colorLabel' => $l->t('Calendar color'),

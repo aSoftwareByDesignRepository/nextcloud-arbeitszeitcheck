@@ -69,16 +69,29 @@ class AdminAbsenceTypesGateFlagsContractTest extends TestCase
 		}
 	}
 
-	public function testPaidGateFlagKeyMatchesTheEmitter(): void
+	public function testLeaveGateFlagKeyMatchesTheEmitter(): void
 	{
 		$tpl = $this->tpl();
 		$src = $this->emitters();
 
 		// The emitter key and the template read must be the same name.
-		$this->assertStringContainsString("'paidAbsenceCreditEnabled' =>", $src);
-		$this->assertStringContainsString("\$_['paidAbsenceCreditEnabled']", $tpl);
-		// The settings-storage key must NOT be used as a template var —
-		// it is only the anchor href into the overtime-settings page.
-		$this->assertStringNotContainsString("\$_['paidAbsencePlannedHoursCreditEnabled']", $tpl);
+		$this->assertStringContainsString("'leaveSollEffectsEnabled' =>", $src);
+		$this->assertStringContainsString("\$_['leaveSollEffectsEnabled']", $tpl);
+	}
+
+	public function testWarningTracksTheLeaveGateOnly(): void
+	{
+		$tpl = $this->tpl();
+
+		// Custom soll_credit types bind to GATE_LEAVE_EFFECTS (AbsenceTypeCatalog::
+		// gateRequirement, FM-01) — the sick-leave credit does NOT cover them.
+		// The warning must fire whenever leave effects are off, regardless of
+		// the sick opt-in; keeping the OR-condition would hide exactly the
+		// misconfiguration it exists to surface.
+		$this->assertStringContainsString(
+			'$showPaidGateWarning = $hasSollCreditTypes && !$leaveSollEffectsEnabled;',
+			$tpl
+		);
+		$this->assertStringNotContainsString('paidAbsenceCreditEnabled', $tpl);
 	}
 }

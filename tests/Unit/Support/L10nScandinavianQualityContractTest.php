@@ -310,7 +310,7 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		'1 hel dag', '1 medlem', 'Administration', 'Administration (panel)',
 		'Aktiv', 'Aktiv i dag', 'Aldrig', 'ArbeitszeitCheck Mobile i App Store',
 		'ArbeitszeitCheck Mobile på Google Play',
-		'ArbeitszeitCheck-version:', 'Automatisk', 'Beta', 'Cykel',
+		'ArbeitszeitCheck-version:', 'Automatisk', 'Beta', 'CustomerCheck (kunder)', 'Cykel',
 		'DATEV Lohnart-koder', 'DATEV-personalnummer', 'Dag', 'Dag (1-31)',
 		'Dagens statistik', 'Daglig rapport', 'Deldag', 'Delstat: %1$s', 'Deltid',
 		'Destinationen',
@@ -384,6 +384,9 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		// 2026-11-25: 'Årlig' — year-end scope label ('Annual'), legit shared
 		// da/sv spelling (same word both languages).
 		'Årlig',
+		// 2026-12-10: weekday abbreviations + 'Status' — legit shared
+		// da/sv forms (same word in both languages).
+		'fre', 'ons', 'tor', 'Status',
 	];
 
 	/**
@@ -689,7 +692,7 @@ final class L10nScandinavianQualityContractTest extends TestCase
 			// status/model/kopie/label/filter/import/team — and the
 			// false-positive-prone tokens dat (gen.pl. of data), de
 			// (locale code quoted in strings), minimum (legit Polish).
-			'\b(het|een|van|voor|met|aan|tot|uit|bij|om|over|onder|door|zonder|tussen|naast|tijdens|naar|maar|omdat|terwijl|zodra|hoewel|zodat|indien|mits|deze|dit|die|elk|elke|ieder|iedere|alle|beide|andere|geen|niets|iets|alles|iedereen|niemand|iemand|zich|zelf|eigen|zelfde|mijn|jouw|zijn|haar|ons|onze|uw|hun|me|hem|hen|wij|jullie|zij|ik|nu|dan|als|ook|niet|wel|nee|nog|altijd|nooit|vaak|soms|alleen|slechts|zelfs|misschien|waarschijnlijk|zeker|bijna|ongeveer|straks|zo|direct|meteen|snel|meer|meest|minder|minst|erg|zeer|heel|hele|vrij|genoeg|even|bovendien|echter|toch|immers|namelijk|daarna|verder|eindelijk|huidig|vandaag|morgen|gisteren|dag|week|maand|jaar|uur|tijd|datum|weekdag|dagen|uren|minuten|weken|maanden|jaren|gebruiker|werknemer|medewerker|werkgever|beheerder|afdeling|bedrijf|vestiging|verdieping|etage|kantoor|werkdag|dienst|ploegendienst|nachtdienst|pauze|verlof|vakantie|feestdag|ziekte|overwerk|overuren|uitbetaling|loon|salaris|aanwezig|afwezig|afwezigheid|melding|instelling|instellingen|rapport|overzicht|bestand|gegevens|toegang|wachtwoord|beheer|taak|aanvraag|verzoek|goedkeuring|waarschuwing|fout|succes|gelukt|teamlid|teamleden|groep|categorie|veld|kolom|rij|tabel|lijst|versie|voorbeeld|sjabloon|standaard|aangepast|optie|keuze|weergave|zicht|scherm|knop|venster|dialoog|meldingen|notificatie|herinnering|notitie|opmerking|bijlage|beschrijving|waarde|beleid|regel|limiet|grens|maximum|gemiddelde|totaal|som|aantal|percentage|berekening|export|rapportage|statistiek|geschiedenis|logboek|controle|werktijd|arbeidstijd|werken|maken|doen|kijken|zien|zoeken|vinden|geven|nemen|komen|gaan|blijven|staan|zijn|hebben|worden|zullen|willen|kunnen|moeten|mogen|laten|zeggen|weten|vragen|beginnen|eindigen|starten|stoppen|wachten|proberen|horen|denken|geloven|begrijpen|vergeten|onthouden|leren|lezen|schrijven|spreken|praten|vertellen|verklaren|aangeven|invullen|controleren|tellen|rekenen|vergelijken|gebruiken|toepassen|vereisen|helpen|wensen|rijden|reizen|leggen|zetten|houden|brengen|volgen|kennen|menen|verstaan|indienen|verwerken|registreren|bewerken|wijzigen|aanpassen|verwijderen|toevoegen|opslaan|annuleren|bevestigen|activeren|deactiveren|inschakelen|uitschakelen|vernieuwen|verlengen|verlopen|vervallen|overslaan|slaan|goedgekeurd|afgekeurd|ingediend|verwerkt|geregistreerd|opgeslagen|verwijderd|aangemaakt|bijgewerkt|geactiveerd|gedeactiveerd|vernieuwd|gewijzigd|ontbrekend|ontvangen|openbaar|beschikbaar|onbeschikbaar|geldig|ongeldig|vereist|optioneel|actief|inactief|automatisch|handmatig|volledig|gedeeltelijk|permanent|tijdelijk|regelmatig|normaal|maximaal|minimaal|gemiddeld|totaal|goed|groot|klein|lang|kort|hoog|laag|jong|mooi|oud|vorig|vorige|volgend|volgende|eerste|laatste|snelkoppeling\w*|sinds|eenheid|hoofd\w*|rondleiding\w*|directeur|leidinggevend|diepte|bevatten|gewerkt|klant\w*|bijvoorbeeld|inclusief|exclusief|precies|exact|pong|czwor|geprzerwaerd|informacjermation|ponj)\b',
+			'\b(het|een|van|voor|met|aan|tot|uit|bij|om|over|onder|door|zonder|tussen|naast|tijdens|naar|maar|omdat|terwijl|zodra|hoewel|zodat|indien|mits|deze|dit|die|elk|elke|ieder|iedere|alle|beide|andere|geen|niets|iets|alles|iedereen|niemand|iemand|zich|zelf|eigen|zelfde|mijn|jouw|zijn|haar|ons|onze|uw|hun|me|hem|hen|wij|jullie|zij|ik|nu|dan|als|ook|niet|wel|nee|nog|altijd|nooit|vaak|soms|alleen|slechts|zelfs|misschien|waarschijnlijk|zeker|bijna|ongeveer|straks|zo|direct|meteen|snel|meer|meest|minder|minst|erg|zeer|heel|hele|vrij|genoeg|even|bovendien|echter|toch|immers|namelijk|daarna|verder|eindelijk|huidig|vandaag|morgen|gisteren|dag|week|maand|jaar|uur|tijd|datum|weekdag|dagen|uren|minuten|weken|maanden|jaren|gebruiker|werknemer|medewerker|werkgever|beheerder|afdeling|bedrijf|vestiging|verdieping|etage|kantoor|werkdag|dienst|ploegendienst|nachtdienst|pauze|verlof|vakantie|feestdag|ziekte|overwerk|overuren|uitbetaling|loon|salaris|aanwezig|afwezig|afwezigheid|melding|instelling|instellingen|rapport|overzicht|bestand|gegevens|toegang|wachtwoord|beheer|taak|aanvraag|verzoek|goedkeuring|waarschuwing|fout|succes|gelukt|teamlid|teamleden|groep|categorie|veld|kolom|rij|tabel|lijst|versie|voorbeeld|sjabloon|standaard|aangepast|optie|keuze|weergave|zicht|scherm|knop|venster|dialoog|meldingen|notificatie|herinnering|notitie|opmerking|bijlage|beschrijving|waarde|beleid|regel|limiet|grens|maximum(?!\|)|gemiddelde|totaal|som|aantal|percentage|berekening|export(?!\.)|maximum(?!\|)|rapportage|statistiek|geschiedenis|logboek|controle|werktijd|arbeidstijd|werken|maken|doen|kijken|zien|zoeken|vinden|geven|nemen|komen|gaan|blijven|staan|zijn|hebben|worden|zullen|willen|kunnen|moeten|mogen|laten|zeggen|weten|vragen|beginnen|eindigen|starten|stoppen|wachten|proberen|horen|denken|geloven|begrijpen|vergeten|onthouden|leren|lezen|schrijven|spreken|praten|vertellen|verklaren|aangeven|invullen|controleren|tellen|rekenen|vergelijken|gebruiken|toepassen|vereisen|helpen|wensen|rijden|reizen|leggen|zetten|houden|brengen|volgen|kennen|menen|verstaan|indienen|verwerken|registreren|bewerken|wijzigen|aanpassen|verwijderen|toevoegen|opslaan|annuleren|bevestigen|activeren|deactiveren|inschakelen|uitschakelen|vernieuwen|verlengen|verlopen|vervallen|overslaan|slaan|goedgekeurd|afgekeurd|ingediend|verwerkt|geregistreerd|opgeslagen|verwijderd|aangemaakt|bijgewerkt|geactiveerd|gedeactiveerd|vernieuwd|gewijzigd|ontbrekend|ontvangen|openbaar|beschikbaar|onbeschikbaar|geldig|ongeldig|vereist|optioneel|actief|inactief|automatisch|handmatig|volledig|gedeeltelijk|permanent|tijdelijk|regelmatig|normaal|maximaal|minimaal|gemiddeld|totaal|goed|groot|klein|lang|kort|hoog|laag|jong|mooi|oud|vorig|vorige|volgend|volgende|eerste|laatste|snelkoppeling\w*|sinds|eenheid|hoofd\w*|rondleiding\w*|directeur|leidinggevend|diepte|bevatten|gewerkt|klant\w*|bijvoorbeeld|inclusief|exclusief|precies|exact|pong|czwor|geprzerwaerd|informacjermation|ponj)\b',
 		], 'pl');
 		// Generic mangled-token lint: MT corruption leaves 'wt' insertions in
 		// Dutch/Polish stems ('Mewtum', 'hoofwtnhoud', 'Rondleiwtng', 'wtstrict',
@@ -855,7 +858,7 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		'absolut', 'administrationsområdet', 'administrationsstatus', 'administrativ', 'adminrollen',
 		'adresser', 'aktivering', 'aktivitet', 'aktiviteter', 'aktivitetsloggen', 'aktivt',
 		'aldrig', 'angivet', 'antal', 'appadministration', 'appen', 'appguiden', 'appversion',
-		'automatisk', 'behov', 'beskriv', 'beskriver', 'betyder', 'butik', 'celler', 'centrum', 'cykel',
+		'automatisk', 'behov', 'beskriv', 'beskriver', 'betyder', 'brutto', 'butik', 'celler', 'centrum', 'cykel',
 		'dagen', 'dagens', 'daglig', 'dagligt', 'dagsandel', 'databasen', 'decimaler', 'definitionen',
 		'deldag', 'delstat', 'delstaters', 'deltid', 'delvis', 'destinationen', 'detaljer', 'distrikt',
 		'dokumentation', 'dokumentationen', 'dokumentversion', 'drift', 'effekt', 'effektiv', 'efter',
@@ -893,7 +896,7 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		'kiosken', 'kiosksession', 'kioskstatus', 'kioskterminal', 'kioskterminaler', 'klart',
 		'klassificering', 'klient', 'knappen', 'koden', 'koder', 'kohort', 'kollega', 'kombination',
 		'komma', 'kommer', 'kommunikation', 'kompakt', 'kompatibel', 'konfiguration', 'konflikt',
-		'konsekvent', 'konsultationstider', 'konto', 'kontor', 'kontoret', 'kontos', 'kontrakt',
+		'konsekvenser', 'konsekvent', 'konsultationstider', 'konto', 'kontor', 'kontoret', 'kontos', 'kontrakt',
 		'kontraktsmål', 'kontroller', 'konvertering', 'korrekt', 'kortet', 'kraft', 'kreditering',
 		'krediteringen', 'kristi', 'kritisk', 'kronologisk', 'kryptografisk', 'kunde', 'kunder', 'kvoter', 'kärntens',
 		'lager', 'lagring', 'lagringen', 'landet', 'landsprofil', 'ledig', 'lektioner', 'leopolds', 'licens',
@@ -924,7 +927,7 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		'rapportperioden', 'realtid', 'receptions', 'redigering', 'reduktionen', 'reformationsdagen', 'regel',
 		'regelresultatet', 'regionen', 'regionens', 'register', 'registrering', 'registreringen',
 		'registreringsdetaljer', 'regler', 'rekordtid', 'resultat', 'resultatet', 'resumé', 'revisionslog',
-		'revisionsregister', 'rotation', 'ruperts', 'rådgivning', 'satser', 'schweiz', 'schweizisk',
+		'revisionsregister', 'revisionstoken', 'rotation', 'ruperts', 'rådgivning', 'satser', 'schweiz', 'schweizisk',
 		'sekunder', 'separat',
 		// 2026-11-27: 'serien' — genuine Swedish definite noun ("the
 		// series"); identical orthography in da is shared vocabulary,
@@ -973,6 +976,12 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		// only entered both catalogs via the wrong-sense 'target time'
 		// defect (r24) — keeping it whitelists the defect class.
 		'definitioner', 'nedgradering',
+		// 2026-12-10 conveyor/absence-lifecycle sweep: all reviewed, genuine
+		// Swedish — da-identical spelling is shared Scandinavian vocabulary,
+		// not bleed. 'arbeitszeitchecks' is the app-name genitive.
+		'arbeitszeitchecks', 'filen', 'installationsstatus', 'integrationen', 'jobbet', 'numerisk', 'prioriteten', 'reduktion',
+		'regelkonfigurationen', 'reservationen', 'reservationer', 'revisionen',
+		'serverkontrollen', 'skrivningen',
 	];
 
 	/**
@@ -997,6 +1006,10 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		// family-union expansion (r8 residue fix): legit Polish, shared
 		// with German — all reviewed.
 		'klient', 'linie', 'selektor',
+		// 2026-12-10: 'brutto' — genuine Polish (gross amount, '{gross} brutto'
+		// break-adjustment msgid); de-identical spelling is a shared loanword,
+		// not bleed.
+		'brutto',
 	];
 
 	/**
@@ -1020,6 +1033,11 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		'statusy', 'struktura', 'struktury', 'strukturę', 'sugestie', 'symulator', 'systemu', 'tabletu',
 		'tablety', 'telefonu', 'terminala', 'terminale', 'terminali', 'terminalu', 'terminem', 'terminie',
 		'thunderbirda',
+		// 2026-12-10: 'transferu' — Polish genitive of 'transfer' ("plik
+		// transferu" = transfer file); 'parametr' — genuine Polish noun
+		// ("parametr paginacji"); both lev≤1 of donors by declension,
+		// not bleed.
+		'transferu', 'parametr',
 		// 2026-11-27: 'wariant' — genuine Polish noun ("stary wariant
 		// zapasowy" = legacy fallback variant); lev≤1 of donor 'variant'
 		// via the shared pan-European stem, not copy-adapt bleed.

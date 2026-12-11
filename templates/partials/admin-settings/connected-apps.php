@@ -14,13 +14,13 @@ $rows = [
 <div class="settings-section">
 	<h2><?php p($l->t('Connected apps')); ?></h2>
 	<p class="settings-hint"><?php p($l->t('ArbeitszeitCheck can connect to other Check apps when they are installed. Nothing here is required — ArbeitszeitCheck works on its own.')); ?></p>
-	<table class="grid" style="width:100%; max-width:720px;">
+	<table class="azc-table table--hover azc-table--cards" style="width:100%; max-width:720px;">
 		<thead><tr><th><?php p($l->t('App')); ?></th><th><?php p($l->t('Status')); ?></th></tr></thead>
 		<tbody>
 		<?php foreach ($rows as $row): $live = class_exists($row['class']); ?>
 			<tr>
-				<td><?php p($row['name']); ?></td>
-				<td><?php p($live ? $l->t('Live') : $l->t('Not installed / integration not available')); ?></td>
+				<td data-cell="<?php p($l->t('App')); ?>"><?php p($row['name']); ?></td>
+				<td data-cell="<?php p($l->t('Status')); ?>"><?php p($live ? $l->t('Live') : $l->t('Not installed / integration not available')); ?></td>
 			</tr>
 		<?php endforeach; ?>
 		</tbody>

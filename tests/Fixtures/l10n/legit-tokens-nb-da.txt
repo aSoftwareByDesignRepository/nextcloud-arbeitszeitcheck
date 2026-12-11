@@ -27,6 +27,7 @@ advarsel
 advarsler
 afdragsdage
 afslag
+akkumulerer
 aktive
 aktiver
 aktivere
@@ -42,6 +43,7 @@ aktivitetsposter
 aktivt
 aktuelt
 alarm
+alene
 allerede
 alvor
 alvorlig
@@ -64,6 +66,7 @@ appen
 appguiden
 appnavigation
 appvisning
+arbeitszeitchecks
 areal
 arkivere
 arkivet
@@ -80,6 +83,7 @@ bankloftet
 bankmaksimum
 basisformel
 basisformelmodul
+basispunkter
 batchbehandling
 beder
 begge
@@ -104,6 +108,7 @@ beregning
 beregningsmodul
 beregningsmoduler
 beregningsregler
+beregningssnapshot
 beregningsstatus
 berettigelse
 berettiget
@@ -149,6 +154,7 @@ bookinger
 bookinglinje
 bredere
 bredt
+brutto
 brødkrumme
 brøkdel
 brøker
@@ -310,6 +316,7 @@ faktureringstimer
 falsk
 familien
 faste
+fastslås
 februar
 feedet
 felter
@@ -390,6 +397,7 @@ fordele
 fordelt
 fordi
 forekomsten
+foreligger
 forenklet
 foreslå
 forhold
@@ -410,11 +418,13 @@ formel
 formiddag
 formiddags
 formål
+formålet
 forny
 fornyelse
 fornyer
 forrang
 forretning
+forretningsregel
 forrige
 forsegle
 forseglede
@@ -443,6 +453,7 @@ fraværsbetegnelser
 fraværsdag
 fraværsdata
 fraværsdetaljer
+fraværsgodskrivninger
 fraværshistorie
 fraværsrapport
 fraværsregler
@@ -498,6 +509,7 @@ godskrevet
 godskrevne
 godskrive
 godskriver
+godskrives
 gratis
 gruppe
 gruppeledere
@@ -526,6 +538,7 @@ handlinger
 handlingskategori
 handlingstype
 heldags
+heldagsfravær
 heldagshelligdag
 helligdag
 helligdagen
@@ -592,6 +605,7 @@ ideer
 identifikation
 identifikator
 identifikatoren
+identifikatorformatet
 idéer
 ignorer
 ignoreres
@@ -629,6 +643,7 @@ juledag
 juridisk
 juridiske
 juster
+justere
 justerer
 justering
 justeringen
@@ -703,6 +718,7 @@ konfigurere
 konfigurerer
 konfigureres
 konflikt
+konsekvenser
 konsekvent
 konsultér
 kontakt
@@ -789,6 +805,7 @@ levering
 leveringsdato
 ligge
 ligger
+linje
 linjer
 liste
 listen
@@ -806,6 +823,7 @@ lovlig
 lufthavn
 lukke
 lukkede
+lukkes
 lukket
 lukning
 luzern
@@ -927,6 +945,7 @@ normalt
 notat
 notater
 notifikationsmatrix
+numerisk
 nummer
 numre
 nyere
@@ -983,6 +1002,7 @@ overholde
 overholder
 overlapningsregler
 overlappe
+overlappende
 overlapper
 overskred
 overskredet
@@ -1003,6 +1023,7 @@ overtidsalarmer
 overtidsaldi
 overtidsaldo
 overtidsbalance
+overtidsberegningen
 overtidsjustering
 overtidsjusteringen
 overtidsjusteringer
@@ -1015,6 +1036,7 @@ overtidssaldo
 overtidssaldoen
 overtidssporings
 overtidsvarsler
+pakken
 pakker
 papiret
 pares
@@ -1028,6 +1050,7 @@ pausede
 pausefradrag
 pausegenerering
 pauseinformation
+pausejusteringer
 pausekrav
 pauseminutter
 pausen
@@ -1070,6 +1093,7 @@ postkasse
 posttype
 posttyper
 prioritet
+prioriteten
 priser
 privat
 privatliv
@@ -1121,6 +1145,7 @@ referencetidszone
 refereres
 reformationsdagen
 regel
+regelfelt
 regelforekomsten
 regelresultatet
 regeltildeling
@@ -1189,13 +1214,17 @@ sammen
 sammendrag
 sammenkoblet
 sammenligner
+samtidig
 satser
 seglet
+segmenter
+segmenttype
 sekstende
 sekunder
 selskab
 selvbetjent
 selve
+semantikken
 sende
 sender
 sendes
@@ -1207,6 +1236,7 @@ serien
 seriøst
 serveren
 serverens
+serverkontrollen
 serverproblem
 siden
 sidepanel
@@ -1239,6 +1269,7 @@ skriv
 skrive
 skrivebeskyttet
 skriver
+skrives
 skulle
 skyldes
 slette
@@ -1260,12 +1291,14 @@ sluttidspunkt
 sluttidspunkter
 sluttidspunktet
 sluttime
+snapshottype
 snart
 sommertid
 sorter
 sortering
 specifikt
 sponsorer
+spore
 sporer
 spores
 sporing
@@ -1310,6 +1343,7 @@ statusser
 steder
 stedet
 stemmer
+stempel
 stempeluret
 stemper
 stemple
@@ -1421,6 +1455,7 @@ tidsregistreringsmetoder
 tidsregistreringsrapporter
 tidsregistreringssystemet
 tidssegment
+tidsstempel
 tidsstempler
 tidstype
 tidsvinduer
@@ -1490,6 +1525,7 @@ tømmer
 ubetalte
 udvidet
 udøvende
+uforanderlig
 ugyldig
 ugyldige
 ulønnet

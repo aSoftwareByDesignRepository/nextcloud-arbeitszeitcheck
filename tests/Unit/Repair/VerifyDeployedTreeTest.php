@@ -45,6 +45,14 @@ final class VerifyDeployedTreeTest extends TestCase
 		file_put_contents($this->appRoot . '/appinfo/tree-manifest.sha256', $lines);
 	}
 
+	private function writeSignature(array $hashes): void
+	{
+		file_put_contents(
+			$this->appRoot . '/appinfo/signature.json',
+			json_encode(['hashes' => $hashes, 'signature' => 'x', 'certificate' => 'y']),
+		);
+	}
+
 	public function testSkipsWhenNoManifest(): void
 	{
 		$output = $this->createMock(IOutput::class);
@@ -110,5 +118,70 @@ final class VerifyDeployedTreeTest extends TestCase
 		self::assertStringContainsString('DIFFERS: lib/Drifted.php', $joined);
 		self::assertStringContainsString('EXTRA: lib/StaleLeftover.php', $joined);
 		self::assertStringNotContainsString('random.js', $joined);
+	}
+
+	public function testFailsOnUnsignedOverlayWithFreshManifest(): void
+	{
+		// The 2026-12-11 customer incident shape: an unsigned tree (with a
+		// consistent NEW manifest) laid over a signed install — the old
+		// signature.json stays behind and no longer covers/matches the files.
+		$files = [
+			'lib/New.php' => '<?php class New_ {}',
+			'appinfo/info.xml' => '<info/>',
+		];
+		foreach ($files as $rel => $c) {
+			$this->writeFile($rel, $c);
+		}
+		$this->writeManifest($files);
+		$this->writeSignature([
+			// Old signed release: different bytes, and it never covered New.php
+			// or the manifest file.
+			'appinfo/info.xml' => hash('sha512', '<old-info/>'),
+			'lib/Old.php' => hash('sha512', '<?php class Old_ {}'),
+		]);
+
+		try {
+			(new VerifyDeployedTree($this->appRoot))->run($this->createMock(IOutput::class));
+			self::fail('expected RuntimeException');
+		} catch (\RuntimeException $e) {
+			self::assertStringContainsString('signature.json', $e->getMessage());
+			self::assertStringContainsString('unsigned tree', $e->getMessage());
+		}
+	}
+
+	public function testSignatureMatchingTreeStillVerifies(): void
+	{
+		$files = [
+			'lib/A.php' => '<?php class A {}',
+			'appinfo/info.xml' => '<info/>',
+		];
+		foreach ($files as $rel => $c) {
+			$this->writeFile($rel, $c);
+		}
+		$this->writeManifest($files);
+		$hashes = [];
+		foreach ($files as $rel => $c) {
+			$hashes[$rel] = hash('sha512', $c);
+		}
+		$hashes['appinfo/tree-manifest.sha256'] =
+			hash_file('sha512', $this->appRoot . '/appinfo/tree-manifest.sha256');
+		$this->writeSignature($hashes);
+
+		$output = $this->createMock(IOutput::class);
+		$output->expects(self::once())->method('info')
+			->with(self::stringContains('verified'));
+		(new VerifyDeployedTree($this->appRoot))->run($output);
+	}
+
+	public function testCorruptSignatureAborts(): void
+	{
+		$files = ['appinfo/info.xml' => '<info/>'];
+		$this->writeFile('appinfo/info.xml', '<info/>');
+		$this->writeManifest($files);
+		file_put_contents($this->appRoot . '/appinfo/signature.json', '{not json');
+
+		$this->expectException(\RuntimeException::class);
+		$this->expectExceptionMessage('signature.json');
+		(new VerifyDeployedTree($this->appRoot))->run($this->createMock(IOutput::class));
 	}
 }

@@ -44,6 +44,43 @@
 		status.classList.toggle('azc-ext-stamps__status--error', isError === true);
 	}
 
+	// FM-02 live truth: an in-place ext-stamp decision also decrements the
+	// conveyor attention banner (stamp_suggestions) and announces the new
+	// count via its role="status" region — no reload, no focus theft.
+	function decrementAttentionItem(labelKey) {
+		const section = document.getElementById('azc-attention');
+		if (!section) {
+			return;
+		}
+		const item = section.querySelector('[data-attention-label-key="' + labelKey + '"]');
+		if (!item) {
+			return;
+		}
+		const countEl = item.querySelector('.azc-attention__count');
+		const labelEl = item.querySelector('.azc-attention__label');
+		const label = labelEl ? labelEl.textContent.trim() : '';
+		let remaining = countEl ? parseInt(countEl.textContent, 10) : 1;
+		if (isNaN(remaining)) {
+			remaining = 1;
+		}
+		remaining = Math.max(0, remaining - 1);
+		if (remaining > 0) {
+			if (countEl) {
+				countEl.textContent = String(remaining);
+			}
+		} else {
+			item.remove();
+			const list = section.querySelector('.azc-attention__list');
+			if (list && list.querySelectorAll('.azc-attention__item').length === 0) {
+				section.setAttribute('hidden', 'hidden');
+			}
+		}
+		const status = document.getElementById('azc-attention-status');
+		if (status) {
+			status.textContent = remaining + ' · ' + label;
+		}
+	}
+
 	function maybeHideCard() {
 		const card = document.getElementById('azc-ext-stamps');
 		const list = document.getElementById('azc-ext-stamps-list');
@@ -67,6 +104,7 @@
 			.then(function (res) {
 				if (res.ok) {
 					item.remove();
+					decrementAttentionItem('attention.stamp_suggestions');
 					setStatus(action === 'confirm'
 						? t('Stamp added to your working time.')
 						: t('Suggestion dismissed.'), false);
@@ -77,6 +115,7 @@
 				// a stale tab can never trap the worker on a dead suggestion.
 				if (res.status === 404) {
 					item.remove();
+					decrementAttentionItem('attention.stamp_suggestions');
 					setStatus(t('This suggestion was already handled.'), false);
 					maybeHideCard();
 					return;

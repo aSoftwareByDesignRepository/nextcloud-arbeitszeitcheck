@@ -65,20 +65,20 @@
     }
 
     /**
-     * "Counts as paid" has no effect while BOTH org credit gates are off
-     * (A-R4; OR semantics — either gate open makes the flag live). Pure so
-     * Vitest can pin the matrix; DOM wiring re-derives the paid-flag count
-     * from the rendered rows (`data-soll-credit`) after mutations reload.
+     * "Counts as paid" types bind to the leave-effects gate only — the
+     * sick-leave credit does not cover custom types (A-R4; gate matrix,
+     * FM-01). Pure so Vitest can pin the matrix; DOM wiring re-derives the
+     * paid-flag count from the rendered rows (`data-soll-credit`) after
+     * mutations reload.
      *
-     * @param {{leaveSollEffectsEnabled?: boolean, paidAbsenceCreditEnabled?: boolean}} flags
+     * @param {{leaveSollEffectsEnabled?: boolean}} flags
      * @param {number} sollCreditTypeCount
      * @returns {boolean}
      */
     function paidGateWarningVisible(flags, sollCreditTypeCount) {
         const cfg = flags || {};
         return (sollCreditTypeCount | 0) > 0
-            && cfg.leaveSollEffectsEnabled !== true
-            && cfg.paidAbsenceCreditEnabled !== true;
+            && cfg.leaveSollEffectsEnabled !== true;
     }
 
     function refreshPaidGateWarning() {
@@ -90,7 +90,6 @@
         const paidCount = document.querySelectorAll('#cat-tbody tr[data-soll-credit="1"]').length;
         warning.hidden = !paidGateWarningVisible({
             leaveSollEffectsEnabled: cfg.leaveSollEffectsEnabled === true,
-            paidAbsenceCreditEnabled: cfg.paidAbsenceCreditEnabled === true,
         }, paidCount);
     }
 
@@ -153,7 +152,7 @@
             + '<input type="checkbox" id="cat-soll-credit" name="sollCredit" value="true"' + (data.sollCredit ? ' checked' : '') + ' aria-describedby="cat-soll-help">'
             + '<label for="cat-soll-credit">' + esc(msg('sollCreditLabel', 'Counts as paid absence')) + '</label>'
             + '</div>'
-            + '<p id="cat-soll-help" class="form-help form-help--block">' + esc(msg('sollCreditHelp', 'Planned hours credit the working-time account when the paid-absence credit feature is on.')) + '</p>'
+            + '<p id="cat-soll-help" class="form-help form-help--block">' + esc(msg('sollCreditHelp', 'Planned hours credit the working-time account when the leave rules are on.')) + '</p>'
             + '</div>'
 
             + '<div class="form-group">'

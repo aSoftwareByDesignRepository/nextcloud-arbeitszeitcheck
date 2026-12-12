@@ -11,7 +11,7 @@
 	<summary>Record working time in your Nextcloud with configurable country profiles for clock-in, breaks, absences and reports</summary>
 	<summary lang="de">Erfassen Sie Arbeitszeiten mit konfigurierbaren Länderprofilen: Kommen und Gehen, Pausen, Abwesenheiten und Berichte in Ihrer Nextcloud</summary>
 	<summary lang="fr">Enregistrez les heures de travail dans votre Nextcloud avec des profils pays configurables pour le pointage, les pauses, les absences et les rapports</summary>
-	<summary lang="da">Registrering af arbejdstid med konfigurerbare landeprofiler: stempling, pauser, fravær og rapporter i Nextcloud</summary>
+	<summary lang="da">Registrér arbejdstid i Jeres Nextcloud med konfigurerbare landeprofiler til indstempling, pauser, fravær og rapporter.</summary>
 	<summary lang="es">Registre el tiempo de trabajo en su Nextcloud con perfiles de país configurables para fichajes, pausas, ausencias e informes.</summary>
 	<summary lang="nl">Registreer werktijd in uw Nextcloud met configureerbare landprofielen voor in- en uitklokken, pauzes, afwezigheden en rapporten</summary>
 	<summary lang="it">Registri l’orario di lavoro nella Sua Nextcloud con profili Paese configurabili per timbrature, pause, assenze e report.</summary>
@@ -122,27 +122,37 @@ Nous améliorons cette application grâce à l’usage réel. Les rapports de bu
 - Nextcloud 32–35 · PHP 8.1–8.5 · MySQL ou PostgreSQL
 	]]></description>
 	<description lang="da"><![CDATA[
-# WorkTimeCheck
+# Registrér arbejdstid inden for de regler, I selv konfigurerer for Jeres land
 
-Tidsregistrering af arbejdstid, selvhostet i din Nextcloud. Registrer timer, håndhæv pauser og hvile efter konfigurerbare landeprofiler, i dag Tyskland (ArbZG), Østrig (AZG/ARG) og Schweiz (ArG), og overvåg overholdelse.
+Registrér indstempling, udstempling og pauser i den Nextcloud, som I allerede driver, med ArbeitszeitCheck. Vælg en landeprofil til Tyskland (ArbZG), Østrig (AZG/ARG) eller Schweiz (ArG), tilpas helligdagsregioner, godkend fravær, kør rapporter (også DATEV), og før en revisionslog.
 
-## Funktioner
+Anføres også som **WorkTimeCheck** i nogle søgninger i Nextcloud App Store.
 
-- **Landprofiler**: Tyskland (ArbZG), Østrig (AZG/ARG) eller Schweiz (ArG) med matchende helligdagsregioner
-- **Overholdelsesovervågning**: automatisk registrering af overtrædelser og rapporter
-- **Self-service-dashboards**: visninger for medarbejder, team og leder
-- **Fravær og orlov**: godkendelsesworkflows og rapportering
-- **Eksporter og revisionslog**: f.eks. til DATEV og interne revisioner
-- 100 % selvhostet. Ingen data forlader din server
+Brug webappen gratis — ingen licensafgift (AGPL-3.0-or-later). Find mobil- og terminalapps på https://nextcloud.software-by-design.de/
+
+## Derfor installerer teams appen
+
+- **Start og slut arbejdet korrekt**: pauser, genoptagelse, manuelle registreringer med begrundelse
+- **Tilpas til Jeres land**: DE-/AT-/CH-profiler med Länder, Bundesländer eller kantoner
+- **Se problemer med pauser og hvile i tide**: tekniske kontroller mod den profil, I har konfigureret
+- **Håndtér fravær korrekt**: ferie, sygdom, særlig orlov og orlov uden løn med godkendelse; tilstande for optjent orlov og CSV-import via `occ`
+- **Rapportér hændelserne**: visninger for medarbejdere, teams og ledere; rapporter over overtid og fravær; DATEV-eksport
+- **Lås en måned, når I har brug for det**: valgfri endelig afslutning med snapshot, hash og PDF; genåbning af administrator med begrundelse
+- **Styr adgangen**: åben for alle brugere eller tilladelseslister; Nextcloud-administratorer beholder adgangen
+
+## Klare grænser
+
+- Appen er **ikke juridisk rådgivning**. I forbliver ansvarlige for arbejdstidsmodeller, overenskomster, konfiguration og anvendelse af registrerede data. Søg juridisk rådgivning, når I har brug for det.
+- Tekniske rapporter om overtrædelser i forhold til Jeres profil er ikke en certificering fra tredjepart.
+- Deklarerede databaser: MySQL og PostgreSQL. Nextcloud 32–35, PHP 8.1–8.5.
 
 ## Feedback er velkommen
 
-Vi forbedrer denne app med brug i praksis. Fejlrapporter, friktioner og idéer hjælper. Åbn et GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues) eller skriv til info@software-by-design.de. Jeres feedback former direkte det, vi bygger næste gang.
+Vi forbedrer appen med brug i praksis. Fejlrapporter, ujævnheder og idéer hjælper. Åbn et GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues), eller skriv til info@software-by-design.de. Jeres feedback former direkte, hvad vi bygger næste gang.
 
 ## Krav
 
-- Nextcloud 32–35
-- PHP 8.1–8.5
+- Nextcloud 32–35 · PHP 8.1–8.5 · MySQL eller PostgreSQL
 	]]></description>
 	<description lang="es"><![CDATA[
 # Registre el tiempo de trabajo dentro de las reglas que usted configure para su país

@@ -8,8 +8,8 @@
 	<id>arbeitszeitcheck</id>
 	<name>WorkTimeCheck</name>
 	<name lang="de">ArbeitszeitCheck</name>
-	<summary>Working time tracking with configurable country profiles: clock-in, breaks, absences and reports on your Nextcloud</summary>
-	<summary lang="de">Arbeitszeit erfassen mit DACH-Profilen: ArbZG / AZG / ArG in Ihrer Nextcloud</summary>
+	<summary>Record working time in your Nextcloud with configurable country profiles for clock-in, breaks, absences and reports</summary>
+	<summary lang="de">Erfassen Sie Arbeitszeiten mit konfigurierbaren Länderprofilen: Kommen und Gehen, Pausen, Abwesenheiten und Berichte in Ihrer Nextcloud</summary>
 	<summary lang="fr">Suivi du temps de travail avec profils pays configurables. Pointage, pauses, absences et rapports dans Nextcloud</summary>
 	<summary lang="da">Registrering af arbejdstid med konfigurerbare landeprofiler: stempling, pauser, fravær og rapporter i Nextcloud</summary>
 	<summary lang="es">Registro del tiempo de trabajo con perfiles de país configurables. Fichaje, pausas, ausencias e informes en Nextcloud</summary>
@@ -24,13 +24,13 @@
 	<summary lang="zh-hans">带可配置国家档案的工时记录：打卡、休息、缺勤与报表，尽在您的 Nextcloud</summary>
 	<summary lang="zh-hant">帶可設定國家檔案的工時記錄：打卡、休息、缺勤與報表，盡在您的 Nextcloud</summary>
 	<description><![CDATA[
-# Clock in. Stay within the rules you set.
+# Record working time within the rules you configure for your country
 
-ArbeitszeitCheck records clock-in, clock-out and breaks on the Nextcloud you already host. Pick a country profile for Germany (ArbZG), Austria (AZG/ARG) or Switzerland (ArG), match holiday regions, approve absences, run reports (including DATEV) and keep an audit log.
+Record clock-in, clock-out and breaks on the Nextcloud you already host with ArbeitszeitCheck. Choose a country profile for Germany (ArbZG), Austria (AZG/ARG) or Switzerland (ArG), match holiday regions, approve absences, run reports (including DATEV), and keep an audit log.
 
 Also listed as **WorkTimeCheck** in some Nextcloud App Store searches.
 
-**Free web app** (AGPL-3.0-or-later). Companion apps: https://nextcloud.software-by-design.de/
+Use the web app free of charge — no licence fee (AGPL-3.0-or-later). Find mobile/terminal apps at https://nextcloud.software-by-design.de/
 
 ## Why teams install it
 
@@ -54,24 +54,23 @@ We improve this app with real-world use. Bug reports, rough edges, and ideas hel
 
 ## Requirements
 
-- Nextcloud 32–35 · PHP 8.1–8.5 · MySQL or PostgreSQL
-	]]></description>
+- Nextcloud 32–35 · PHP 8.1–8.5 · MySQL or PostgreSQL]]></description>
 	<description lang="de"><![CDATA[
-# Einstempeln. Innerhalb der Regeln bleiben, die Sie setzen.
+# Erfassen Sie Arbeitszeiten innerhalb der Regeln, die Sie festlegen.
 
-ArbeitszeitCheck erfasst Kommen, Gehen und Pausen in der Nextcloud, die Sie schon betreiben. Länderprofil für Deutschland (ArbZG), Österreich (AZG/ARG) oder die Schweiz (ArG), passende Feiertagsregionen, Abwesenheiten mit Freigabe, Berichte (inkl. DATEV) und ein Audit-Log.
+ArbeitszeitCheck erfasst Kommen, Gehen und Pausen in der Nextcloud, die Sie bereits betreiben. Länderprofil für Deutschland (ArbZG), Österreich (AZG/ARG) oder die Schweiz (ArG), passende Feiertagsregionen, Abwesenheiten mit Freigabe, Berichte (inkl. DATEV) und ein Audit-Log.
 
 In manchen App-Store-Suchen auch als **WorkTimeCheck**.
 
-**Kostenlose Web-App** (AGPL-3.0-or-later). Companion-Apps: https://nextcloud.software-by-design.de/
+**Kostenlose Web-App** (AGPL-3.0-or-later). Ergänzende Mobile- und Terminal-Apps finden Sie unter https://nextcloud.software-by-design.de/
 
 ## Warum Teams es einsetzen
 
 - **Sauber starten und stoppen**: Pausen, Fortsetzen, manuelle Einträge mit Begründung
-- **Zum Land passen**: Profile DE / AT / CH mit Bundesländern bzw. Kantonen
+- **Passen Sie das Profil an Ihr Land an**: DE / AT / CH mit Bundesländern beziehungsweise Kantonen
 - **Pausen- und Ruhefragen früh sehen**: technische Prüfungen am konfigurierten Profil
 - **Abwesenheiten ordentlich führen**: Urlaub, Krankheit, Sonder- und unbezahlter Urlaub mit Freigabe; Anspruch-Modi und CSV-Import per `occ`
-- **Auswerten**: Dashboards für Mitarbeitende, Teams und Führung; Überstunden- und Abwesenheitsberichte; DATEV-Export
+- **Werten Sie Daten aus**: Ansichten für Mitarbeitende, Teams und Führung; Überstunden- und Abwesenheitsberichte; DATEV-Export
 - **Monat bei Bedarf schließen**: optionale Finalisierung mit Snapshot, Hash und PDF; Wiederöffnen nur mit Begründung
 - **Zugriff steuern**: offen für alle oder Freigabelisten; Nextcloud-Administratoren behalten den Zugriff
 

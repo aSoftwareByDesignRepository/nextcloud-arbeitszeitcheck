@@ -109,6 +109,22 @@ class AdminSettingsSectionCatalogContractTest extends TestCase
 		$this->assertStringContainsString("aria-invalid", $client);
 	}
 
+	public function testConnectedAppsTableCardRecipeLoadsViewComponentStyles(): void
+	{
+		$partial = file_get_contents(dirname(__DIR__, 3) . '/templates/partials/admin-settings/connected-apps.php');
+		$this->assertNotFalse($partial);
+		$this->assertStringContainsString('azc-table--cards', $partial);
+		$this->assertStringContainsString('data-cell=', $partial);
+
+		$src = file_get_contents(dirname(__DIR__, 3) . '/lib/Controller/AdminController.php');
+		$this->assertNotFalse($src);
+		$this->assertStringContainsString(
+			"'common/projectcheck', 'common/country-region', 'common/view-components'",
+			$src,
+			'The mobile card recipe is markup-only without the view-components stylesheet on the settings page'
+		);
+	}
+
 	public function testLegacyAnchorsCoverFormerJumpTargets(): void
 	{
 		$expected = [

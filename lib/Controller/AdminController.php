@@ -2006,7 +2006,7 @@ class AdminController extends Controller
 			'admin-settings',
 			'admin-settings',
 			array_merge(
-				['common/projectcheck', 'common/country-region'],
+				['common/projectcheck', 'common/country-region', 'common/view-components'],
 				$isTransferSection ? ['common/transfer'] : [],
 			),
 			array_merge(

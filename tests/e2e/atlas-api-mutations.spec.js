@@ -104,7 +104,7 @@ async function kioskApi(page, method, url, terminal, { data } = {}) {
 		data: data !== undefined ? data : {},
 	})
 	const json = await res.json().catch(() => null)
-	traceApiExchange(method, fullUrl, res.status(), res.ok())
+	traceApiExchange(method, fullUrl, res.status(), res.ok(), { request: data, response: json })
 	return { ok: res.ok(), status: res.status(), json }
 }
 

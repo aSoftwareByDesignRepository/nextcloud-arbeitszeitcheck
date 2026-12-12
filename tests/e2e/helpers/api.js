@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 
 export async function getRequestToken(page) {
   // A just-triggered navigation can destroy the JS execution context between
@@ -32,7 +33,27 @@ export async function getRequestToken(page) {
   throw lastErr
 }
 
-export function traceApiExchange(method, fullUrl, status, ok) {
+function sanitizeOracleValue(value, depth = 0) {
+	if (depth > 12) return '<truncated-depth>'
+	if (Array.isArray(value)) return value.slice(0, 250).map((v) => sanitizeOracleValue(v, depth + 1))
+	if (value && typeof value === 'object') {
+		const out = {}
+		for (const [k, v] of Object.entries(value)) {
+			if (/token|secret|password|licensekey|pin|pairingcode|sessiontoken/i.test(k)) {
+				out[k] = typeof v === 'string' && v ? `sha256:${createHash('sha256').update(v).digest('hex').slice(0, 16)}` : '<redacted>'
+			} else {
+				out[k] = sanitizeOracleValue(v, depth + 1)
+			}
+		}
+		return out
+	}
+	if (typeof value === 'string' && value.includes('token=')) {
+		return value.replace(/([?&]token=)([^&]+)/g, (_m, pre, tok) => `${pre}sha256:${createHash('sha256').update(tok).digest('hex').slice(0, 16)}`)
+	}
+	return value
+}
+
+export function traceApiExchange(method, fullUrl, status, ok, details = {}) {
   const file = process.env.AZC_ORACLE_TRACE_FILE
   if (!file) return
   const upper = String(method || 'GET').toUpperCase()
@@ -46,7 +67,10 @@ export function traceApiExchange(method, fullUrl, status, ok) {
     .replace(/\/[0-9a-f]{8}-[0-9a-f-]{27,}(?=\/|$)/gi, '/{terminalUid}')
     .replace(/\/\d+(?=\/|$)/g, '/{id}')
     .replace(/\/(e2e_employee|e2e_manager|e2e_substitute)(?=\/|$)/g, '/{userId}')
-  fs.appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), method: upper, path, oraclePath, status, ok }) + '\n')
+  const rec = { ts: new Date().toISOString(), method: upper, path, oraclePath, status, ok }
+  if (Object.prototype.hasOwnProperty.call(details, 'request')) rec.request = sanitizeOracleValue(details.request)
+  if (Object.prototype.hasOwnProperty.call(details, 'response')) rec.response = sanitizeOracleValue(details.response)
+  fs.appendFileSync(file, JSON.stringify(rec) + '\n')
   fs.appendFileSync(file, `write_oracle.exchange method=${upper} path=${oraclePath} status=${status} ok=${ok}\n`)
   const slug = oraclePath
     .replace(/^\//, '')
@@ -82,7 +106,7 @@ export async function api(page, method, url, { data } = {}) {
   }
 
   const json = await res.json().catch(() => null)
-  traceApiExchange(method, fullUrl, res.status(), res.ok())
+  traceApiExchange(method, fullUrl, res.status(), res.ok(), { request: data, response: json })
   if (!res.ok()) {
     const msg = json?.error || `${method} ${url} failed (${res.status()})`
     throw new Error(msg)
@@ -114,7 +138,7 @@ export async function apiAllowFailure(page, method, url, { data } = {}) {
   }
 
   const json = await res.json().catch(() => null)
-  traceApiExchange(method, fullUrl, res.status(), res.ok())
+  traceApiExchange(method, fullUrl, res.status(), res.ok(), { request: data, response: json })
   return { ok: res.ok(), status: res.status(), json }
 }
 

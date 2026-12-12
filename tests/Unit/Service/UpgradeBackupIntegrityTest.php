@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OCA\ArbeitszeitCheck\Tests\Unit\Service;
 
 use OCA\ArbeitszeitCheck\Exception\UpgradeBackupException;
-use OCA\ArbeitszeitCheck\Migration\WorkTimeCheckTableCatalog;
 use OCA\ArbeitszeitCheck\Service\UpgradeBackupCatalog;
 use OCA\ArbeitszeitCheck\Service\UpgradeBackupIntegrity;
 use PHPUnit\Framework\TestCase;

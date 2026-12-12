@@ -14,7 +14,7 @@
 	<summary lang="da">Registrering af arbejdstid med konfigurerbare landeprofiler: stempling, pauser, fravær og rapporter i Nextcloud</summary>
 	<summary lang="es">Registre el tiempo de trabajo en su Nextcloud con perfiles de país configurables para fichajes, pausas, ausencias e informes.</summary>
 	<summary lang="nl">Registreer werktijd in uw Nextcloud met configureerbare landprofielen voor in- en uitklokken, pauzes, afwezigheden en rapporten</summary>
-	<summary lang="it">Registrazione dell'orario di lavoro con profili paese configurabili: timbrature, pause, assenze e report in Nextcloud</summary>
+	<summary lang="it">Registri l’orario di lavoro nella Sua Nextcloud con profili Paese configurabili per timbrature, pause, assenze e report.</summary>
 	<summary lang="pl">Ewidencja czasu pracy z konfigurowalnymi profilami krajowymi: przerwy, nieobecności i raporty w Nextcloud</summary>
 	<summary lang="sv">Tidrapportering med konfigurerbara landsprofiler: stämpling, pauser, frånvaro och rapporter i Nextcloud</summary>
 	<summary lang="nb">Tidsregistrering med konfigurerbare landsprofiler: stempling, pauser, fravær og rapporter i Nextcloud</summary>
@@ -212,33 +212,33 @@ Wij verbeteren deze app op basis van gebruik in de praktijk. Meldingen van foute
 - Nextcloud 32–35 · PHP 8.1–8.5 · MySQL of PostgreSQL
 	]]></description>
 	<description lang="it"><![CDATA[
-# Iniziare e timbrare. Restare entro le regole che avete definito.
+# Registri l’orario di lavoro entro le regole che configura per il Suo Paese
 
-ArbeitszeitCheck registra l’entrata, l’uscita e le pause nella Nextcloud che avete già in hosting. Scegli un profilo Paese per Germania (ArbZG), Austria (AZG/ARG) o Svizzera (ArG), abbina le aree di festività, approva le assenze, esegui i report (incluso DATEV) e conserva un audit log.
+Registri entrata, uscita e pause nella Nextcloud che ospita già con ArbeitszeitCheck. Scelga un profilo Paese per Germania (ArbZG), Austria (AZG/ARG) o Svizzera (ArG), abbini le regioni di festività, approvi le assenze, esegua i report (incluso DATEV) e conservi un registro di audit.
 
-Inoltre indicato come **WorkTimeCheck** in alcune ricerche dell’Nextcloud App Store.
+È inoltre indicato come **WorkTimeCheck** in alcune ricerche nell’App Store di Nextcloud.
 
-**Web app gratuita** (AGPL-3.0-or-later). App associate: https://nextcloud.software-by-design.de/
+Utilizzi l’app web gratuitamente — nessuna quota di licenza (AGPL-3.0-or-later). Trovi le app mobili/terminali all’indirizzo https://nextcloud.software-by-design.de/
 
 ## Perché i team lo installano
 
-- **Iniziare e terminare il lavoro in modo pulito**: pause, ripresa, inserimenti manuali con motivazione
-- **Abbina il tuo Paese**: profili DE / AT / CH con Länder, Bundesländer o cantoni
-- **Vedi presto i problemi di pause e riposo**: controlli tecnici rispetto al profilo configurato
-- **Gestisci le assenze correttamente**: ferie, malattia, permessi speciali e congedi non retribuiti con approvazione; modalità di entitlement e import CSV via `occ`
-- **Riporta cosa è successo**: viste per dipendente, team e responsabile; report su straordinari e assenze; export DATEV
-- **Blocca un mese quando serve**: finalizzazione opzionale con snapshot, hash e PDF; riapertura admin con motivazione
-- **Controlla l’accesso**: aperto a tutti gli utenti o allow-list; gli admin Nextcloud mantengono l’accesso
+- **Inizi e termini il lavoro in modo pulito**: pause, ripresa, registrazioni manuali con motivazione
+- **Abbini il Suo Paese**: profili DE / AT / CH con Länder, Bundesländer o cantoni
+- **Veda in anticipo problemi di pause e riposo**: controlli tecnici rispetto al profilo che ha configurato
+- **Gestisca correttamente le assenze**: ferie, malattia, permessi speciali e congedi non retribuiti con approvazione; modalità di entitlement e importazione CSV tramite `occ`
+- **Generi report su ciò che è accaduto**: viste per dipendente, team e responsabile; report su straordinari e assenze; export DATEV
+- **Blocchi un mese quando Le serve**: finalizzazione opzionale con snapshot, hash e PDF; riapertura da parte dell’amministratore con motivazione
+- **Controlli l’accesso**: aperto a tutti gli utenti oppure limitato tramite allow-list; gli amministratori Nextcloud conservano l’accesso
 
 ## Limiti chiari
 
-- Questa app **non è una consulenza legale**. Resta a voi la responsabilità dei modelli di orario di lavoro, dei contratti collettivi, della configurazione e di come vengono usati i dati registrati. Chiedete consulenza quando necessario.
-- I report tecnici sulle violazioni contro il vostro profilo non sono una certificazione di terze parti.
+- Questa app **non è consulenza legale**. Lei resta responsabile dei modelli di orario di lavoro, dei contratti collettivi, della configurazione e dell’uso dei dati registrati. Consulti un consulente legale quando necessario.
+- I report tecnici di violazione rispetto al Suo profilo non costituiscono una certificazione di terze parti.
 - Database dichiarati: MySQL e PostgreSQL. Nextcloud 32–35, PHP 8.1–8.5.
 
 ## Feedback benvenuto
 
-Miglioriamo questa app con l’uso reale. Segnalazioni di bug, punti deboli e idee aiutano. Aprite una GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues) o scrivete a info@software-by-design.de. Il vostro feedback guida direttamente ciò che costruiamo dopo.
+Miglioriamo questa app con l’uso reale. Segnalazioni di bug, punti deboli e idee aiutano. Apra una issue su GitHub (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues) o scriva a info@software-by-design.de. Il Suo feedback orienta direttamente ciò che costruiremo in seguito.
 
 ## Requisiti
 

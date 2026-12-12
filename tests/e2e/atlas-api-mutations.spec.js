@@ -1401,6 +1401,7 @@ test.describe('ATLAS durable-mutation sweep', () => {
 		const emp = await browser.newPage()
 		const mgr = await browser.newPage()
 		const sub = await browser.newPage()
+		const clockPage = await browser.newPage()
 		const seededIds = []
 		// Direct-edit legs below need entries that are editable on create.
 		// A leaked `manualTimeEntriesRequireApproval=true` (killed run leaving
@@ -1419,9 +1420,21 @@ test.describe('ATLAS durable-mutation sweep', () => {
 			await gotoApp(mgr, `${APP}/manager`)
 			await login(sub, credsFromEnv('SUBSTITUTE'))
 			await gotoApp(sub, `${APP}/absences`)
+			const clockCreds = credsFromEnv('BOLA_ATTACKER')
+			// The statutory 11h rest rule makes an out→in round-trip on a used
+			// fixture invalid by design. The dedicated BOLA user is reset here so
+			// the widget proof can execute the only honest sequence: in, then out.
+			execFileSync('docker', [
+				'compose', 'exec', '-T', 'mariadb', 'mariadb',
+				'-u', 'nextcloud', '-pnextcloud_password', 'nextcloud', '-e',
+				`DELETE FROM oc_at_entries WHERE user_id='${clockCreds.username}'`,
+			], { cwd: COMPOSE_CWD, encoding: 'utf8', timeout: 60_000 })
+			await login(clockPage, clockCreds)
+			await gotoApp(clockPage, `${APP}/time-entries`)
 
 			const isActive = (s) => ['active', 'break', 'paused'].includes(s?.status?.status)
 			const getStatus = async () => (await api(emp, 'GET', `${APP}/api/clock/status`)).status?.status
+			const getClockUserStatus = async () => (await api(clockPage, 'GET', `${APP}/api/clock/status`)).status?.status
 			const findAbsence = async (id) => {
 				const g = await api(emp, 'GET', `${APP}/api/absences?limit=500`)
 				return (g.absences ?? g.items ?? []).find((a) => a.id === id)
@@ -1445,30 +1458,15 @@ test.describe('ATLAS durable-mutation sweep', () => {
 				return null
 			}
 
-			// — dashboard-widget/clock/in + clock/out round-trip ————————
-			// 'paused' is a resumable-but-not-running session: clock/in refuses it
-			// as already-open and clock/out 403s (no active/break row). The
-			// dashboard itself finishes such sessions via the complete endpoint —
-			// do the same to reach a clean slate before the round-trip.
-			let st0 = await getStatus()
-			if (st0 === 'paused') {
-				const statusPayload = await api(emp, 'GET', `${APP}/api/clock/status`)
-				const pausedId = statusPayload.status?.current_entry?.id
-					?? statusPayload.status?.currentEntry?.id
-					?? statusPayload.current_entry?.id
-				expect(pausedId, 'paused session must expose an entry id').toBeTruthy()
-				const done = await apiAllowFailure(emp, 'POST', `${APP}/api/time-entries/${pausedId}/complete`, { data: {} })
-				expect(done.ok, `complete paused entry ${pausedId} failed: ${JSON.stringify(done.json)}`).toBe(true)
-				st0 = await getStatus()
-			}
-			// st0 cannot be 'paused' here — normalised above.
-			const wasActive = isActive({ status: { status: st0 } })
-			// First leg: whichever direction the ambient state allows.
-			const seqW = wasActive ? [['out', 'clocked_out'], ['in', 'active']] : [['in', 'active'], ['out', 'clocked_out']]
-			for (const [dir, want] of seqW) {
-				const r = await apiAllowFailure(emp, 'POST', `${APP}/api/dashboard-widget/clock/${dir}`, { data: {} })
+			// — dashboard-widget/clock/in + clock/out on a reset dedicated user ————
+			// ArbZG rest-period rules intentionally forbid clocking back in after a
+			// fresh clock-out, so one clean user can honestly prove in followed by out,
+			// never an immediate out→in round-trip.
+			expect(await getClockUserStatus()).toBe('clocked_out')
+			for (const [dir, want] of [['in', 'active'], ['out', 'clocked_out']]) {
+				const r = await apiAllowFailure(clockPage, 'POST', `${APP}/api/dashboard-widget/clock/${dir}`, { data: {} })
 				expect(r.ok, `widget clock/${dir} failed: ${JSON.stringify(r.json)}`).toBe(true)
-				expect(await getStatus()).toBe(want)
+				expect(await getClockUserStatus()).toBe(want)
 			}
 
 			// — POST /time-entries (web store) + PUT /time-entries/{id} + POST api/{id} + DELETE web ————
@@ -1636,6 +1634,7 @@ test.describe('ATLAS durable-mutation sweep', () => {
 			await emp.close()
 			await mgr.close()
 			await sub.close()
+			await clockPage.close()
 			dbDeleteAbsenceRemnants()
 			// belt+braces for seeded/completed entries if an assertion died mid-test
 			for (const id of seededIds) {

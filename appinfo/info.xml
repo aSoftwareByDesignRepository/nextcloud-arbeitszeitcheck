@@ -13,7 +13,7 @@
 	<summary lang="fr">Enregistrez les heures de travail dans votre Nextcloud avec des profils pays configurables pour le pointage, les pauses, les absences et les rapports</summary>
 	<summary lang="da">Registrering af arbejdstid med konfigurerbare landeprofiler: stempling, pauser, fravær og rapporter i Nextcloud</summary>
 	<summary lang="es">Registre el tiempo de trabajo en su Nextcloud con perfiles de país configurables para fichajes, pausas, ausencias e informes.</summary>
-	<summary lang="nl">Werktijdregistratie met configureerbare landprofielen: klokken, pauzes, verzuim en rapporten in Nextcloud</summary>
+	<summary lang="nl">Registreer werktijd in uw Nextcloud met configureerbare landprofielen voor in- en uitklokken, pauzes, afwezigheden en rapporten</summary>
 	<summary lang="it">Registrazione dell'orario di lavoro con profili paese configurabili: timbrature, pause, assenze e report in Nextcloud</summary>
 	<summary lang="pl">Ewidencja czasu pracy z konfigurowalnymi profilami krajowymi: przerwy, nieobecności i raporty w Nextcloud</summary>
 	<summary lang="sv">Tidrapportering med konfigurerbara landsprofiler: stämpling, pauser, frånvaro och rapporter i Nextcloud</summary>
@@ -179,33 +179,33 @@ Mejoramos esta aplicación con el uso real. Los informes de errores, las asperez
 	]]></description>
 
 	<description lang="nl"><![CDATA[
-# Inklokken. Blijf binnen de regels die u zelf instelt.
+# Registreer werktijd binnen de regels die u instelt voor uw land.
 
-ArbeitszeitCheck registreert in- en uitklokken en pauzes in de Nextcloud die u al beheert. Kies een landprofiel voor Duitsland (ArbZG), Oostenrijk (AZG/ARG) of Zwitserland (ArG), stem vakantiegebieden af, keur afwezigheden goed, voer rapporten uit (inclusief DATEV) en houd een auditlog bij.
+Registreer in- en uitklokken en pauzes met ArbeitszeitCheck op de Nextcloud die u al beheert. Kies een landprofiel voor Duitsland (ArbZG), Oostenrijk (AZG/ARG) of Zwitserland (ArG), stem feestdagregio’s af, keur afwezigheden goed, voer rapporten uit (inclusief DATEV) en bewaar een auditlog.
 
-Ook bekend als **WorkTimeCheck** in sommige Nextcloud App Store-zoekopdrachten.
+U vindt de app ook als **WorkTimeCheck** in sommige zoekopdrachten in de Nextcloud App Store.
 
-**Gratis webapp** (AGPL-3.0-or-later). Companion apps: https://nextcloud.software-by-design.de/
+Gebruik de webapp gratis — geen licentiekosten (AGPL-3.0-or-later). Vind mobiele en terminal-apps op https://nextcloud.software-by-design.de/
 
-## Waarom teams het installeren
+## Waarom teams de app installeren
 
-- **Werk netjes beginnen en stoppen**: pauzes, hervatten, handmatige invoer met reden
-- **Pas uw land aan**: DE / AT / CH-profielen met Länder, Bundesländer of kantons
-- **Bekijk problemen met pauzes en rust vroeg**: technische controles op basis van het profiel dat u configureert
-- **Voer afwezigheden correct uit**: vakantie, ziekte, speciaal verlof en onbetaald verlof met goedkeuring; rechtenmodi en CSV-import via `occ`
-- **Rapporteer wat er gebeurde**: overzichten voor medewerker, team en manager; overuren- en afwezigheidsrapporten; DATEV-export
-- **Sluit een maand af wanneer u dat nodig heeft**: optionele afronding met snapshot, hash en PDF; admin heropenen met reden
-- **Beheer de toegang**: open voor alle gebruikers of allowlists; Nextcloud-beheerders behouden de toegang
+- **Begin en eindig uw werk netjes**: pauzes, hervatten, handmatige invoer met een reden
+- **Stem het profiel af op uw land**: DE / AT / CH-profielen met Länder, Bundesländer of kantons
+- **Zie problemen met pauzes en rust vroegtijdig**: technische controles aan de hand van het profiel dat u hebt ingesteld
+- **Beheer afwezigheden correct**: vakantie, ziekte, bijzonder verlof en onbetaald verlof met goedkeuring; modi voor aanspraken en CSV-import via `occ`
+- **Rapporteer wat er is gebeurd**: overzichten voor medewerkers, teams en managers; rapporten over overuren en afwezigheden; DATEV-export
+- **Sluit een maand af wanneer u dat nodig hebt**: optionele afronding met snapshot, hash en PDF; heropening door een beheerder met een reden
+- **Beheer de toegang**: open voor alle gebruikers of allowlists; Nextcloud-beheerders behouden toegang
 
 ## Duidelijke grenzen
 
-- Deze app is **geen juridisch advies**. U blijft verantwoordelijk voor modellen voor werktijden, collectieve overeenkomsten, configuratie en het gebruik van vastgelegde gegevens. Vraag advies wanneer dat nodig is.
-- Technische rapporten over schendingen tegen uw profiel zijn geen certificering door derden.
+- Deze app is **geen juridisch advies**. U blijft verantwoordelijk voor werktijdmodellen, cao’s, configuratie en hoe vastgelegde gegevens worden gebruikt. Schakel zo nodig juridisch advies in.
+- Technische rapporten over overtredingen ten opzichte van uw profiel zijn geen certificering door derden.
 - Gedeclareerde databases: MySQL en PostgreSQL. Nextcloud 32–35, PHP 8.1–8.5.
 
 ## Feedback welkom
 
-We verbeteren deze app met gebruik in de praktijk. Bugmeldingen, struikelblokken en ideeën helpen. Open een GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues) of mail naar info@software-by-design.de. Uw feedback bepaalt mede wat we als volgende bouwen.
+Wij verbeteren deze app op basis van gebruik in de praktijk. Meldingen van fouten, onhandigheden en ideeën helpen ons vooruit. Open een GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues) of schrijf naar info@software-by-design.de. Uw feedback bepaalt direct wat wij als volgende bouwen.
 
 ## Vereisten
 

@@ -39,7 +39,7 @@ function sanitizeOracleValue(value, depth = 0) {
 	if (value && typeof value === 'object') {
 		const out = {}
 		for (const [k, v] of Object.entries(value)) {
-			if (/token|secret|password|licensekey|pin|pairingcode|sessiontoken/i.test(k)) {
+			if (/token|secret|password|licensekey|pin|pairingcode|sessiontoken/i.test(k) && !(v && typeof v === 'object')) {
 				out[k] = typeof v === 'string' && v ? `sha256:${createHash('sha256').update(v).digest('hex').slice(0, 16)}` : '<redacted>'
 			} else {
 				out[k] = sanitizeOracleValue(v, depth + 1)

@@ -971,7 +971,7 @@ test.describe('ATLAS durable-mutation sweep', () => {
 
 		// batch-vacation-policy — manual_fixed 26d → re-read
 		const bvp = await apiAllowFailure(page, 'POST', `${APP}/api/admin/users/batch-vacation-policy`, {
-			data: { userIds: [MGR], vacationPolicy: { vacationMode: 'manual_fixed', manualDays: 26, effectiveFrom: '2026-01-01' } },
+			data: { userIds: [MGR], vacationPolicy: { vacationMode: 'manual_fixed', manualDays: 26, effectiveFrom: before.vacationPolicy?.effectiveFrom ?? undefined } },
 		})
 		expect(bvp.ok, `batch-vacation-policy failed: ${JSON.stringify(bvp.json)}`).toBe(true)
 		const afterBvp = await getUser(MGR)
@@ -979,7 +979,7 @@ test.describe('ATLAS durable-mutation sweep', () => {
 
 		// PUT vacation-policy — restore to inherit via the single-user endpoint
 		const vp = await api(page, 'PUT', `${APP}/api/admin/users/${encodeURIComponent(MGR)}/vacation-policy`, {
-			data: { vacationMode: 'inherit', effectiveFrom: '2026-01-01' },
+			data: { vacationMode: 'inherit', effectiveFrom: before.vacationPolicy?.effectiveFrom ?? undefined },
 		})
 		expect(vp.success).toBe(true)
 		const afterVp = await getUser(MGR)
@@ -1158,6 +1158,7 @@ test.describe('ATLAS durable-mutation sweep', () => {
 		await gotoApp(page, `${APP}/admin/settings`)
 
 		const get = async () => (await api(page, 'GET', `${APP}/api/admin/settings`)).settings
+		const withRevision = async (data) => ({ ...data, adminSettingsRevision: (await get()).adminSettingsRevision })
 		const s0 = await get()
 
 		// single big write → re-read each key from persisted GET payload
@@ -1195,7 +1196,7 @@ test.describe('ATLAS durable-mutation sweep', () => {
 			weeklyAbsoluteMaxHours: 50,
 		}
 		try {
-			const res = await api(page, 'POST', `${APP}/api/admin/settings`, { data: write })
+			const res = await api(page, 'POST', `${APP}/api/admin/settings`, { data: await withRevision(write) })
 			expect(res.success).toBe(true)
 			const s1 = await get()
 			for (const [k, v] of Object.entries(write)) {
@@ -1206,7 +1207,7 @@ test.describe('ATLAS durable-mutation sweep', () => {
 
 			// org time-capture block (separate write path via setOrganizationDefaults)
 			const tc = await api(page, 'POST', `${APP}/api/admin/settings`, {
-				data: { clockStampingEnabled: true, manualTimeEntryEnabled: true },
+				data: await withRevision({ clockStampingEnabled: true, manualTimeEntryEnabled: true }),
 			})
 			expect(tc.success).toBe(true)
 			const s2 = await get()
@@ -1215,13 +1216,13 @@ test.describe('ATLAS durable-mutation sweep', () => {
 
 			// access scope: write allowlists + restriction flag (keep restriction OFF)
 			const ac = await api(page, 'POST', `${APP}/api/admin/settings`, {
-				data: {
+				data: await withRevision({
 					settingsSection: 'access',
 					accessRestrictionEnabled: false,
 					accessAllowedUserIds: [SUB],
 					accessAllowedGroups: [],
 					appAdminUserIds: [],
-				},
+					}),
 			})
 			expect(ac.success).toBe(true)
 			const s3 = await get()
@@ -1229,17 +1230,17 @@ test.describe('ATLAS durable-mutation sweep', () => {
 			expect(s3.accessAllowedUserIds).toContain(SUB)
 			// clear again
 			await api(page, 'POST', `${APP}/api/admin/settings`, {
-				data: { settingsSection: 'access', accessAllowedUserIds: [], appAdminUserIds: [] },
+				data: await withRevision({ settingsSection: 'access', accessAllowedUserIds: [], appAdminUserIds: [] }),
 			})
 
 			// DATEV block — validated pair + lohnart values, persisted
 			const dv = await api(page, 'POST', `${APP}/api/admin/settings`, {
-				data: {
+				data: await withRevision({
 					datevBeraternummer: '12345',
 					datevMandantennummer: '67890',
 					datevLohnartNormal: '1100',
 					datevLohnartUeberstunden: '2100',
-				},
+					}),
 			})
 			expect(dv.success, `datev write failed: ${JSON.stringify(dv)}`).toBe(true)
 			const s4 = await get()
@@ -1250,7 +1251,7 @@ test.describe('ATLAS durable-mutation sweep', () => {
 
 			// invalid-input evidence: DATEV pair mismatch → 400
 			const bad = await apiAllowFailure(page, 'POST', `${APP}/api/admin/settings`, {
-				data: { datevBeraternummer: 'abc', datevMandantennummer: '' },
+				data: await withRevision({ datevBeraternummer: 'abc', datevMandantennummer: '' }),
 			})
 			expect(bad.status).toBe(400)
 		} finally {
@@ -1260,15 +1261,15 @@ test.describe('ATLAS durable-mutation sweep', () => {
 				if (s0[k] !== undefined && s0[k] !== write[k]) restore[k] = s0[k]
 			}
 			if (Object.keys(restore).length) {
-				await apiAllowFailure(page, 'POST', `${APP}/api/admin/settings`, { data: restore })
+				await apiAllowFailure(page, 'POST', `${APP}/api/admin/settings`, { data: await withRevision(restore) })
 			}
 			await apiAllowFailure(page, 'POST', `${APP}/api/admin/settings`, {
-				data: {
+				data: await withRevision({
 					datevBeraternummer: s0.datevBeraternummer ?? '',
 					datevMandantennummer: s0.datevMandantennummer ?? '',
 					datevLohnartNormal: s0.datevLohnartNormal ?? '1000',
 					datevLohnartUeberstunden: s0.datevLohnartUeberstunden ?? '2000',
-				},
+					}),
 			})
 		}
 	})
@@ -1281,9 +1282,12 @@ test.describe('ATLAS durable-mutation sweep', () => {
 		const n0 = await getN()
 
 		try {
-			// HR section
+			// HR section — enabling HR notifications requires at least one selected
+			// matrix event; flip one deterministic cell and restore the baseline below.
+			const hrMatrix = JSON.parse(JSON.stringify(n0.matrix ?? {}))
+			hrMatrix.vacation = { ...(hrMatrix.vacation ?? {}), request_created: true }
 			const hr = await api(page, 'POST', `${APP}/api/admin/notifications/settings`, {
-				data: { hrNotificationsEnabled: true, recipients: `atlas-${UNIQ}@example.org`, matrix: n0.matrix ?? {} },
+				data: { hrNotificationsEnabled: true, recipients: `atlas-${UNIQ}@example.org`, matrix: hrMatrix },
 			})
 			expect(hr.success).toBe(true)
 			const n1 = await getN()
@@ -1373,6 +1377,7 @@ test.describe('ATLAS durable-mutation sweep', () => {
 			const restore = {
 				hrNotificationsEnabled: n0.enabled ?? false,
 				recipients: n0.recipients ?? '',
+				matrix: n0.matrix ?? {},
 				overtimeTrafficLightEnabled: n0.overtimeTrafficLightEnabled ?? false,
 				overtimeBankEnabled: n0.overtimeBankEnabled ?? false,
 				overtimeBankMaxHours: n0.overtimeBankMaxHours ?? 100,

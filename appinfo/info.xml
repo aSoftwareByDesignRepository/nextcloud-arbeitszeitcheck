@@ -20,7 +20,7 @@
 	<summary lang="nb">Registrer arbeidstid i deres Nextcloud med konfigurerbare landsprofiler for inn- og utstempling, pauser, fravær og rapporter</summary>
 	<summary lang="pt">Registem o tempo de trabalho no vosso Nextcloud com perfis de país configuráveis para entradas, pausas, ausências e relatórios.</summary>
 	<summary lang="ru">Учёт рабочего времени с настраиваемыми страновыми профилями: отметки, перерывы, отсутствия и отчёты в Nextcloud</summary>
-	<summary lang="tr">Yapılandırılabilir ülke profilleriyle çalışma süresi takibi: giriş-çıkış, molalar, devamsızlıklar ve Nextcloud'da raporlar</summary>
+	<summary lang="tr">Kaydedin çalışma sürenizi Nextcloud'unuzda yapılandırılabilir ülke profilleriyle; giriş ve çıkışları, molaları, devamsızlıkları ve raporları tek akışta yönetin.</summary>
 	<summary lang="zh-hans">带可配置国家档案的工时记录：打卡、休息、缺勤与报表，尽在您的 Nextcloud</summary>
 	<summary lang="zh-hant">帶可設定國家檔案的工時記錄：打卡、休息、缺勤與報表，盡在您的 Nextcloud</summary>
 	<description><![CDATA[
@@ -420,38 +420,38 @@ ArbeitszeitCheck 在您已有的 Nextcloud 上记录上班、下班和休息。�
 - Nextcloud 32–35 · PHP 8.1–8.5 · MySQL 或 PostgreSQL
 	]]></description>
 	<description lang="tr"><![CDATA[
-# Mesaiye başlayın. Belirlediğiniz kurallar içinde kalın.
+# Kaydedin çalışma sürenizi, ülkeniz için yapılandırdığınız kurallar içinde
 
-ArbeitszeitCheck, halihazırda barındırdığınız Nextcloud'da işe giriş, çıkış ve molaları kaydeder. Almanya (ArbZG), Avusturya (AZG/ARG) veya İsviçre (ArG) için bir ülke profili seçin, tatil bölgelerini eşleyin, devamsızlıkları onaylayın, raporlar çalıştırın (DATEV dahil) ve bir denetim kaydı tutun.
+ArbeitszeitCheck ile, zaten barındırdığınız Nextcloud'da girişleri, çıkışları ve molaları kaydedin. Almanya (ArbZG), Avusturya (AZG/ARG) veya İsviçre (ArG) için bir ülke profili seçin, tatil bölgelerini eşleştirin, devamsızlıkları onaylayın, raporları çalıştırın (DATEV dahil) ve bir denetim kaydı tutun.
 
 Bazı Nextcloud App Store aramalarında **WorkTimeCheck** olarak da listelenir.
 
-**Ücretsiz web uygulaması** (AGPL-3.0-or-later). Companion uygulamalar: https://nextcloud.software-by-design.de/
+Web uygulamasını ücretsiz kullanın — lisans ücreti yok (AGPL-3.0-or-later). Mobil ve terminal uygulamalarını https://nextcloud.software-by-design.de/ adresinde bulun.
 
 ## Ekipler neden kuruyor
 
-- **İşi temiz başlatıp bitirin**: molalar, devam, gerekçeli manuel girişler
-- **Ülkenize uydurun**: eyaletler veya kantonlarla DE / AT / CH profilleri
+- **İşi düzenli başlatın ve bitirin**: molalar, devam etme ve gerekçeli manuel kayıtlar
+- **Profilinizi ülkenize göre ayarlayın**: Länder, Bundesländer veya kantonlarla DE / AT / CH profilleri
 - **Mola ve dinlenme sorunlarını erken görün**: yapılandırdığınız profile karşı teknik kontroller
-- **Devamsızlıkları düzgün yürütün**: onaylı tatil, hastalık, özel ve ücretsiz izin; hak ediş modları ve `occ` ile CSV içe aktarım
-- **Olanı raporlayın**: çalışan, ekip ve yönetici görünümleri; fazla mesai ve devamsızlık raporları; DATEV dışa aktarımı
-- **Gerektiğinde ayı kilitleyin**: anlık görüntü, hash ve PDF ile isteğe bağlı kapanış; gerekçeli yönetici yeniden açılışı
+- **Devamsızlıkları düzgün yönetin**: onaylı yıllık izin, hastalık izni, özel izin ve ücretsiz izin; hak ediş modları ve `occ` ile CSV içe aktarımı
+- **Olan biteni raporlayın**: çalışan, ekip ve yönetici görünümleri; fazla mesai ve devamsızlık raporları; DATEV dışa aktarımı
+- **Ayı gerektiğinde kilitleyin**: anlık görüntü, hash ve PDF ile isteğe bağlı kesinleştirme; gerekçeyle yönetici tarafından yeniden açma
 - **Erişimi denetleyin**: tüm kullanıcılara açık veya izin listeleri; Nextcloud yöneticileri erişimi korur
 
 ## Net sınırlar
 
-- Bu uygulama **hukuki danışmanlık değildir**. Çalışma süresi modelleri, toplu sözleşmeler, yapılandırma ve kaydedilen verilerin kullanımı sizin sorumluluğunuzdadır. Gerektiğinde hukukçuya danışın.
-- Profilinize göre teknik ihlal raporları üçüncü taraf bir sertifikasyon değildir.
+- Bu uygulama **hukuki danışmanlık değildir**. Çalışma süresi modellerinden, toplu sözleşmelerden, yapılandırmadan ve kaydedilen verilerin kullanımından siz sorumlu kalırsınız. Gerektiğinde avukatınıza danışın.
+- Yapılandırdığınız profile ilişkin teknik ihlal raporları üçüncü taraf sertifikasyonu değildir.
 - Bildirilen veritabanları: MySQL ve PostgreSQL. Nextcloud 32–35, PHP 8.1–8.5.
 
-## Geri bildirim bekliyoruz
+## Geri bildiriminizi bekleriz
 
-Bu uygulamayı gerçek kullanımla iyileştiriyoruz. Hata raporları, pürüzler ve fikirler yardımcı olur. GitHub'da sorun açın (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues) veya info@software-by-design.de adresine yazın. Geri bildiriminiz bundan sonra ne inşa edeceğimizi doğrudan şekillendirir.
+Bu uygulamayı gerçek kullanım yoluyla geliştiriyoruz. Hata raporları, pürüzler ve fikirler yardımcı olur. Bir GitHub Issue açın (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues) veya info@software-by-design.de adresine yazın. Geri bildiriminiz, bundan sonra ne geliştireceğimizi doğrudan şekillendirir.
 
 ## Gereksinimler
 
 - Nextcloud 32–35 · PHP 8.1–8.5 · MySQL veya PostgreSQL
-	]]></description>
+]]></description>
 	<description lang="ru"><![CDATA[
 # Отмечайтесь. Оставайтесь в рамках правил, которые задаёте вы.
 

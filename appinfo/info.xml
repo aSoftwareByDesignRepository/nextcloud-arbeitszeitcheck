@@ -10,7 +10,7 @@
 	<name lang="de">ArbeitszeitCheck</name>
 	<summary>Record working time in your Nextcloud with configurable country profiles for clock-in, breaks, absences and reports</summary>
 	<summary lang="de">Erfassen Sie Arbeitszeiten mit konfigurierbaren Länderprofilen: Kommen und Gehen, Pausen, Abwesenheiten und Berichte in Ihrer Nextcloud</summary>
-	<summary lang="fr">Suivi du temps de travail avec profils pays configurables. Pointage, pauses, absences et rapports dans Nextcloud</summary>
+	<summary lang="fr">Enregistrez les heures de travail dans votre Nextcloud avec des profils pays configurables pour le pointage, les pauses, les absences et les rapports</summary>
 	<summary lang="da">Registrering af arbejdstid med konfigurerbare landeprofiler: stempling, pauser, fravær og rapporter i Nextcloud</summary>
 	<summary lang="es">Registro del tiempo de trabajo con perfiles de país configurables. Fichaje, pausas, ausencias e informes en Nextcloud</summary>
 	<summary lang="nl">Werktijdregistratie met configureerbare landprofielen: klokken, pauzes, verzuim en rapporten in Nextcloud</summary>
@@ -89,28 +89,38 @@ Wir verbessern diese App mit Rückmeldungen aus der Praxis. Fehlerberichte, Stol
 - Nextcloud 32–35 · PHP 8.1–8.5 · MySQL oder PostgreSQL
 	]]></description>
 	<description lang="fr"><![CDATA[
-# WorkTimeCheck
+# Enregistrez les heures de travail dans les règles que vous configurez pour votre pays.
 
-Suivi du temps de travail auto-hébergé dans Nextcloud. Enregistrez les heures, appliquez pauses et repos selon des profils pays configurables. Aujourd'hui Allemagne (ArbZG), Autriche (AZG/ARG) et Suisse (ArG), et surveillez la conformité.
+Enregistrez les arrivées, les départs et les pauses sur la Nextcloud que vous hébergez déjà avec ArbeitszeitCheck. Choisissez un profil pays pour l’Allemagne (ArbZG), l’Autriche (AZG/ARG) ou la Suisse (ArG), adaptez les régions de jours fériés, approuvez les absences, générez des rapports (y compris DATEV) et conservez un journal d’audit.
 
-## Fonctionnalités
+Vous la trouverez aussi sous le nom **WorkTimeCheck** dans certaines recherches de la Nextcloud App Store.
 
-- **Profils pays**: Allemagne (ArbZG), Autriche (AZG/ARG) ou Suisse (ArG) avec régions de jours fériés adaptées
-- **Surveillance de conformité**: détection automatique des violations et rapports
-- **Tableaux de bord self-service**: vues employé, équipe et manager
-- **Absences et congés**: workflows d'approbation et rapports
-- **Exports et journal d'audit**: p. ex. pour DATEV et audits internes
-- 100 % auto-hébergé. Aucune donnée ne quitte votre serveur
+Utilisez l’application web gratuitement — sans frais de licence (AGPL-3.0-or-later). Retrouvez les applications mobiles/terminal sur https://nextcloud.software-by-design.de/
+
+## Pourquoi les équipes l’installent
+
+- **Commencez et terminez le travail proprement** : pauses, reprise, saisies manuelles avec un motif
+- **Adaptez le profil à votre pays** : profils DE / AT / CH avec Länder, Bundesländer ou cantons
+- **Repérez tôt les problèmes de pause et de repos** : contrôles techniques par rapport au profil que vous avez configuré
+- **Gérez correctement les absences** : vacances, maladie, congés spéciaux et sans solde avec approbation ; modes de droits et import CSV via `occ`
+- **Rapports fidèles à ce qui s’est passé** : vues employé, équipe et manager ; rapports d’heures supplémentaires et d’absences ; export DATEV
+- **Verrouillez un mois quand vous en avez besoin** : finalisation optionnelle avec instantané, hachage et PDF ; réouverture par l’administrateur avec un motif
+- **Contrôlez l’accès** : ouverte à tous les utilisateurs ou listes d’autorisation ; les administrateurs Nextcloud conservent l’accès
+
+## Limites claires
+
+- Cette application n’est **pas un conseil juridique**. Vous restez responsable des modèles de temps de travail, des conventions collectives, de la configuration et de l’utilisation des données enregistrées. Consultez un conseil lorsque c’est nécessaire.
+- Les rapports techniques de violations par rapport à votre profil ne constituent pas une certification par un tiers.
+- Bases de données déclarées : MySQL et PostgreSQL. Nextcloud 32–35, PHP 8.1–8.5.
+
+## Vos retours sont les bienvenus
+
+Nous améliorons cette application grâce à l’usage réel. Les rapports de bugs, les aspérités et les idées aident. Ouvrez une GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues) ou écrivez à info@software-by-design.de. Vos retours façonnent directement la suite.
 
 ## Prérequis
 
-- Nextcloud 32–35
-- PHP 8.1–8.5
-
-## Retours bienvenus
-
-Nous améliorons cette app grâce à votre usage réel. Bugs, frottements et idées aident. Ouvrez une GitHub Issue (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues) ou écrivez à info@software-by-design.de. Vos retours façonnent directement la suite.
-]]></description>
+- Nextcloud 32–35 · PHP 8.1–8.5 · MySQL ou PostgreSQL
+	]]></description>
 	<description lang="da"><![CDATA[
 # WorkTimeCheck
 

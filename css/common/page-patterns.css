@@ -471,6 +471,14 @@
 	text-align: center;
 }
 
+/* Empty-state copy is prose, not dense row data: the generic NC table
+   nowrap cascade must not carry it past the cell edge. */
+#app-content.azc-app .table td.azc-table-empty,
+#app-content.azc-app .grid-table td.azc-table-empty {
+	white-space: normal;
+	overflow-wrap: break-word;
+}
+
 #app-content.azc-app .table .azc-table-actions,
 #app-content.azc-app .grid-table .azc-table-actions,
 #app-content.azc-app .table .admin-holidays__row-actions {

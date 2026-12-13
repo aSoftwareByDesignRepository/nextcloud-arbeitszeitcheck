@@ -26,6 +26,13 @@ class DashboardAttentionVisuallyHiddenContractTest extends TestCase
 		$this->assertNotFalse($end);
 		$rule = substr($css, $at, $end - $at);
 
+		$dashboardCss = (string)file_get_contents($root . '/css/dashboard.css');
+		$this->assertMatchesRegularExpression(
+			'/\.azc-attention__item\s*\{[^}]*list-style:\s*none;/s',
+			$dashboardCss,
+			'attention list items must suppress their own marker cascade, not rely on ul inheritance',
+		);
+
 		foreach ([
 			'position: absolute !important;',
 			'width: 1px !important;',

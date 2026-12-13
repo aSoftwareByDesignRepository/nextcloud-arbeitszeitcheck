@@ -155,6 +155,38 @@ test.describe('Dashboard attention visually-hidden context', () => {
 				expect(item.hiddenProperty, JSON.stringify(item)).toBe(false)
 			}
 
+			const markerSnapshot = await page.evaluate(() => {
+				const list = document.querySelector('#azc-attention .azc-attention__list')
+				const item = document.querySelector('#azc-attention .azc-attention__item')
+				const link = document.querySelector('#azc-attention .azc-attention__link')
+				const count = document.querySelector('#azc-attention .azc-attention__count')
+				if (!(list instanceof HTMLElement) || !(item instanceof HTMLElement) || !(link instanceof HTMLElement) || !(count instanceof HTMLElement)) {
+					return { found: false }
+				}
+				const listStyle = getComputedStyle(list)
+				const itemStyle = getComputedStyle(item)
+				const markerStyle = getComputedStyle(item, '::marker')
+				const itemRect = item.getBoundingClientRect()
+				const linkRect = link.getBoundingClientRect()
+				const countRect = count.getBoundingClientRect()
+				return {
+					found: true,
+					listDisplay: listStyle.display,
+					listListStyleType: listStyle.listStyleType,
+					itemDisplay: itemStyle.display,
+					itemListStyleType: itemStyle.listStyleType,
+					itemListStylePosition: itemStyle.listStylePosition,
+					markerContent: markerStyle.content,
+					itemRect: { left: itemRect.left, right: itemRect.right },
+					linkRect: { left: linkRect.left, right: linkRect.right },
+					countRect: { left: countRect.left, right: countRect.right },
+				}
+			})
+			expect(markerSnapshot.found, 'attention list/item/link/count missing').toBe(true)
+			expect(markerSnapshot.listListStyleType, JSON.stringify(markerSnapshot)).toBe('none')
+			expect(markerSnapshot.itemListStyleType, JSON.stringify(markerSnapshot)).toBe('none')
+			expect(['none', '""', "''"], JSON.stringify(markerSnapshot)).toContain(markerSnapshot.markerContent)
+
 			const axMatches = await accessibilityMatches(page, 'draft_confirm')
 			expect(axMatches.length, `draft_confirm must remain in the accessibility tree: ${JSON.stringify(axMatches)}`).toBeGreaterThan(0)
 
@@ -165,10 +197,14 @@ test.describe('Dashboard attention visually-hidden context', () => {
 			const cardShot = path.join(PROOFS, 'dashboard-attention-kind-card.png')
 			await page.screenshot({ path: viewportShot, fullPage: false })
 			await attention.screenshot({ path: cardShot })
+			await attention.locator('.azc-attention__list').screenshot({
+				path: path.join(PROOFS, 'dashboard-attention-kind-left-zoom.png'),
+			})
 			const viewportOcr = ocrText(viewportShot)
 			const cardOcr = ocrText(cardShot)
 			const scan = {
 				hiddenSnapshot,
+				markerSnapshot,
 				accessibilityMatches: axMatches,
 				viewportOcrHasDraftConfirm: viewportOcr === null ? null : /draft[_\s-]?confirm/i.test(viewportOcr),
 				cardOcrHasDraftConfirm: cardOcr === null ? null : /draft[_\s-]?confirm/i.test(cardOcr),

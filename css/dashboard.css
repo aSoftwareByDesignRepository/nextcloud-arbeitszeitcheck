@@ -1730,6 +1730,10 @@ body[data-theme-dark-highcontrast] #app-content.azc-app--dashboard .dashboard-st
 }
 .azc-attention__item {
 	margin: 0;
+	list-style: none;
+}
+.azc-attention__item::marker {
+	content: none;
 }
 .azc-attention__link {
 	display: flex;

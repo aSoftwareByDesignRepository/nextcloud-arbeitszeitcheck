@@ -26,6 +26,8 @@ import {
 	managerRow,
 } from './helpers/absence-mutation-fixtures.js'
 
+const APP = '/apps/arbeitszeitcheck'
+
 test.describe('Absence cancel request + manager cancel', () => {
 	test.skip(
 		!process.env.NC_MANAGER_USER || (!process.env.NC_SUBSTITUTE_USER && !process.env.NC_EMPLOYEE_USER),

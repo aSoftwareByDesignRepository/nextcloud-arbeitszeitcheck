@@ -15,6 +15,7 @@ import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { login, credsFromEnv } from './helpers/auth.js'
 import { api, apiAllowFailure } from './helpers/api.js'
+import { managerRow } from './helpers/absence-mutation-fixtures.js'
 
 const APP = '/apps/arbeitszeitcheck'
 
@@ -119,6 +120,11 @@ test.describe('Vacation to sick conversion', () => {
 		expect(res.vacation.endDate).toBe(shiftYmd(sickStart, -1))
 		expect(res.sick.status).toBe('approved')
 		expect(res.sick.type).toBe('sick_leave')
+		const convertedVacationRead = await managerRow(page, employee, vacation.id, vacation.startDate)
+		expect(convertedVacationRead?.endDate).toBe(shiftYmd(sickStart, -1))
+		const convertedSickRead = await managerRow(page, employee, res.sick.id, sickStart)
+		expect(convertedSickRead?.type).toBe('sick_leave')
+		expect(convertedSickRead?.status).toBe('approved')
 
 		// CAS: a stale revision must 409, not double-post.
 		const stale = await apiAllowFailure(page, 'POST',

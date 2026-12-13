@@ -216,6 +216,9 @@ test.describe('year-end overtime reset — live persisted-state probes', () => {
 		expect(exec.success).toBe(true)
 		expect(exec.run?.id).toBe(runId)
 		expect(exec.run?.state).toBe('completed')
+		const executedRead = await api(page, 'GET', `${APP}/api/admin/year-end-runs/${runId}`)
+		expect(executedRead.run?.id).toBe(runId)
+		expect(executedRead.run?.state).toBe('completed')
 
 		// DB ground truth: exactly one compensating adjustment at the boundary
 		expect(sqlScalar(
@@ -281,6 +284,9 @@ test.describe('year-end overtime reset — live persisted-state probes', () => {
 		expect(resumed.success).toBe(true)
 		expect(resumed.run?.id).toBe(runId)
 		expect(resumed.run?.state).toBe('completed')
+		const resumedRead = await api(page, 'GET', `${APP}/api/admin/year-end-runs/${runId}`)
+		expect(resumedRead.run?.id).toBe(runId)
+		expect(resumedRead.run?.state).toBe('completed')
 		expect(sqlScalar(
 			`SELECT state FROM oc_at_year_reset_item
 			 WHERE user_id='${UID}' AND closing_year=${CLOSING_YEAR}

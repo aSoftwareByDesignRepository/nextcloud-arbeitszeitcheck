@@ -224,6 +224,8 @@ test.describe('Absence cancel request + manager cancel', () => {
 				data: { expectedUpdatedAt: running.updatedAt, reason: 'Operational needs' },
 			})
 		expect(ok.absence.status).toBe('cancelled')
+		const cancelledRead = await managerRow(mgr, ownerId, running.id, running.startDate)
+		expect(cancelledRead?.status).toBe('cancelled')
 
 		// already_ended: a past absence is payroll history.
 		const ended = await seedEndedVacation(mgr, ownerId)

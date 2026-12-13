@@ -33,7 +33,7 @@ async function requestToken(page) {
 }
 
 async function expectSummaryTargets(dlg) {
-	const summaries = await dlg.locator('details.azc-transfer-group > summary').evaluateAll((nodes) => nodes.map((el) => {
+	const measure = async () => dlg.locator('details.azc-transfer-group > summary').evaluateAll((nodes) => nodes.map((el) => {
 		const r = el.getBoundingClientRect()
 		const cs = getComputedStyle(el)
 		const ps = getComputedStyle(el, '::before')
@@ -56,11 +56,10 @@ async function expectSummaryTargets(dlg) {
 			},
 		}
 	}))
+	const details = dlg.locator('details.azc-transfer-group')
+	const firstWasOpen = await details.first().evaluate((el) => el.open)
+	const summaries = await measure()
 	expect(summaries.length).toBeGreaterThan(0)
-	const closed = summaries.filter((summary) => !summary.open)
-	const opened = summaries.filter((summary) => summary.open)
-	expect(closed.length, 'at least one collapsed disclosure must prove the affordance').toBeGreaterThan(0)
-	expect(opened.length, 'at least one expanded disclosure must prove the affordance').toBeGreaterThan(0)
 	for (const summary of summaries) {
 		expect(summary.height).toBeGreaterThanOrEqual(44)
 		expect(summary.minBlockSize).toBeGreaterThanOrEqual(44)
@@ -76,7 +75,18 @@ async function expectSummaryTargets(dlg) {
 		expect(summary.affordance.borderBottomWidth).toBeGreaterThanOrEqual(1)
 		expect(summary.affordance.transform).not.toBe('none')
 	}
-	expect(opened[0].affordance.transform, 'open disclosure must visibly change the chevron').not.toBe(closed[0].affordance.transform)
+
+	// Real export fixtures need not contain a security warning, so no group is
+	// guaranteed to start open. Toggle the first disclosure in the DOM, measure
+	// the same control in the opposite state, then restore the original state so
+	// the craft screenshots keep their natural report shape.
+	await details.first().evaluate((el, open) => { el.open = !open }, firstWasOpen)
+	await dlg.page().waitForTimeout(220)
+	const toggled = await measure()
+	expect(toggled[0].open, 'disclosure toggle did not change details.open').toBe(!firstWasOpen)
+	expect(toggled[0].affordance.transform, 'open disclosure must visibly change the chevron').not.toBe(summaries[0].affordance.transform)
+	await details.first().evaluate((el, open) => { el.open = open }, firstWasOpen)
+	await dlg.page().waitForTimeout(220)
 }
 
 async function shot(page, rel) {

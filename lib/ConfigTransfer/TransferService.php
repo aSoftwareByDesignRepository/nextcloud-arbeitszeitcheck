@@ -49,6 +49,17 @@ final class TransferService
 	/** Lazy — createSchema() is a full-database introspection, not per-table. */
 	private ?\Doctrine\DBAL\Schema\Schema $schemaCache = null;
 
+	/**
+	 * Per-plan cumulative-cap state (manifest max_rows_per_group):
+	 * committed baseline per group + inserts planned so far in this
+	 * plan. Reset at every buildPlan() — see there.
+	 *
+	 * @var array<string,int>
+	 */
+	private array $plannedGroupBaselines = [];
+	/** @var array<string,int> */
+	private array $plannedGroupCounts = [];
+
 	public function __construct(
 		private readonly IDBConnection $db,
 		private readonly IConfig $config,
@@ -395,6 +406,7 @@ final class TransferService
 			}
 
 			$this->db->beginTransaction();
+			$pendingLockReleases = [];
 			try {
 				// Baseline MUST share the apply's snapshot: measured outside the
 				// txn it races concurrent parent deletes committed before the
@@ -408,7 +420,7 @@ final class TransferService
 				$this->applyConfigPlan($plan);
 
 				$this->receiptStore->setJobState('running', 'tables', 60, ['actor' => $actor, 'startedAt' => $startedAt]);
-				$this->applyTablePlan($plan, $mode);
+				$pendingLockReleases = $this->applyTablePlan($plan, $mode);
 
 				$this->receiptStore->setJobState('running', 'verify', 85, ['actor' => $actor, 'startedAt' => $startedAt]);
 				$afterDangling = $this->danglingReferenceCount();
@@ -420,8 +432,20 @@ final class TransferService
 					]);
 				}
 				$this->db->commit();
+				// Release apply locks AFTER commit (MF-1): releasing inside
+				// applyTablePlan (before commit) reopens the race window the
+				// locks exist to close — online writers would see only
+				// committed state and could slip past cap/name checks
+				// against uncommitted rows.
+				foreach ($pendingLockReleases as $release) {
+					$release();
+				}
+				$pendingLockReleases = [];
 			} catch (\Throwable $e) {
 				$this->db->rollBack();
+				foreach ($pendingLockReleases as $release) {
+					$release();
+				}
 				throw $e;
 			}
 
@@ -538,6 +562,14 @@ final class TransferService
 	 */
 	private function buildPlan(array $payload, array $header, string $mode, string $actor): array
 	{
+		// Per-plan row-validator state (app duck-typed hooks + cumulative
+		// group caps): reset so counts and duplicate tracking never leak
+		// across plans (dry-run then apply builds two plans).
+		$this->plannedGroupCounts = [];
+		$this->plannedGroupBaselines = [];
+		if (method_exists($this->hooks, 'resetTableRowValidation')) {
+			$this->hooks->resetTableRowValidation();
+		}
 		$report = [
 			'mode' => $mode,
 			'file' => [
@@ -765,7 +797,7 @@ final class TransferService
 					$entry['skip']++;
 					continue;
 				}
-				$result = $this->planRow($table, $spec, $row, $idMaps, $idMap, $mode, $report);
+				$result = $this->planRow($table, $spec, $row, $idMaps, $idMap, $mode, $report, $fileTables);
 				if ($result['action'] === 'skip') {
 					$entry['skip']++;
 					$entry['unresolved']++;
@@ -826,7 +858,7 @@ final class TransferService
 	 * @param array<string,mixed> $report
 	 * @return array{action:string,sourceId:int|string,targetId:array<string,mixed>|null,row:array<string,mixed>|null,fkFix:array<string,string>,lateFk:array<string,mixed>,filtered:int,unresolved:int,reason:?string}
 	 */
-	private function planRow(string $table, array $spec, array $row, array $idMaps, array $idMap, string $mode, array &$report): array
+	private function planRow(string $table, array $spec, array $row, array $idMaps, array $idMap, string $mode, array &$report, array $bundleTables = []): array
 	{
 		$sourceId = $row['id'] ?? null;
 		$out = ['action' => 'skip', 'sourceId' => $sourceId ?? '?', 'targetId' => null, 'row' => null, 'fkFix' => [], 'lateFk' => [], 'filtered' => 0, 'unresolved' => 0, 'reason' => null];
@@ -929,6 +961,33 @@ final class TransferService
 			unset($row[$col]);
 		}
 
+		// ── app row validator (duck-typed hooks) ──
+		// Tables that declare a row_validator get semantic validation the
+		// generic engine cannot express (cross-field invariants, normalized
+		// uniqueness, registry membership). Fail CLOSED when the hooks
+		// implementation lacks the method — never land a row unchecked.
+		if (($spec['row_validator'] ?? '') !== '') {
+			if (!method_exists($this->hooks, 'validateTableRow')) {
+				$out['unresolved']++;
+				$report['unresolved'][] = ['scope' => 'table', 'table' => $table, 'row' => $sourceId, 'type' => 'validation', 'value' => 'validator_unavailable', 'action' => 'skip_row'];
+				return $out;
+			}
+			$verdict = $this->hooks->validateTableRow($table, (string)$spec['row_validator'], $row, [
+				'lookup' => $lookupRow,
+				'mode' => $mode,
+				// Raw bundle tables so app validators can resolve
+				// references to rows the bundle itself carries (e.g. a
+				// category created by this same import, not yet in the
+				// target DB at plan time).
+				'bundleTables' => $bundleTables,
+			]);
+			if ($verdict !== null && $verdict !== '') {
+				$out['unresolved']++;
+				$report['unresolved'][] = ['scope' => 'table', 'table' => $table, 'row' => $sourceId, 'type' => 'validation', 'value' => (string)$verdict, 'action' => 'skip_row'];
+				return $out;
+			}
+		}
+
 		// ── upsert decision ──
 		if ($mode === self::MODE_MERGE && $spec['strategy'] === 'upsert-natural-key') {
 			$existingPk = $this->findByNaturalKey($table, $spec['natural_key'], $spec['pk'], $lookupRow);
@@ -939,9 +998,57 @@ final class TransferService
 				return $out;
 			}
 		}
+		// ── cumulative per-group cap (manifest max_rows_per_group) ──
+		// Counts planned inserts against the committed baseline so a
+		// bundle cannot overshoot an app invariant (e.g. 25 templates
+		// per project) that per-row validation alone would wave through.
+		if (($spec['max_rows_per_group']['limit'] ?? 0) > 0) {
+			$capColumn = (string)($spec['max_rows_per_group']['column'] ?? '');
+			$capLimit = (int)$spec['max_rows_per_group']['limit'];
+			$groupValue = $lookupRow[$capColumn] ?? null;
+			$groupKey = $table . '|' . $capColumn . '|' . (is_scalar($groupValue) ? (string)$groupValue : '?');
+			if (!array_key_exists($groupKey, $this->plannedGroupBaselines)) {
+				$this->plannedGroupBaselines[$groupKey] = $this->groupBaseline($table, $capColumn, $groupValue, $mode);
+			}
+			$planned = $this->plannedGroupCounts[$groupKey] ?? 0;
+			if ($this->plannedGroupBaselines[$groupKey] + $planned >= $capLimit) {
+				$out['unresolved']++;
+				$report['unresolved'][] = ['scope' => 'table', 'table' => $table, 'row' => $sourceId, 'type' => 'cap', 'value' => $capColumn . '=' . (is_scalar($groupValue) ? (string)$groupValue : '?'), 'action' => 'skip_row'];
+				return $out;
+			}
+			$this->plannedGroupCounts[$groupKey] = $planned + 1;
+		}
 		$out['action'] = 'insert';
 		$out['row'] = $row;
 		return $out;
+	}
+
+	/**
+	 * Committed row count for one cap group at plan start. REPLACE wipes
+	 * the table before apply, so the baseline is 0; a planned-new parent
+	 * ('new:N' placeholder) has no committed rows yet either. The caller
+	 * caches the result per plan.
+	 */
+	private function groupBaseline(string $table, string $column, mixed $groupValue, string $mode): int
+	{
+		if ($mode === self::MODE_REPLACE) {
+			return 0;
+		}
+		$id = is_int($groupValue)
+			? $groupValue
+			: (is_string($groupValue) && preg_match('/^\d+$/', trim($groupValue)) === 1 ? (int)trim($groupValue) : 0);
+		if ($id <= 0 || $column === '') {
+			return 0;
+		}
+		$qb = $this->db->getQueryBuilder();
+		$result = $qb->select('COUNT(*) AS cnt')
+			->from($table)
+			->where($qb->expr()->eq($column, $qb->createNamedParameter($id, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
+			->setMaxResults(1)
+			->executeQuery();
+		$count = (int)$result->fetchOne();
+		$result->closeCursor();
+		return $count;
 	}
 
 	// ─────────────────────────── plan execution ──────────────────────────
@@ -968,18 +1075,32 @@ final class TransferService
 
 	/**
 	 * @param array<string,mixed> $plan
+	 * @return list<callable> lock release callables to invoke AFTER the
+	 *         outer transaction commits/rolls back (MF-1: releasing before
+	 *         commit reopens the race window)
 	 */
-	private function applyTablePlan(array $plan, string $mode): void
+	private function applyTablePlan(array $plan, string $mode): array
 	{
 		$idMaps = [];
 		$lateFixes = [];
+		$pendingReleases = [];
 
 		if ($mode === self::MODE_REPLACE) {
 			// Wipe ONLY the tables the dry run counted — a table absent from
 			// the file is never silently emptied (report honesty, NN-04).
+			// SF-2: tables whose app acquires apply locks (duck-typed hook
+			// present) AND that have rows to insert are NOT wiped here —
+			// their wipe is deferred into the locked apply window below,
+			// so an online write landing between parent reinsertion and
+			// lock acquisition cannot survive a REPLACE. Tables with no
+			// rows to insert are wiped here (no meaningful lock scope).
+			$hasLockHook = method_exists($this->hooks, 'acquireTableApplyLocks');
 			foreach ($this->manifest->transferableTablesReverseSorted() as $table) {
 				if (!in_array($table, $plan['wipeTables'] ?? [], true)) {
 					continue;
+				}
+				if ($hasLockHook && ($plan['tablePlan'][$table]['rows'] ?? []) !== []) {
+					continue; // deferred to the locked apply window
 				}
 				if ($this->db->tableExists($table)) {
 					$this->db->getQueryBuilder()->delete($table)->executeStatement();
@@ -995,6 +1116,28 @@ final class TransferService
 			}
 			$spec = $tp['spec'];
 			$generated = $this->generatedColumnsOf($table);
+			// ── app locks for this table's apply window (duck-typed) ──
+			// Apps whose online write path serializes on app-level locks
+			// (not taken by this engine's transfer mutex) can acquire the
+			// matching locks here — parent id maps are already resolved,
+			// so target ids are known. Release is DEFERRED until after
+			// the outer transaction commits (MF-1): the caller invokes
+			// the collected callables post-commit/rollback.
+			if (method_exists($this->hooks, 'acquireTableApplyLocks')) {
+				$release = $this->hooks->acquireTableApplyLocks($table, $tp['rows'], $idMaps, $mode);
+				if (is_callable($release)) {
+					$pendingReleases[] = $release;
+				}
+			}
+			// SF-2 deferred wipe: REPLACE tables with lock hooks were skipped
+			// in the initial wipe loop; wipe now, inside the locked window,
+			// before inserting any rows.
+			if ($mode === self::MODE_REPLACE
+				&& in_array($table, $plan['wipeTables'] ?? [], true)
+				&& method_exists($this->hooks, 'acquireTableApplyLocks')
+				&& $this->db->tableExists($table)) {
+				$this->db->getQueryBuilder()->delete($table)->executeStatement();
+			}
 			foreach ($tp['rows'] as $rowPlan) {
 				$sourceId = $rowPlan['sourceId'];
 				if ($rowPlan['action'] === 'skip') {
@@ -1019,6 +1162,26 @@ final class TransferService
 						]);
 					}
 					$row[$col] = $idMaps[$target][$srcVal];
+				}
+				// ── apply-time revalidation (row_validator tables) ──
+				// Plan-time verdicts race concurrent online writes that
+				// commit between buildPlan and this insert. Re-run the
+				// app validator against the fully-mapped row inside the
+				// apply transaction; a verdict now aborts the whole apply
+				// (loud rollback + failed receipt) instead of landing a
+				// row the online invariants would have rejected.
+				if (($spec['row_validator'] ?? '') !== '' && method_exists($this->hooks, 'validateTableRow')) {
+					$applyVerdict = $this->hooks->validateTableRow($table, (string)$spec['row_validator'], $row, [
+						'lookup' => $row,
+						'mode' => $mode,
+						'phase' => 'apply',
+						'targetId' => $rowPlan['targetId'] ?? null,
+					]);
+					if ($applyVerdict !== null && $applyVerdict !== '') {
+						throw new TransferException('TRANSFER_APPLY_FAILED', [
+							'step' => 'validation', 'table' => $table, 'row' => $sourceId, 'value' => (string)$applyVerdict,
+						]);
+					}
 				}
 				if ($rowPlan['action'] === 'update') {
 					$targetPk = $rowPlan['targetId']; // pk map from findByNaturalKey
@@ -1091,6 +1254,7 @@ final class TransferService
 			}
 			$qb->executeStatement();
 		}
+		return $pendingReleases;
 	}
 
 	// ─────────────────────────── helpers ─────────────────────────────────

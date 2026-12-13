@@ -356,6 +356,15 @@ abstract class AbstractTransferManifest
 				'secret_columns' => array_values(array_map('strval', (array)($spec['secret_columns'] ?? []))),
 				'env_columns' => array_values(array_map('strval', (array)($spec['env_columns'] ?? []))),
 				'depends_on' => array_values(array_map('strval', (array)($spec['depends_on'] ?? []))),
+				// Optional app extensions (MF-1): semantic per-row validator
+				// name (duck-typed on the hooks implementation, fail-closed
+				// when absent) and a cumulative per-group insert cap the
+				// planner enforces against planned state. Apps that do not
+				// declare them get inert defaults.
+				'row_validator' => is_string($spec['row_validator'] ?? null) ? $spec['row_validator'] : '',
+				'max_rows_per_group' => isset($spec['max_rows_per_group']) && is_array($spec['max_rows_per_group']) && isset($spec['max_rows_per_group']['column'], $spec['max_rows_per_group']['limit'])
+					? ['column' => (string)$spec['max_rows_per_group']['column'], 'limit' => max(0, (int)$spec['max_rows_per_group']['limit'])]
+					: ['column' => '', 'limit' => 0],
 			];
 		}
 		return $out;

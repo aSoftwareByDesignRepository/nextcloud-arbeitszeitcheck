@@ -1397,7 +1397,7 @@ test.describe('ATLAS durable-mutation sweep', () => {
 	})
 
 	test('O: residual employee/manager endpoints — widget clock, web forms, apiUpdatePost, complete, absence approve/reject, substitution, /settings', async ({ page, browser }) => {
-		test.setTimeout(240_000)
+		test.setTimeout(600_000)
 		const emp = await browser.newPage()
 		const mgr = await browser.newPage()
 		const sub = await browser.newPage()

@@ -28,6 +28,11 @@ class DashboardAttentionVisuallyHiddenContractTest extends TestCase
 
 		$dashboardCss = (string)file_get_contents($root . '/css/dashboard.css');
 		$this->assertMatchesRegularExpression(
+			'/#app-content-wrapper\s+\.azc-attention__list\s*\{[^}]*list-style-type:\s*none;/s',
+			$dashboardCss,
+			'attention list must beat the app typographic ul disc cascade with an ID-scoped rule',
+		);
+		$this->assertMatchesRegularExpression(
 			'/\.azc-attention__item\s*\{[^}]*list-style:\s*none;/s',
 			$dashboardCss,
 			'attention list items must suppress their own marker cascade, not rely on ul inheritance',

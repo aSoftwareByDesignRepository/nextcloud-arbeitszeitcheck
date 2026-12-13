@@ -1720,8 +1720,9 @@ body[data-theme-dark-highcontrast] #app-content.azc-app--dashboard .dashboard-st
 }
 
 /* Suite conveyor S1 (FM-02): attention callout — hidden at zero by template. */
-.azc-attention__list {
+#app-content-wrapper .azc-attention__list {
 	list-style: none;
+	list-style-type: none;
 	margin: 0;
 	padding: 0;
 	display: flex;

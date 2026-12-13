@@ -4,6 +4,9 @@
  * the owner/manager absence list before the next command uses its CAS token.
  */
 import { test, expect } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { login, credsFromEnv } from './helpers/auth.js'
 import { api } from './helpers/api.js'
 import {
@@ -14,7 +17,30 @@ import {
 } from './helpers/absence-mutation-fixtures.js'
 
 const APP = '/apps/arbeitszeitcheck'
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const COMPOSE_CWD = path.resolve(__dirname, '../../..')
+const POLICY_KEY = 'workforce_policy_json'
+const REV_KEY = 'workforce_policy_revision'
 const key = () => crypto.randomUUID()
+
+function occ(args) {
+	return execFileSync('docker', [
+		'compose', 'exec', '-T', '-u', 'www-data', 'nextcloud', 'php', 'occ', ...args,
+	], { cwd: COMPOSE_CWD, encoding: 'utf8', timeout: 60_000 })
+}
+
+function occConfigGet(key) {
+	try {
+		return occ(['config:app:get', 'arbeitszeitcheck', key])
+			.split('\n').map((l) => l.trim()).filter((l) => l !== '').pop() ?? ''
+	} catch {
+		return ''
+	}
+}
+
+function occConfigSet(key, value) {
+	occ(['config:app:set', 'arbeitszeitcheck', key, `--value=${value}`])
+}
 
 async function seedCompleted(mgr, emp, userId) {
 	const seeded = await seedEndedVacation(mgr, userId)
@@ -37,6 +63,36 @@ async function requestCorrection(emp, absence, label) {
 }
 
 test.describe('Completed absence correction write oracles', () => {
+	let prevPolicy = ''
+	let prevRev = ''
+
+	test.beforeAll(() => {
+		prevPolicy = occConfigGet(POLICY_KEY)
+		prevRev = occConfigGet(REV_KEY)
+		const doc = prevPolicy ? JSON.parse(prevPolicy) : {}
+		doc.pastCancellation = {
+			...(typeof doc.pastCancellation === 'object' && doc.pastCancellation !== null ? doc.pastCancellation : {}),
+			enabled: true,
+			employeeRequests: true,
+			scopedManagerApproval: true,
+		}
+		occConfigSet(POLICY_KEY, JSON.stringify(doc))
+		occConfigSet(REV_KEY, String(Number(occConfigGet(REV_KEY) || '0') + 1))
+	})
+
+	test.afterAll(() => {
+		if (prevPolicy === '') {
+			occ(['config:app:delete', 'arbeitszeitcheck', POLICY_KEY])
+		} else {
+			occConfigSet(POLICY_KEY, prevPolicy)
+		}
+		if (prevRev === '') {
+			occ(['config:app:delete', 'arbeitszeitcheck', REV_KEY])
+		} else {
+			occConfigSet(REV_KEY, prevRev)
+		}
+	})
+
 	test.skip(
 		!process.env.NC_MANAGER_USER || (!process.env.NC_SUBSTITUTE_USER && !process.env.NC_EMPLOYEE_USER),
 		'Requires NC_MANAGER_USER/NC_MANAGER_PASS + NC_SUBSTITUTE_USER or NC_EMPLOYEE_USER creds',

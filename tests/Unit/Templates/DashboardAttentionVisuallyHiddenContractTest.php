@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\ArbeitszeitCheck\Tests\Unit\Templates;
+
+use PHPUnit\Framework\TestCase;
+
+class DashboardAttentionVisuallyHiddenContractTest extends TestCase
+{
+	public function testDashboardPrefixedVisuallyHiddenUsesGlobalUtilityRule(): void
+	{
+		$root = dirname(__DIR__, 3);
+		$template = (string)file_get_contents($root . '/templates/dashboard.php');
+		$css = (string)file_get_contents($root . '/css/app.css');
+
+		$this->assertStringContainsString('id="azc-attention-status" class="azc-visually-hidden"', $template);
+		$this->assertStringContainsString('class="azc-attention__kind azc-visually-hidden"', $template);
+
+		$selectorPattern = '/(?:^|\n)\.visually-hidden\s*,\s*\n?\.azc-visually-hidden\s*\{|(?:^|\n)\.azc-visually-hidden\s*,\s*\n?\.visually-hidden\s*\{/';
+		$this->assertMatchesRegularExpression($selectorPattern, $css);
+
+		$at = strpos($css, '.azc-visually-hidden');
+		$this->assertNotFalse($at);
+		$end = strpos($css, '}', $at);
+		$this->assertNotFalse($end);
+		$rule = substr($css, $at, $end - $at);
+
+		foreach ([
+			'position: absolute !important;',
+			'width: 1px !important;',
+			'height: 1px !important;',
+			'margin: -1px !important;',
+			'padding: 0 !important;',
+			'border: 0 !important;',
+			'overflow: hidden !important;',
+			'clip-path: inset(50%) !important;',
+			'white-space: nowrap !important;',
+		] as $declaration) {
+			$this->assertStringContainsString($declaration, $rule);
+		}
+	}
+}

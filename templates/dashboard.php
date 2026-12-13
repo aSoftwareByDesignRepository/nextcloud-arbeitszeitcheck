@@ -539,16 +539,20 @@ $arbeitszeitCheckFormatHours = static function (float $hours): string {
                         <div class="azc-card__header-text">
                             <h3 id="azc-attention-title" class="azc-card__title"><?php p($l->t('Needs attention')); ?></h3>
                             <div class="azc-hint" data-hint="attention-teacher">
-                                <div class="azc-hint__body" id="attention-teacher"<?php echo $azcAttentionTeacherDismissed ? ' hidden' : ''; ?>>
-                                    <p class="azc-card__subtitle"><?php p($l->t('Items that need your decision. Nothing counts until you confirm.')); ?></p>
-                                    <button type="button"
-                                        class="azc-hint__dismiss"
-                                        data-hint-dismiss="attention-teacher"
-                                        aria-expanded="<?php echo $azcAttentionTeacherDismissed ? 'false' : 'true'; ?>"
-                                        aria-controls="attention-teacher"
-                                        aria-label="<?php p($l->t('Hide this help text permanently')); ?>">
-                                        <?php print_unescaped(IconCatalog::render('x', 'azc-hint__dismiss-icon')); ?>
-                                    </button>
+                                <div class="azc-callout azc-callout--neutral azc-hint__body" id="attention-teacher" role="note" aria-labelledby="attention-teacher-title"<?php echo $azcAttentionTeacherDismissed ? ' hidden' : ''; ?>>
+                                    <div class="azc-hint__header">
+                                        <span class="azc-hint__icon" aria-hidden="true"><?php print_unescaped(IconCatalog::render('lightbulb')); ?></span>
+                                        <p class="azc-callout__title azc-hint__title" id="attention-teacher-title"><?php p($l->t('How it works')); ?></p>
+                                        <button type="button"
+                                            class="azc-hint__dismiss"
+                                            data-hint-dismiss="attention-teacher"
+                                            aria-expanded="<?php echo $azcAttentionTeacherDismissed ? 'false' : 'true'; ?>"
+                                            aria-controls="attention-teacher"
+                                            aria-label="<?php p($l->t('Hide this help text permanently')); ?>">
+                                            <?php print_unescaped(IconCatalog::render('x', 'azc-hint__dismiss-icon')); ?>
+                                        </button>
+                                    </div>
+                                    <p class="azc-callout__text"><?php p($l->t('Items that need your decision. Nothing counts until you confirm.')); ?></p>
                                 </div>
                                 <button type="button"
                                     class="azc-hint__show azc-btn azc-btn--tertiary azc-btn--small"

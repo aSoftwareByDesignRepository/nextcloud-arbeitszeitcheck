@@ -52,4 +52,22 @@ class DashboardAttentionVisuallyHiddenContractTest extends TestCase
 			$this->assertStringContainsString($declaration, $rule);
 		}
 	}
+
+	public function testAttentionTeacherUsesTheSharedDismissibleCalloutRecipe(): void
+	{
+		$root = dirname(__DIR__, 3);
+		$template = (string)file_get_contents($root . '/templates/dashboard.php');
+
+		$this->assertMatchesRegularExpression(
+			'/<div class="azc-callout azc-callout--neutral azc-hint__body" id="attention-teacher" role="note" aria-labelledby="attention-teacher-title"/',
+			$template,
+			'attention teacher must use the shared neutral callout shell with an accessible title relationship',
+		);
+		$this->assertMatchesRegularExpression(
+			'/<div class="azc-hint__header">[\s\S]*?azc-hint__title[\s\S]*?data-hint-dismiss="attention-teacher"[\s\S]*?<\/div>\s*<p class="azc-callout__text">/',
+			$template,
+			'dismiss control must stay aligned in the callout header before the body copy',
+		);
+		$this->assertStringContainsString('<?php p($l->t(\'How it works\')); ?>', $template);
+	}
 }

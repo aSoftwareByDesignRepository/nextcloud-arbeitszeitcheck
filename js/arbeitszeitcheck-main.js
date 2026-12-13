@@ -26,6 +26,19 @@
         return (typeof window.t === 'function' ? window.t('arbeitszeitcheck', msg) : msg);
     }
 
+    /** Plain-language calendar load failure copy; transport details stay out of the UI. */
+    function calendarLoadErrorCopy(error, l10n) {
+        const map = l10n || {};
+        const status = Number(error && error.status);
+        if ([401, 412, 419].includes(status)) {
+            return map.calendarSessionExpired || mainT('Your session has expired. Please refresh the page and try again.');
+        }
+        if (error && error.name === 'TypeError') {
+            return map.calendarNetworkFailed || mainT('Network error. Check your connection and try again.');
+        }
+        return map.calendarLoadFailed || mainT('An unexpected error occurred. Please try again. If the problem continues, contact your administrator.');
+    }
+
     /** @returns {typeof window.ArbeitszeitCheckTime|null} */
     function timeApi() {
         return window.ArbeitszeitCheckTime || null;
@@ -2512,7 +2525,9 @@
             })
             .then(response => {
                 if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
+                    const error = new Error(`Calendar data request failed with HTTP status ${response.status}`);
+                    error.status = response.status;
+                    throw error;
                 }
                 return response.json();
             })
@@ -3534,10 +3549,10 @@
                 const container = document.getElementById('calendar-month-view');
                 if (container) {
                     const l10n = (typeof window !== 'undefined' && window.ArbeitszeitCheck && window.ArbeitszeitCheck.l10n) || this.config.l10n || {};
-                    const errMsg = error && error.message ? escapeHtml(error.message) : '';
+                    const copy = calendarLoadErrorCopy(error, l10n);
                     container.innerHTML = `
                         <div class="calendar-error" role="alert">
-                            <p>${escapeHtml(l10n.error || 'An error occurred')}${errMsg ? ': ' + errMsg : ''}</p>
+                            <p>${escapeHtml(copy)}</p>
                         </div>
                     `;
                     container.style.display = '';

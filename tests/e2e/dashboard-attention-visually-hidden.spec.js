@@ -190,6 +190,44 @@ test.describe('Dashboard attention visually-hidden context', () => {
 			const axMatches = await accessibilityMatches(page, 'draft_confirm')
 			expect(axMatches.length, `draft_confirm must remain in the accessibility tree: ${JSON.stringify(axMatches)}`).toBeGreaterThan(0)
 
+			const teacherProbe = await page.evaluate(() => {
+				const callout = document.querySelector('#attention-teacher')
+				const header = callout?.querySelector('.azc-hint__header')
+				const title = callout?.querySelector('.azc-hint__title')
+				const dismiss = callout?.querySelector('[data-hint-dismiss="attention-teacher"]')
+				const icon = callout?.querySelector('.azc-hint__icon svg')
+				if (!(callout instanceof HTMLElement) || !(header instanceof HTMLElement) || !(title instanceof HTMLElement) || !(dismiss instanceof HTMLElement) || !(icon instanceof SVGElement)) {
+					return { found: false }
+				}
+				const cr = callout.getBoundingClientRect()
+				const hr = header.getBoundingClientRect()
+				const dr = dismiss.getBoundingClientRect()
+				const ir = icon.getBoundingClientRect()
+				return {
+					found: true,
+					role: callout.getAttribute('role'),
+					labelledby: callout.getAttribute('aria-labelledby'),
+					titleText: title.textContent || '',
+					calloutRect: { x: cr.x, y: cr.y, width: cr.width, height: cr.height },
+					headerRect: { x: hr.x, y: hr.y, width: hr.width, height: hr.height },
+					dismissRect: { x: dr.x, y: dr.y, width: dr.width, height: dr.height },
+					iconRect: { x: ir.x, y: ir.y, width: ir.width, height: ir.height },
+					dismissInsideHeader: dr.left >= hr.left && dr.right <= hr.right + 1 && dr.top >= hr.top - 8 && dr.bottom <= hr.bottom + 8,
+					dismissInsideCallout: dr.left >= cr.left && dr.right <= cr.right + 1 && dr.top >= cr.top - 1 && dr.bottom <= cr.bottom + 1,
+					trailingGap: hr.right - dr.right,
+				}
+			})
+			expect(teacherProbe.found, 'attention teacher shared callout recipe missing').toBe(true)
+			expect(teacherProbe.role).toBe('note')
+			expect(teacherProbe.labelledby).toBe('attention-teacher-title')
+			expect(teacherProbe.titleText).toBe('How it works')
+			expect(teacherProbe.dismissInsideHeader, JSON.stringify(teacherProbe)).toBe(true)
+			expect(teacherProbe.dismissInsideCallout, JSON.stringify(teacherProbe)).toBe(true)
+			expect(teacherProbe.iconRect.width, JSON.stringify(teacherProbe)).toBeGreaterThan(0)
+			expect(teacherProbe.iconRect.height, JSON.stringify(teacherProbe)).toBeGreaterThan(0)
+			expect(teacherProbe.trailingGap, JSON.stringify(teacherProbe)).toBeGreaterThanOrEqual(20)
+			expect(teacherProbe.trailingGap, JSON.stringify(teacherProbe)).toBeLessThanOrEqual(28)
+
 			fs.mkdirSync(PROOFS, { recursive: true })
 			await attention.scrollIntoViewIfNeeded()
 			await page.waitForTimeout(150)
@@ -200,10 +238,14 @@ test.describe('Dashboard attention visually-hidden context', () => {
 			await attention.locator('.azc-attention__list').screenshot({
 				path: path.join(PROOFS, 'dashboard-attention-kind-left-zoom.png'),
 			})
+			await attention.locator('#attention-teacher').screenshot({
+				path: path.join(PROOFS, 'dashboard-attention-teacher-callout-zoom.png'),
+			})
 			const viewportOcr = ocrText(viewportShot)
 			const cardOcr = ocrText(cardShot)
 			const scan = {
 				hiddenSnapshot,
+				teacherProbe,
 				markerSnapshot,
 				accessibilityMatches: axMatches,
 				viewportOcrHasDraftConfirm: viewportOcr === null ? null : /draft[_\s-]?confirm/i.test(viewportOcr),

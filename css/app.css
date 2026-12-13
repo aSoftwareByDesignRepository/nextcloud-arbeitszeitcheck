@@ -590,6 +590,9 @@
 #app-content.azc-app summary {
 	min-block-size: 24px;
 }
+#app-content.azc-app .azc-transfer-group summary {
+	min-block-size: var(--azc-touch, 44px);
+}
 .azc-page-header__actions {
 	display: flex;
 	flex-wrap: wrap;

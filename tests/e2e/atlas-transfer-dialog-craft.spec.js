@@ -32,6 +32,26 @@ async function requestToken(page) {
 		|| document.querySelector('head')?.getAttribute('data-requesttoken') || '')
 }
 
+async function expectSummaryTargets(dlg) {
+	const summaries = await dlg.locator('details.azc-transfer-group > summary').evaluateAll((nodes) => nodes.map((el) => {
+		const r = el.getBoundingClientRect()
+		const cs = getComputedStyle(el)
+		return {
+			height: r.height,
+			minBlockSize: Number.parseFloat(cs.minBlockSize),
+			minHeight: Number.parseFloat(cs.minHeight),
+			display: cs.display,
+		}
+	}))
+	expect(summaries.length).toBeGreaterThan(0)
+	for (const summary of summaries) {
+		expect(summary.height).toBeGreaterThanOrEqual(44)
+		expect(summary.minBlockSize).toBeGreaterThanOrEqual(44)
+		expect(summary.minHeight).toBeGreaterThanOrEqual(44)
+		expect(summary.display).toBe('flex')
+	}
+}
+
 async function shot(page, rel) {
 	const file = path.join(OUT, rel)
 	await page.screenshot({ path: file })
@@ -78,6 +98,7 @@ test.describe('Atlas transfer dialog craft (margin:auto re-sync)', () => {
 		expect(Math.abs(box.x + box.width / 2 - vp.width / 2), 'dialog not horizontally centered').toBeLessThan(4)
 		expect(Math.abs(box.y + box.height / 2 - vp.height / 2), 'dialog not vertically centered').toBeLessThan(24)
 		expect(box.y, 'dialog anchored to viewport top (margin:auto missing)').toBeGreaterThan(40)
+		await expectSummaryTargets(dlg)
 		await shot(page, 'azc-transfer-dialog-report-1280px.png')
 
 		// <=480px: media query re-asserts margin:0 — full-bleed sheet.
@@ -87,6 +108,7 @@ test.describe('Atlas transfer dialog craft (margin:auto re-sync)', () => {
 		expect(box375, 'dialog has no box @375').toBeTruthy()
 		expect(box375.x, 'dialog not full-bleed left @375').toBeLessThan(8)
 		expect(box375.width, 'dialog not full-bleed width @375').toBeGreaterThan(360)
+		await expectSummaryTargets(dlg)
 		await shot(page, 'azc-transfer-dialog-report-375px.png')
 
 		// Leave the surface clean for sibling lanes.

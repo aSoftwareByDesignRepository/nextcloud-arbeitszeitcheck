@@ -269,7 +269,38 @@ dialog.azc-dialog:not([open]) {
 	min-height: 44px;
 	display: flex;
 	align-items: center;
+	gap: var(--azc-space-2, 8px);
 	font-weight: 600;
+	list-style: none;
+}
+.azc-transfer-group summary::-webkit-details-marker {
+	display: none;
+}
+.azc-transfer-group summary::marker {
+	content: "";
+}
+/* display:flex wins over the UA list-item summary renderer and suppresses
+   the native disclosure triangle. Keep the compact flex row, but replace the
+   marker with a persistent family chevron; the open state rotates it so the
+   control never reads as a static report heading. */
+.azc-transfer-group summary::before {
+	content: "";
+	flex: 0 0 auto;
+	width: 0.45rem;
+	height: 0.45rem;
+	border-right: 2px solid currentColor;
+	border-bottom: 2px solid currentColor;
+	transform: rotate(-45deg);
+	transform-origin: center;
+	transition: transform 0.15s ease;
+}
+.azc-transfer-group[open] > summary::before {
+	transform: rotate(45deg);
+}
+.azc-transfer-group summary:focus-visible {
+	outline: 2px solid var(--color-primary-element, #0082c9);
+	outline-offset: 2px;
+	border-radius: var(--azc-radius-sm, 6px);
 }
 .azc-transfer-group.is-security summary {
 	color: var(--color-error-text, var(--color-element-error, var(--color-error)));
@@ -290,7 +321,7 @@ progress {
 .azc-visually-hidden {
 	position: absolute !important;
 	width: 1px; height: 1px;
-	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
 	overflow: hidden;
 	white-space: nowrap;
 }
@@ -310,5 +341,6 @@ progress {
 	.azc-dialog__footer .azc-btn { width: 100%; min-height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) {
-	.azc-dialog { transition: none; }
+	.azc-dialog,
+	.azc-transfer-group summary::before { transition: none; }
 }

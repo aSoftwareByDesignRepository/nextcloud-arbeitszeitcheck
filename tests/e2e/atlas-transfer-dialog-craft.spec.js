@@ -36,20 +36,47 @@ async function expectSummaryTargets(dlg) {
 	const summaries = await dlg.locator('details.azc-transfer-group > summary').evaluateAll((nodes) => nodes.map((el) => {
 		const r = el.getBoundingClientRect()
 		const cs = getComputedStyle(el)
+		const ps = getComputedStyle(el, '::before')
+		const num = (value) => Number.parseFloat(value) || 0
 		return {
 			height: r.height,
 			minBlockSize: Number.parseFloat(cs.minBlockSize),
 			minHeight: Number.parseFloat(cs.minHeight),
 			display: cs.display,
+			open: el.parentElement instanceof HTMLDetailsElement && el.parentElement.open,
+			affordance: {
+				content: ps.content,
+				display: ps.display,
+				visibility: ps.visibility,
+				width: num(ps.width),
+				height: num(ps.height),
+				borderRightWidth: num(ps.borderRightWidth),
+				borderBottomWidth: num(ps.borderBottomWidth),
+				transform: ps.transform,
+			},
 		}
 	}))
 	expect(summaries.length).toBeGreaterThan(0)
+	const closed = summaries.filter((summary) => !summary.open)
+	const opened = summaries.filter((summary) => summary.open)
+	expect(closed.length, 'at least one collapsed disclosure must prove the affordance').toBeGreaterThan(0)
+	expect(opened.length, 'at least one expanded disclosure must prove the affordance').toBeGreaterThan(0)
 	for (const summary of summaries) {
 		expect(summary.height).toBeGreaterThanOrEqual(44)
 		expect(summary.minBlockSize).toBeGreaterThanOrEqual(44)
 		expect(summary.minHeight).toBeGreaterThanOrEqual(44)
 		expect(summary.display).toBe('flex')
+		expect(summary.affordance.content).not.toBe('none')
+		expect(summary.affordance.content).not.toBe('normal')
+		expect(summary.affordance.display).not.toBe('none')
+		expect(summary.affordance.visibility).toBe('visible')
+		expect(summary.affordance.width).toBeGreaterThanOrEqual(5)
+		expect(summary.affordance.height).toBeGreaterThanOrEqual(5)
+		expect(summary.affordance.borderRightWidth).toBeGreaterThanOrEqual(1)
+		expect(summary.affordance.borderBottomWidth).toBeGreaterThanOrEqual(1)
+		expect(summary.affordance.transform).not.toBe('none')
 	}
+	expect(opened[0].affordance.transform, 'open disclosure must visibly change the chevron').not.toBe(closed[0].affordance.transform)
 }
 
 async function shot(page, rel) {

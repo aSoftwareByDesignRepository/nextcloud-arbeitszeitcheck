@@ -1242,6 +1242,42 @@ class AdminControllerTest extends TestCase
 		$this->assertSame('ADMIN_SETTINGS_CONFLICT', $response->getData()['code']);
 	}
 
+	public function testUpdateAdminSettingsHolidaysCountryWriteWithoutTokenFailsClosed(): void
+	{
+		$store = ['country' => 'DE', 'german_state' => 'NW'];
+		$this->stubAppConfigStore($store);
+		// Holidays page persistCountryAndRegion() must send the token; a bare
+		// country/germanState write without it fails closed (409) and mutates nothing.
+		$this->request->method('getParams')->willReturn([
+			'country' => 'AT',
+			'germanState' => 'AT-W',
+		]);
+
+		$response = $this->controller->updateAdminSettings();
+		$this->assertSame(\OCP\AppFramework\Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertSame('ADMIN_SETTINGS_CONFLICT', $response->getData()['code']);
+		$this->assertSame('DE', $store['country']);
+		$this->assertSame('NW', $store['german_state']);
+	}
+
+	public function testUpdateAdminSettingsHolidaysCountryWriteWithValidTokenSucceeds(): void
+	{
+		$store = ['country' => 'DE', 'german_state' => 'NW'];
+		$this->stubAppConfigStore($store);
+		$this->request->method('getParams')->willReturn([
+			'country' => 'AT',
+			'germanState' => 'AT-W',
+			'adminSettingsRevision' => $this->currentAdminSettingsRevision(),
+		]);
+
+		$response = $this->controller->updateAdminSettings();
+		$data = $response->getData();
+		$this->assertTrue($data['success'], 'Response: ' . json_encode($data));
+		$this->assertSame('AT', $store['country']);
+		$this->assertSame('AT-W', $store['german_state']);
+		$this->assertArrayHasKey('adminSettingsRevision', $data['settings']);
+	}
+
 	public function testNotificationsReturnsTemplate(): void
 	{
 		$this->appConfig->method('getAppValueString')

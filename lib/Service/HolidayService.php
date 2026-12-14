@@ -28,6 +28,7 @@ use OCP\ICacheFactory;
 use OCP\IConfig;
 use OCP\IL10N;
 use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
 
 // unique-conflict:ok — the only mapper-mediated write site the class gate
@@ -425,16 +426,34 @@ class HolidayService
 		if (isset($this->reconciledStateYears[$memoKey])) {
 			return;
 		}
-		$this->reconciledStateYears[$memoKey] = true;
 
 		// Named catalog lock (catalog_mutation_outside_named_lock heal): the
 		// empty-check→seed and suppression-clear→insert windows must serialise
 		// against HolidayAdminService delete→suppress so a manually deleted
 		// statutory day cannot resurrect mid-sequence.
 		$lock = DbLockKeys::policyCatalog('holiday');
+		$lockAcquired = false;
 		if ($this->lockingProvider !== null) {
-			DbLockGuard::acquire($this->lockingProvider, $lock, ILockingProvider::LOCK_EXCLUSIVE, 'Holiday catalog reconcile');
+			try {
+				DbLockGuard::acquire($this->lockingProvider, $lock, ILockingProvider::LOCK_EXCLUSIVE, 'Holiday catalog reconcile');
+				$lockAcquired = true;
+			} catch (LockedException $e) {
+				// Read-path reconcile must degrade gracefully when another
+				// process holds the catalog lock (or a stale Redis lock is
+				// stuck). Serve existing persisted rows this request; do
+				// not memoise so a later call in this request can retry.
+				$this->logger->warning(
+					'Holiday catalog reconcile skipped because the catalog lock is held: {message}',
+					['message' => $e->getMessage(), 'state' => $state, 'year' => $year]
+				);
+
+				return;
+			}
 		}
+
+		// Only memoise after we actually hold the lock (or no provider).
+		$this->reconciledStateYears[$memoKey] = true;
+
 		try {
 			$statutoryAutoReseed = $this->isStatutoryAutoReseedEnabled();
 
@@ -456,7 +475,7 @@ class HolidayService
 				}
 			}
 		} finally {
-			if ($this->lockingProvider !== null) {
+			if ($lockAcquired && $this->lockingProvider !== null) {
 				$this->lockingProvider->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
 			}
 		}

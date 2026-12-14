@@ -2587,6 +2587,7 @@ class AdminController extends Controller
 					$this->urlGenerator,
 					\OCA\ArbeitszeitCheck\Service\AdminSettingsSectionCatalog::SECTION_OUTLOOK_SUBSCRIPTION,
 				),
+				'adminSettingsRevision' => $this->adminSettingsRevision(),
 				'urlGenerator' => $this->urlGenerator,
 				'l' => $this->l10n,
 			],

@@ -19,6 +19,7 @@ $urlGenerator = $_['urlGenerator'] ?? \OCP\Server::get(\OCP\IURLGenerator::class
 $country = $_['country'] ?? RegionRegistry::COUNTRY_DE;
 $defaultState = $_['defaultState'] ?? RegionRegistry::defaultRegionForCountry($country);
 $statutoryAutoReseed = (bool)($_['statutoryAutoReseed'] ?? true);
+$adminSettingsRevision = (string)($_['adminSettingsRevision'] ?? '');
 $settingsUrl = $_['settingsUrl'] ?? '';
 $calendarSubscriptionUrl = $_['calendarSubscriptionUrl'] ?? '';
 $currentYear = (int)date('Y');
@@ -152,6 +153,8 @@ $holidaysUiStrings = [
 <?php include __DIR__ . '/common/page-start.php'; ?>
 
 <div class="azc-page-stack">
+	<input type="hidden" id="adminSettingsRevision" name="adminSettingsRevision"
+		value="<?php p($adminSettingsRevision); ?>">
 	<script type="application/json" nonce="<?php p($_['cspNonce'] ?? ''); ?>" id="arbeitszeitcheck-admin-holidays-ui-strings">
 <?php echo json_encode($holidaysUiStrings, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>
 	</script>
@@ -161,6 +164,7 @@ $holidaysUiStrings = [
 	'settingsUrl' => $settingsUrl,
 	'country' => $country,
 	'defaultState' => $defaultState,
+	'adminSettingsRevision' => $adminSettingsRevision,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>
 	</script>
 	<script type="application/json" nonce="<?php p($_['cspNonce'] ?? ''); ?>" id="azc-holidays-region-data">

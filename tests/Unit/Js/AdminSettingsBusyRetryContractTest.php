@@ -53,4 +53,25 @@ class AdminSettingsBusyRetryContractTest extends TestCase
 		$this->assertStringContainsString('settingsBusyRetrying', $tpl);
 		$this->assertStringContainsString('Still busy — trying again', $tpl);
 	}
+
+	public function testAdminHolidaysJsSendsAndAdvancesAdminSettingsRevision(): void
+	{
+		$js = file_get_contents(dirname(__DIR__, 2) . '/../js/admin-holidays.js');
+		$this->assertNotFalse($js);
+		// Must read the token from DOM/config and include it in both settings POSTs.
+		$this->assertStringContainsString('adminSettingsRevisionToken', $js);
+		$this->assertStringContainsString('adminSettingsRevision: adminSettingsRevisionToken()', $js);
+		// Must advance the token after a successful save.
+		$this->assertStringContainsString('advanceAdminSettingsRevision', $js);
+		$this->assertStringContainsString("document.getElementById('adminSettingsRevision')", $js);
+		$this->assertStringContainsString('data.settings.adminSettingsRevision', $js);
+	}
+
+	public function testAdminHolidaysTemplateExposesAdminSettingsRevision(): void
+	{
+		$tpl = file_get_contents(dirname(__DIR__, 2) . '/../templates/admin-holidays.php');
+		$this->assertNotFalse($tpl);
+		$this->assertStringContainsString('id="adminSettingsRevision"', $tpl);
+		$this->assertStringContainsString("'adminSettingsRevision' => \$adminSettingsRevision", $tpl);
+	}
 }

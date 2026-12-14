@@ -615,4 +615,54 @@ class HolidayServiceSeedingTest extends TestCase
 			$cursor->modify('+1 day');
 		}
 	}
+
+	public function testReconcileSurvivesLockedCatalogAndServesExistingRows(): void
+	{
+		$state = 'NW';
+		$year = 2040;
+		$this->configStore['statutory_auto_reseed'] = '1';
+
+		$holiday = new Holiday();
+		$holiday->setState($state);
+		$holiday->setName('New Year');
+		$holiday->setKind(Holiday::KIND_FULL);
+		$holiday->setScope(Holiday::SCOPE_STATUTORY);
+		$holiday->setSource(Holiday::SOURCE_GENERATED);
+		$holiday->setDate(new \DateTime("$year-01-01"));
+		$holiday->setCreatedAt(new \DateTime());
+		$holiday->setUpdatedAt(new \DateTime());
+
+		$this->holidayMapper
+			->method('findByStateAndYear')
+			->willReturn([$holiday]);
+
+		$lockingProvider = $this->createMock(\OCP\Lock\ILockingProvider::class);
+		$lockingProvider
+			->method('acquireLock')
+			->willThrowException(new \OCP\Lock\LockedException('azc:policy-catalog:holiday'));
+
+		$ruleMapper = $this->createMock(\OCA\ArbeitszeitCheck\Db\HolidayRuleMapper::class);
+		$ruleMapper->method('findActiveByState')->willReturn([]);
+		$ruleSkipMapper = $this->createMock(\OCA\ArbeitszeitCheck\Db\HolidayRuleSkipMapper::class);
+		$ruleSkipMapper->method('yearsForRuleIds')->willReturn([]);
+
+		$service = new HolidayService(
+			$this->holidayMapper,
+			$this->suppressionMapper,
+			$ruleMapper,
+			$ruleSkipMapper,
+			$this->userSettingsMapper,
+			$this->config,
+			$this->cacheFactory,
+			$this->l10n,
+			$this->logger,
+			$lockingProvider
+		);
+
+		// Read path must not throw when the reconcile lock is contended/stuck;
+		// it serves the persisted rows instead of 500-ing the calendar view.
+		$entities = $service->getHolidaysForRange($state, new \DateTime("$year-01-01"), new \DateTime("$year-01-31"));
+		$this->assertCount(1, $entities);
+		$this->assertSame('New Year', $entities[0]['name']);
+	}
 }

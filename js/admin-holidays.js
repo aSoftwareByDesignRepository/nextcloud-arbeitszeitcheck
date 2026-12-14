@@ -77,7 +77,7 @@
         if (holidaysPageConfig !== null) {
             return holidaysPageConfig;
         }
-        holidaysPageConfig = { statutoryAutoReseed: true, settingsUrl: '', country: 'DE', defaultState: 'NW' };
+        holidaysPageConfig = { statutoryAutoReseed: true, settingsUrl: '', country: 'DE', defaultState: 'NW', adminSettingsRevision: '' };
         const el = document.getElementById(HOLIDAYS_CONFIG_JSON_ID);
         if (el && el.textContent && el.textContent.trim()) {
             try {
@@ -88,13 +88,42 @@
                         settingsUrl: typeof parsed.settingsUrl === 'string' ? parsed.settingsUrl : '',
                         country: typeof parsed.country === 'string' && parsed.country !== '' ? parsed.country : 'DE',
                         defaultState: typeof parsed.defaultState === 'string' && parsed.defaultState !== '' ? parsed.defaultState : 'NW',
+                        adminSettingsRevision: typeof parsed.adminSettingsRevision === 'string' ? parsed.adminSettingsRevision : '',
                     };
                 }
             } catch (e) {
                 console.error('[admin-holidays] Could not parse holidays page config', e);
             }
         }
+        // Hidden input wins when present (mirrors admin-settings.php pattern).
+        const revInput = document.getElementById('adminSettingsRevision');
+        if (revInput && revInput.value) {
+            holidaysPageConfig.adminSettingsRevision = revInput.value;
+        }
         return holidaysPageConfig;
+    }
+
+    function adminSettingsRevisionToken() {
+        const cfg = getHolidaysPageConfig();
+        const fromConfig = cfg && typeof cfg.adminSettingsRevision === 'string' ? cfg.adminSettingsRevision : '';
+        const input = document.getElementById('adminSettingsRevision');
+        const fromInput = input && typeof input.value === 'string' ? input.value : '';
+        return fromInput || fromConfig || '';
+    }
+
+    function advanceAdminSettingsRevision(data) {
+        if (!data || !data.settings || typeof data.settings.adminSettingsRevision !== 'string') {
+            return;
+        }
+        const next = data.settings.adminSettingsRevision;
+        const input = document.getElementById('adminSettingsRevision');
+        if (input) {
+            input.value = next;
+        }
+        const cfg = getHolidaysPageConfig();
+        if (cfg) {
+            cfg.adminSettingsRevision = next;
+        }
     }
 
     /** 'BW' → 'DE' (legacy codes without a dash are German); 'AT-W' → 'AT'. */
@@ -413,7 +442,11 @@
                 'Content-Type': 'application/json',
                 'requesttoken': OC.requestToken
             },
-            body: JSON.stringify({ country: country, germanState: region })
+            body: JSON.stringify({
+                country: country,
+                germanState: region,
+                adminSettingsRevision: adminSettingsRevisionToken()
+            })
         }).then(function(response) {
             return response.json().catch(function() { return null; });
         }).then(function(data) {
@@ -421,6 +454,7 @@
             setCountryRegionControlsBusy(false);
 
             if (data && data.success) {
+                advanceAdminSettingsRevision(data);
                 const savedCountry = data.settings && data.settings.country
                     ? String(data.settings.country).toUpperCase()
                     : country;
@@ -548,7 +582,10 @@
                 'Content-Type': 'application/json',
                 'requesttoken': OC.requestToken
             },
-            body: JSON.stringify({ germanState: value })
+            body: JSON.stringify({
+                germanState: value,
+                adminSettingsRevision: adminSettingsRevisionToken()
+            })
         }).then(function(response) {
             return response.json().catch(function() { return null; });
         }).then(function(data) {
@@ -556,6 +593,7 @@
             setCountryRegionControlsBusy(false);
 
             if (data && data.success) {
+                advanceAdminSettingsRevision(data);
                 select.setAttribute('data-last-value', value);
                 if (holidaysPageConfig) {
                     holidaysPageConfig.defaultState = value;

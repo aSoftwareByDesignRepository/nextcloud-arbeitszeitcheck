@@ -320,10 +320,16 @@ progress {
 }
 .azc-visually-hidden {
 	position: absolute !important;
-	width: 1px; height: 1px;
-	clip-path: inset(50%);
-	overflow: hidden;
-	white-space: nowrap;
+	width: 1px !important;
+	height: 1px !important;
+	min-width: 0 !important;
+	min-height: 0 !important;
+	padding: 0 !important;
+	margin: -1px !important;
+	overflow: hidden !important;
+	clip-path: inset(50%) !important;
+	white-space: nowrap !important;
+	border: 0 !important;
 }
 @media (max-width: 480px) {
 	/* Element+class+[open]: app stylesheets commonly pin

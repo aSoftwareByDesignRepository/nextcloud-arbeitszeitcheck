@@ -113,7 +113,6 @@ $sbdFeedbackIcon = static function (string $iconPrefix, array $candidates): stri
 			class="<?php p($prefix); ?>-nav-footer__trigger"
 			aria-expanded="false"
 			aria-controls="<?php p($menuId); ?>"
-			aria-haspopup="true"
 		>
 			<span class="<?php p($prefix); ?>-nav-footer__trigger-icon" aria-hidden="true"><?php
 				print_unescaped($sbdFeedbackIcon($prefix, ['help-circle', 'circle-help', 'help', 'info']));
@@ -123,13 +122,11 @@ $sbdFeedbackIcon = static function (string $iconPrefix, array $candidates): stri
 		<ul
 			class="<?php p($prefix); ?>-nav-footer__menu"
 			id="<?php p($menuId); ?>"
-			role="menu"
 			hidden
 		>
-			<li role="none">
+			<li>
 				<a
 					class="<?php p($prefix); ?>-nav-footer__menu-item"
-					role="menuitem"
 					id="<?php p($prefix); ?>-feedback-problem"
 					href="<?php p((string)$links['problemMailto']); ?>"
 					data-app-feedback-kind="problem"
@@ -140,10 +137,9 @@ $sbdFeedbackIcon = static function (string $iconPrefix, array $candidates): stri
 					<?php p($l->t('Report a problem')); ?>
 				</a>
 			</li>
-			<li role="none">
+			<li>
 				<a
 					class="<?php p($prefix); ?>-nav-footer__menu-item"
-					role="menuitem"
 					id="<?php p($prefix); ?>-feedback-idea"
 					href="<?php p((string)$links['ideaMailto']); ?>"
 					data-app-feedback-kind="idea"
@@ -155,10 +151,9 @@ $sbdFeedbackIcon = static function (string $iconPrefix, array $candidates): stri
 				</a>
 			</li>
 			<?php if ($github !== ''): ?>
-			<li role="none">
+			<li>
 				<a
 					class="<?php p($prefix); ?>-nav-footer__menu-item"
-					role="menuitem"
 					id="<?php p($prefix); ?>-feedback-github"
 					href="<?php p($github); ?>"
 					target="_blank"

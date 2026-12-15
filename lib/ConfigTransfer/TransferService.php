@@ -851,7 +851,7 @@ final class TransferService
 	 * Plan one table row: resolve uid/gid/json-list refs and FK availability,
 	 * decide insert|update|skip, produce the processed row payload.
 	 *
-	 * @param array{class:string,strategy:string,natural_key:list<string>,pk:list<string>,fk:array<string,string>,fk_late:array<string,string>,uid_ref:list<string>,gid_ref:list<string>,uid_ref_nullable:list<string>,json_uid_list:list<string>,secret_columns:list<string>,env_columns:list<string>,depends_on:list<string>} $spec
+	 * @param array{class:string,strategy:string,natural_key:list<string>,pk:list<string>,fk:array<string,string>,fk_late:array<string,string>,uid_ref:list<string>,gid_ref:list<string>,uid_ref_nullable:list<string>,json_uid_list:list<string>,secret_columns:list<string>,env_columns:list<string>,depends_on:list<string>,row_validator:string,max_rows_per_group:array{column:string,limit:int}} $spec
 	 * @param array<string,mixed> $row
 	 * @param array<string,array<int|string,mixed>> $idMaps completed maps of previous tables
 	 * @param array<int|string,mixed> $idMap  map being built for this table

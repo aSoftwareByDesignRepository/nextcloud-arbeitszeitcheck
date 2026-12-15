@@ -28,8 +28,15 @@ final class AppFeedbackFooterContractTest extends TestCase
 		self::assertMatchesRegularExpression('/<nav[\s\S]*?aria-label=/', $src);
 		self::assertStringContainsString('nav-footer__trigger', $src);
 		self::assertStringContainsString('nav-footer__menu', $src);
-		self::assertStringContainsString('role="menu"', $src);
-		self::assertStringContainsString('aria-haspopup="true"', $src);
+		// Disclosure pattern, NOT a fake menu: the popover JS has no
+		// arrow-key support, so role=menu + aria-haspopup="true" (an
+		// invalid value) lied to screen readers (20261215). The button
+		// advertises expansion only; links stay plain links.
+		self::assertStringContainsString('aria-expanded="false"', $src);
+		self::assertStringContainsString('aria-controls=', $src);
+		self::assertStringNotContainsString('role="menu"', $src);
+		self::assertStringNotContainsString('role="menuitem"', $src);
+		self::assertStringNotContainsString('aria-haspopup', $src);
 		self::assertStringContainsString('Report a problem', $src);
 		self::assertStringContainsString('Suggest an improvement', $src);
 		self::assertStringContainsString('Open GitHub Issues', $src);
@@ -47,9 +54,35 @@ final class AppFeedbackFooterContractTest extends TestCase
 		self::assertSame('dev@software-by-design.de', AppFeedbackLinks::FEEDBACK_EMAIL);
 	}
 
+	/**
+	 * 20261215 recurrence guard: license/support-us templates rendered
+	 * the shell footer (page-start -> navigation -> feedback partial)
+	 * WITHOUT registering the main stylesheet (nav-footer styles) or
+	 * the common/app-feedback script — Help was a dead 36px button
+	 * there while the main page worked. Every shell template must
+	 * carry both assets.
+	 */
+	public function testEveryShellTemplateRegistersFeedbackAssets(): void
+	{
+		$root = dirname(__DIR__, 3);
+		$mainCss = basename('css/app.css', '.css');
+		foreach (['templates/main.php', 'templates/license.php', 'templates/support-us.php'] as $rel) {
+			$path = $root . '/' . $rel;
+			if (!is_file($path)) {
+				continue;
+			}
+			$src = (string)file_get_contents($path);
+			self::assertStringContainsString('page-start.php', $src, $rel . ' must render the shell (footer included)');
+			self::assertStringContainsString("'" . $mainCss . "'", $src, $rel . ' must register the nav-footer styles');
+			self::assertStringContainsString("'common/app-feedback'", $src, $rel . ' must register the popover script');
+		}
+	}
+
 	public function testJsHelperStripsSecretsWrapsToastsAndInstallsPopover(): void
 	{
 		$js = (string)file_get_contents(dirname(__DIR__, 3) . '/js/common/app-feedback.js');
+		// Disclosure: opening must not steal focus to the first item.
+		self::assertStringNotContainsString("menu.querySelector('a, button')", $js);
 		self::assertStringContainsString('dev@software-by-design.de', $js);
 		self::assertStringContainsString('sanitizePageUrl', $js);
 		self::assertStringContainsString('token|password|code|secret|key|auth|session', $js);

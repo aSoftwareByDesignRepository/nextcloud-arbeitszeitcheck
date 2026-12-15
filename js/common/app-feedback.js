@@ -281,13 +281,13 @@
 			return;
 		}
 
+		// Disclosure pattern (not a menu): focus stays on the trigger,
+		// Tab moves into the list, Escape closes and returns focus.
+		// Claiming role=menu without arrow-key support breaks SR/keyboard
+		// users — this widget never pretends to be a menu.
 		function open() {
 			menu.hidden = false;
 			trigger.setAttribute('aria-expanded', 'true');
-			var first = menu.querySelector('a, button');
-			if (first) {
-				first.focus();
-			}
 		}
 
 		function close(returnFocus) {

@@ -101,7 +101,7 @@ abstract class AbstractTransferManifest
 	 * Normalised table spec for $table, or null when undeclared.
 	 * Concrete in the base so apps declare only {@see tables()}.
 	 *
-	 * @return array{class:string,strategy:string,natural_key:list<string>,pk:list<string>,fk:array<string,string>,fk_late:array<string,string>,uid_ref:list<string>,gid_ref:list<string>,uid_ref_nullable:list<string>,json_uid_list:list<string>,secret_columns:list<string>,env_columns:list<string>,depends_on:list<string>}|null
+	 * @return array{class:string,strategy:string,natural_key:list<string>,pk:list<string>,fk:array<string,string>,fk_late:array<string,string>,uid_ref:list<string>,gid_ref:list<string>,uid_ref_nullable:list<string>,json_uid_list:list<string>,secret_columns:list<string>,env_columns:list<string>,depends_on:list<string>,row_validator:string,max_rows_per_group:array{column:string,limit:int}}|null
 	 */
 	final public function tableSpec(string $table): ?array
 	{
@@ -109,7 +109,7 @@ abstract class AbstractTransferManifest
 	}
 
 	/**
-	 * @return array<string, array{class:string,strategy:string,natural_key:list<string>,pk:list<string>,fk:array<string,string>,fk_late:array<string,string>,uid_ref:list<string>,gid_ref:list<string>,uid_ref_nullable:list<string>,json_uid_list:list<string>,secret_columns:list<string>,env_columns:list<string>,depends_on:list<string>}> table => normalised spec
+	 * @return array<string, array{class:string,strategy:string,natural_key:list<string>,pk:list<string>,fk:array<string,string>,fk_late:array<string,string>,uid_ref:list<string>,gid_ref:list<string>,uid_ref_nullable:list<string>,json_uid_list:list<string>,secret_columns:list<string>,env_columns:list<string>,depends_on:list<string>,row_validator:string,max_rows_per_group:array{column:string,limit:int}}> table => normalised spec
 	 */
 	abstract public function tables(): array;
 
@@ -335,7 +335,7 @@ abstract class AbstractTransferManifest
 
 	/**
 	 * @param array<string,mixed> $raw
-	 * @return array<string, array{class:string,strategy:string,natural_key:list<string>,pk:list<string>,fk:array<string,string>,fk_late:array<string,string>,uid_ref:list<string>,gid_ref:list<string>,uid_ref_nullable:list<string>,json_uid_list:list<string>,secret_columns:list<string>,env_columns:list<string>,depends_on:list<string>}>
+	 * @return array<string, array{class:string,strategy:string,natural_key:list<string>,pk:list<string>,fk:array<string,string>,fk_late:array<string,string>,uid_ref:list<string>,gid_ref:list<string>,uid_ref_nullable:list<string>,json_uid_list:list<string>,secret_columns:list<string>,env_columns:list<string>,depends_on:list<string>,row_validator:string,max_rows_per_group:array{column:string,limit:int}}>
 	 */
 	final protected static function normaliseTables(array $raw): array
 	{

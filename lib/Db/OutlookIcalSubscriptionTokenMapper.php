@@ -128,6 +128,39 @@ class OutlookIcalSubscriptionTokenMapper extends QBMapper
 	}
 
 	/**
+	 * Atomic compare-and-swap rotation: replace the token only while the row
+	 * still carries the expected (previously read) token hash. Two concurrent
+	 * rotations read the same hash; the first UPDATE wins and the second
+	 * affects 0 rows instead of silently overwriting the winner's token
+	 * (lost update). Returns the number of affected rows (1 = rotated).
+	 */
+	public function replaceTokenForId(
+		int $id,
+		string $tenantId,
+		string $expectedTokenHash,
+		string $managerUserId,
+		string $feedLanguageCode,
+		string $newTokenHash,
+		?string $tokenEncrypted,
+		\DateTimeInterface $createdAt,
+	): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('manager_user_id', $qb->createNamedParameter($managerUserId))
+			->set('feed_language_code', $qb->createNamedParameter($feedLanguageCode))
+			->set('token_hash', $qb->createNamedParameter($newTokenHash))
+			->set('token_encrypted', $qb->createNamedParameter($tokenEncrypted, $tokenEncrypted === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR))
+			->set('is_active', $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT))
+			->set('revoked_at', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->set('created_at', $qb->createNamedParameter($createdAt->format('Y-m-d H:i:s'), IQueryBuilder::PARAM_STR))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('tenant_id', $qb->createNamedParameter($tenantId)))
+			->andWhere($qb->expr()->eq('token_hash', $qb->createNamedParameter($expectedTokenHash)));
+
+		return $qb->executeStatement();
+	}
+
+	/**
 	 * Revoke all active tokens for tenant + manager + team.
 	 *
 	 * @return int number of revoked rows

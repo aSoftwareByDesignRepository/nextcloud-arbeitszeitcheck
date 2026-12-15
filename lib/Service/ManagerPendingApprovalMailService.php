@@ -17,6 +17,7 @@ use OCA\ArbeitszeitCheck\Db\AbsenceMapper;
 use OCA\ArbeitszeitCheck\Db\TeamManagerMapper;
 use OCA\ArbeitszeitCheck\Db\TimeEntry;
 use OCA\ArbeitszeitCheck\Db\TimeEntryMapper;
+use OCA\ArbeitszeitCheck\Support\MailHeaderSanitizer;
 use OCA\ArbeitszeitCheck\Util\AbsenceTypeLabel;
 use OCP\IConfig;
 use OCP\IL10N;
@@ -355,7 +356,7 @@ class ManagerPendingApprovalMailService
 			$message = $this->mailer->createMessage();
 			$message->setSubject($subject);
 			$message->setPlainBody($plainBody);
-			$message->setTo([trim($email) => $manager->getDisplayName()]);
+			$message->setTo([trim($email) => MailHeaderSanitizer::displayName($manager->getDisplayName())]);
 			$this->setFrom($message);
 			if (method_exists($message, 'setAutoSubmitted')) {
 				$message->setAutoSubmitted(\OCP\Mail\Headers\AutoSubmitted::VALUE_AUTO_GENERATED);
@@ -378,7 +379,7 @@ class ManagerPendingApprovalMailService
 		$fromDomain = (string)$this->config->getSystemValue('mail_domain', 'localhost');
 		if ($fromAddress !== '') {
 			$from = $fromAddress . '@' . $fromDomain;
-			$fromName = (string)$this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck');
+			$fromName = MailHeaderSanitizer::displayName((string)$this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck'));
 			$message->setFrom([$from => $fromName]);
 		}
 	}

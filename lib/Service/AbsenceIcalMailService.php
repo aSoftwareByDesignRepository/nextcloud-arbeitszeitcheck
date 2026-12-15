@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace OCA\ArbeitszeitCheck\Service;
 
 use OCA\ArbeitszeitCheck\Support\AbsenceTypeCatalog;
+use OCA\ArbeitszeitCheck\Support\MailHeaderSanitizer;
 
 use OCA\ArbeitszeitCheck\Db\Absence;
 use OCA\ArbeitszeitCheck\Service\TeamResolverService;
@@ -70,15 +71,22 @@ class AbsenceIcalMailService
 		if ($icalBody === null || $icalBody === '') {
 			return;
 		}
+		// Privacy boundary: the owner's own .ics carries their absence reason
+		// in DESCRIPTION. Substitute/manager copies must never receive it —
+		// build the reason-free coverage variant for everyone but the owner.
+		$coverageIcalBody = $this->buildIcalForAbsence($absence, true);
+		if ($coverageIcalBody === null || $coverageIcalBody === '') {
+			return;
+		}
 
 		$seenEmails = [];
-		$sendUnique = function (?string $email, string $displayName, bool $isSubstitute) use (&$seenEmails, $absence, $icalBody): void {
+		$sendUnique = function (?string $email, string $displayName, bool $isSubstitute) use (&$seenEmails, $absence, $icalBody, $coverageIcalBody): void {
 			$normalized = strtolower(trim((string)$email));
 			if ($normalized === '' || isset($seenEmails[$normalized])) {
 				return;
 			}
 			$seenEmails[$normalized] = true;
-			$this->sendOneIcalEmail($absence, $email, $displayName, $icalBody, $isSubstitute);
+			$this->sendOneIcalEmail($absence, $email, $displayName, $isSubstitute ? $coverageIcalBody : $icalBody, $isSubstitute);
 		};
 
 		// Send to employee
@@ -200,7 +208,7 @@ class AbsenceIcalMailService
 
 			$message->setSubject($subject);
 			$message->setPlainBody($plainBody);
-			$message->setTo([$email => $displayName]);
+			$message->setTo([$email => MailHeaderSanitizer::displayName($displayName)]);
 			$this->setFrom($message);
 
 			$attachment = $this->mailer->createAttachment(
@@ -254,7 +262,7 @@ class AbsenceIcalMailService
 
 			$message->setSubject($subject);
 			$message->setPlainBody($plainBody);
-			$message->setTo([$email => $displayName]);
+			$message->setTo([$email => MailHeaderSanitizer::displayName($displayName)]);
 			$this->setFrom($message);
 
 			$attachment = $this->mailer->createAttachment(
@@ -295,7 +303,7 @@ class AbsenceIcalMailService
 		$fromDomain = (string) $this->config->getSystemValue('mail_domain', 'localhost');
 		if ($fromAddress !== '') {
 			$from = $fromAddress . '@' . $fromDomain;
-			$fromName = (string) $this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck');
+			$fromName = MailHeaderSanitizer::displayName((string) $this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck'));
 			$message->setFrom([$from => $fromName]);
 		}
 		// If not set, Nextcloud Mailer uses config default

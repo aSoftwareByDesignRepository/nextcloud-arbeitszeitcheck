@@ -465,15 +465,20 @@ final class OutlookIcalSubscriptionServiceTest extends TestCase
 
 		$tokenMapper->expects($this->once())->method('findForScopeLanguage')->with('tenant123', 7, 'en')->willReturn($existing);
 		$tokenMapper->expects($this->never())->method('insert');
+		$tokenMapper->expects($this->never())->method('update');
 		$tokenMapper->expects($this->once())
-			->method('update')
-			->with($this->callback(static function ($entity): bool {
-				return $entity->getId() === 99
-					&& $entity->getIsActive() === 1
-					&& $entity->getRevokedAt() === null
-					&& $entity->getTokenHash() !== hash('sha256', 'old-token')
-					&& strlen($entity->getTokenHash()) === 64;
-			}));
+			->method('replaceTokenForId')
+			->with(
+				99,
+				'tenant123',
+				hash('sha256', 'old-token'),
+				'manager',
+				'en',
+				$this->callback(static fn (string $newHash): bool => $newHash !== hash('sha256', 'old-token') && strlen($newHash) === 64),
+				$this->anything(),
+				$this->anything(),
+			)
+			->willReturn(1);
 
 		$service = $this->makeService(
 			$tokenMapper,

@@ -5373,12 +5373,13 @@ class AdminController extends Controller
 			// holding an older revision must never silently overwrite the
 			// newer document — same guard breakPolicyRevision applies to
 			// break rules. Checked before ANY sibling write so a conflict
-			// leaves nothing half-committed. Absent token = legacy client
-			// → allowed (backward compatible).
+			// leaves nothing half-committed. Absent/empty token fails closed:
+			// a client that never rendered the current revision cannot prove
+			// it is editing the document it saw, so it must reload first.
 			if ($hrWrite !== null) {
 				$baseRevision = $params['hrNotificationRevision'] ?? null;
-				if ($baseRevision !== null && $baseRevision !== ''
-					&& (string)$baseRevision !== $this->hrNotificationSettingsRevision()) {
+				if (($baseRevision === null || $baseRevision === '')
+					|| (string)$baseRevision !== $this->hrNotificationSettingsRevision()) {
 					return new JSONResponse([
 						'success' => false,
 						'error' => $this->l10n->t('The notification settings were changed in the meantime. Reload the page and save again.'),
@@ -5388,8 +5389,8 @@ class AdminController extends Controller
 			}
 			if ($trafficWrite !== null) {
 				$baseRevision = $params['overtimeNotificationRevision'] ?? null;
-				if ($baseRevision !== null && $baseRevision !== ''
-					&& (string)$baseRevision !== $this->overtimeNotificationSettingsRevision()) {
+				if (($baseRevision === null || $baseRevision === '')
+					|| (string)$baseRevision !== $this->overtimeNotificationSettingsRevision()) {
 					return new JSONResponse([
 						'success' => false,
 						'error' => $this->l10n->t('The notification settings were changed in the meantime. Reload the page and save again.'),
@@ -5432,8 +5433,8 @@ class AdminController extends Controller
 			}
 			if ($hasGeneralWrite) {
 				$baseRevision = $params['generalNotificationRevision'] ?? null;
-				if ($baseRevision !== null && $baseRevision !== ''
-					&& (string)$baseRevision !== $this->generalNotificationSettingsRevision()) {
+				if (($baseRevision === null || $baseRevision === '')
+					|| (string)$baseRevision !== $this->generalNotificationSettingsRevision()) {
 					return new JSONResponse([
 						'success' => false,
 						'error' => $this->l10n->t('The notification settings were changed in the meantime. Reload the page and save again.'),

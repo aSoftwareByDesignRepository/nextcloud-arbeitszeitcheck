@@ -32,7 +32,9 @@ use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\L10N\IFactory;
+use OCP\Security\Bruteforce\IThrottler;
 use OCP\Security\ICrypto;
+use Psr\Log\LoggerInterface;
 use PHPUnit\Framework\TestCase;
 
 final class OutlookIcalSubscriptionControllerTest extends TestCase
@@ -48,6 +50,8 @@ final class OutlookIcalSubscriptionControllerTest extends TestCase
 		?IURLGenerator $urlGenerator = null,
 		?IConfig $config = null,
 		?IGroupManager $groupManager = null,
+		?IThrottler $throttler = null,
+		?LoggerInterface $logger = null,
 	): OutlookIcalSubscriptionController {
 		if ($request === null) {
 			$request = $this->createMock(IRequest::class);
@@ -84,6 +88,12 @@ final class OutlookIcalSubscriptionControllerTest extends TestCase
 		if ($groupManager === null) {
 			$groupManager = $this->createMock(IGroupManager::class);
 		}
+		if ($throttler === null) {
+			$throttler = $this->createMock(IThrottler::class);
+		}
+		if ($logger === null) {
+			$logger = $this->createMock(LoggerInterface::class);
+		}
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 
@@ -100,6 +110,8 @@ final class OutlookIcalSubscriptionControllerTest extends TestCase
 			$l10n,
 			$config,
 			$groupManager,
+			$throttler,
+			$logger,
 		);
 	}
 
@@ -850,7 +862,8 @@ final class OutlookIcalSubscriptionControllerTest extends TestCase
 
 		$tokenMapper = $this->createMock(OutlookIcalSubscriptionTokenMapper::class);
 		$tokenMapper->method('findForScopeLanguage')->willReturn($existing);
-		$tokenMapper->method('update')->willReturnArgument(0);
+		// Rotation is an atomic CAS now: report the row as rotated (1 affected).
+		$tokenMapper->method('replaceTokenForId')->willReturn(1);
 
 		$teamMapper = $this->createMock(TeamMapper::class);
 		$teamMapper->method('find')->willReturn(new Team());

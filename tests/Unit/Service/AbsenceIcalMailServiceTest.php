@@ -30,6 +30,8 @@ final class AbsenceIcalMailServiceTest extends TestCase
 	private array $appValues = [];
 	/** @var list<IMessage&MockObject> */
 	private array $messages = [];
+	/** @var list<string> */
+	private array $attachmentBodies = [];
 
 	protected function setUp(): void
 	{
@@ -59,12 +61,16 @@ final class AbsenceIcalMailServiceTest extends TestCase
 			static fn (string $a) => str_contains($a, '@')
 		);
 		$this->messages = [];
+		$this->attachmentBodies = [];
 		$this->mailer->method('createMessage')->willReturnCallback(function () {
 			$m = $this->createMock(IMessage::class);
 			$this->messages[] = $m;
 			return $m;
 		});
-		$this->mailer->method('createAttachment')->willReturn($this->createMock(IAttachment::class));
+		$this->mailer->method('createAttachment')->willReturnCallback(function (string $body) {
+			$this->attachmentBodies[] = $body;
+			return $this->createMock(IAttachment::class);
+		});
 
 		$rateLimit = $this->createMock(OutboundMailRateLimitService::class);
 		$rateLimit->method('reserve')->willReturn('test-reservation');
@@ -121,6 +127,29 @@ final class AbsenceIcalMailServiceTest extends TestCase
 		$this->service->sendIcalForApprovedAbsence($this->absence(Absence::STATUS_APPROVED, Absence::TYPE_SICK_LEAVE));
 		$this->appValues['send_ical_notification'] = '0';
 		$this->service->sendIcalForApprovedAbsence($this->absence());
+	}
+
+	public function testSubstituteAndManagerIcalOmitOwnerReason(): void
+	{
+		$this->teamResolver->method('getManagerIdsForEmployee')->willReturn(['boss']);
+		$this->userManager->method('get')->willReturnMap([
+			['alice', $this->user('alice', 'alice@x.de')],
+			['bob', $this->user('bob', 'bob@x.de')],
+			['boss', $this->user('boss', 'boss@x.de')],
+		]);
+		$this->mailer->expects($this->exactly(3))->method('send');
+
+		$absence = $this->absence();
+		$absence->setReason('CONFIDENTIAL_OWNER_REASON');
+
+		$this->service->sendIcalForApprovedAbsence($absence);
+
+		$this->assertCount(3, $this->attachmentBodies);
+		// Owner copy (sent first) may carry the reason; substitute and
+		// manager copies must never leak it.
+		$this->assertStringContainsString('CONFIDENTIAL_OWNER_REASON', $this->attachmentBodies[0]);
+		$this->assertStringNotContainsString('CONFIDENTIAL_OWNER_REASON', $this->attachmentBodies[1], 'substitute iCal must omit owner reason');
+		$this->assertStringNotContainsString('CONFIDENTIAL_OWNER_REASON', $this->attachmentBodies[2], 'manager iCal must omit owner reason');
 	}
 
 	public function testSendIcalToSubstituteOnSubstitutionApproval(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\ArbeitszeitCheck\Service;
 
 use OCA\ArbeitszeitCheck\Constants;
+use OCA\ArbeitszeitCheck\Support\MailHeaderSanitizer;
 use OCP\IConfig;
 use OCP\IL10N;
 use OCP\IUser;
@@ -78,7 +79,7 @@ class OvertimePayoutMailService
 			$message = $this->mailer->createMessage();
 			$message->setSubject($subject);
 			$message->setPlainBody($body);
-			$message->setTo([$email => $user->getDisplayName()]);
+			$message->setTo([$email => MailHeaderSanitizer::displayName($user->getDisplayName())]);
 			$this->setFrom($message);
 			$this->mailer->send($message);
 
@@ -103,7 +104,7 @@ class OvertimePayoutMailService
 			return;
 		}
 		$from = $fromAddress . '@' . $fromDomain;
-		$fromName = (string)$this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck');
+		$fromName = MailHeaderSanitizer::displayName((string)$this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck'));
 		$message->setFrom([$from => $fromName]);
 	}
 }

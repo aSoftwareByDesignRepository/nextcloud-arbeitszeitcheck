@@ -1379,6 +1379,74 @@ class AdminControllerTest extends TestCase
 		$this->assertFalse($data['settings']['matrix']['vacation']['manager_rejected']);
 	}
 
+	private function hrRevision(string $enabled = '0', string $recipients = '', string $matrix = '[]'): string
+	{
+		return substr(hash('sha256', $enabled . '|' . $recipients . '|' . $matrix), 0, 16);
+	}
+
+	/** @param array<string,string> $store raw stored values (absent key = '') */
+	private function generalRevision(array $store = []): string
+	{
+		$keys = [
+			Constants::CONFIG_ASSIGNMENTS_GAP_POLICY,
+			Constants::CONFIG_DATEV_LOHNART_PREMIUM_MAP,
+			Constants::CONFIG_LEAVE_SOLL_EFFECTS,
+			Constants::CONFIG_MANAGER_PENDING_EMAIL_ABSENCES,
+			Constants::CONFIG_MANAGER_PENDING_EMAIL_CORRECTIONS,
+			Constants::CONFIG_MANAGER_PENDING_EMAIL_MANUAL_ENTRIES,
+			Constants::CONFIG_MANAGER_PENDING_EMAIL_MODE,
+			Constants::CONFIG_OVERTIME_BANK_ENABLED,
+			Constants::CONFIG_OVERTIME_BANK_MAX_HOURS,
+			Constants::CONFIG_OVERTIME_BANK_RED_PERCENT,
+			Constants::CONFIG_OVERTIME_BANK_YELLOW_PERCENT,
+			Constants::CONFIG_OVERTIME_BLOCK_MONTH_CLOSURE_PENDING_PAYOUT,
+			Constants::CONFIG_OVERTIME_PAYOUT_NOTIFY_EMAIL,
+			Constants::CONFIG_OVERTIME_PAYOUT_NOTIFY_IN_APP,
+			Constants::CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT,
+			Constants::CONFIG_PREMIUM_SURCHARGES_ENABLED,
+			Constants::CONFIG_VACATION_CARRYOVER_EXPIRY_DAY,
+			Constants::CONFIG_VACATION_CARRYOVER_EXPIRY_MONTH,
+			Constants::CONFIG_VACATION_CARRYOVER_MAX_DAYS,
+			Constants::CONFIG_VACATION_PRORATION_METHOD,
+			Constants::CONFIG_VACATION_ROLLOVER_ENABLED,
+			Constants::CONFIG_VACATION_ROLLOVER_INCLUDE_UNUSED_ANNUAL,
+			Constants::CONFIG_VACATION_YEAR_MODE,
+			'missing_clock_in_reminders_enabled',
+			'send_email_substitute_approved_to_employee',
+			'send_email_substitute_approved_to_manager',
+			'send_email_substitution_request',
+			'send_ical_approved_absences',
+			'send_ical_to_managers',
+			'send_ical_to_substitute',
+		];
+		sort($keys);
+		$doc = '';
+		foreach ($keys as $k) {
+			$doc .= $k . '=' . ($store[$k] ?? '') . "\x00";
+		}
+		return substr(hash('sha256', $doc), 0, 16);
+	}
+
+	public function testUpdateNotificationSettingsWithoutTokenFailsClosed(): void
+	{
+		$this->request->method('getParams')->willReturn([
+			'enabled' => true,
+			'recipients' => ['hr@example.com'],
+			'matrix' => ['vacation' => ['request_created' => true]],
+			// No hrNotificationRevision: a client that never rendered the
+			// current document must not write over it (fail closed, 409).
+		]);
+		$this->appConfig->method('getAppValueString')
+			->willReturnCallback(static fn ($key, $default = '') => (string)$default);
+		$this->appConfig->expects($this->never())->method('setAppValueString');
+
+		$response = $this->controller->updateNotificationSettings();
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$data = $response->getData();
+		$this->assertFalse($data['success']);
+		$this->assertSame('NOTIFICATION_SETTINGS_CONFLICT', $data['code']);
+	}
+
 	public function testUpdateNotificationSettingsRejectsInvalidRecipient(): void
 	{
 		$this->request->method('getParams')->willReturn([
@@ -1413,6 +1481,7 @@ class AdminControllerTest extends TestCase
 			'enabled' => true,
 			'recipients' => ['hr@example.com'],
 			'matrix' => '{"vacation":{"request_created":true}}',
+			'hrNotificationRevision' => $this->hrRevision(),
 		]);
 
 		$captured = [];
@@ -1441,6 +1510,8 @@ class AdminControllerTest extends TestCase
 			'enabled' => true,
 			'recipients' => ['hr@example.com'],
 			'matrix' => ['vacation' => ['request_created' => true]],
+			// getAppValueString is stubbed to '' below → revision hashes ''|''|''.
+			'hrNotificationRevision' => $this->hrRevision('', '', ''),
 		]);
 		$this->appConfig->method('setAppValueString')->willReturn(true);
 		$this->appConfig->method('getAppValueString')->willReturn('');
@@ -1464,6 +1535,7 @@ class AdminControllerTest extends TestCase
 				'vacation' => ['request_created' => true, 'manager_approved' => '1'],
 				'invalid_type' => ['request_created' => true],
 			],
+			'hrNotificationRevision' => $this->hrRevision(),
 		]);
 
 		$captured = [];
@@ -1506,6 +1578,8 @@ class AdminControllerTest extends TestCase
 			'matrix' => [],
 			'premiumSurchargesEnabled' => true,
 			'premiumPolicy' => $policy,
+			'hrNotificationRevision' => $this->hrRevision(),
+			'generalNotificationRevision' => $this->generalRevision(),
 		]);
 
 		$captured = [];
@@ -1544,6 +1618,8 @@ class AdminControllerTest extends TestCase
 				'night' => '',
 				'saturday' => '3200',
 			],
+			'hrNotificationRevision' => $this->hrRevision(),
+			'generalNotificationRevision' => $this->generalRevision(),
 		]);
 
 		$captured = [];
@@ -1643,6 +1719,7 @@ class AdminControllerTest extends TestCase
 		$this->request->method('getParams')->willReturn([
 			'overtimeBankEnabled' => true,
 			'policyScope' => 'overtime',
+			'generalNotificationRevision' => $this->generalRevision($store),
 		]);
 		$this->appConfig->method('setAppValueString')
 			->willReturnCallback(function ($key, $value, $lazy = false, $sensitive = false) use (&$store): bool {
@@ -1745,6 +1822,7 @@ class AdminControllerTest extends TestCase
 		];
 		$this->request->method('getParams')->willReturn([
 			'recipients' => 'updated@example.com',
+			'hrNotificationRevision' => $this->hrRevision('1', 'keep@example.com', json_encode(['vacation' => ['manager_approved' => true]])),
 		]);
 		$this->appConfig->method('setAppValueString')
 			->willReturnCallback(function ($key, $value, $lazy = false, $sensitive = false) use (&$store): bool {
@@ -1775,6 +1853,7 @@ class AdminControllerTest extends TestCase
 			// a live configuration needs at least one true cell.
 			'matrix' => ['vacation' => ['manager_approved' => true]],
 			'policyScope' => 'notifications',
+			'hrNotificationRevision' => $this->hrRevision(),
 		]);
 		$this->appConfig->method('setAppValueString')
 			->willReturnCallback(function ($key, $value, $lazy = false, $sensitive = false) use (&$captured): bool {

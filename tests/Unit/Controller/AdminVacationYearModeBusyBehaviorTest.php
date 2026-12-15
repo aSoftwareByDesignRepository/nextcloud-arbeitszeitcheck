@@ -214,6 +214,45 @@ class AdminVacationYearModeBusyBehaviorTest extends TestCase
 			$migration,
 		);
 
+		// General revision over the stub store (only vacation_year_mode set).
+		$generalKeys = [
+			Constants::CONFIG_ASSIGNMENTS_GAP_POLICY,
+			Constants::CONFIG_DATEV_LOHNART_PREMIUM_MAP,
+			Constants::CONFIG_LEAVE_SOLL_EFFECTS,
+			Constants::CONFIG_MANAGER_PENDING_EMAIL_ABSENCES,
+			Constants::CONFIG_MANAGER_PENDING_EMAIL_CORRECTIONS,
+			Constants::CONFIG_MANAGER_PENDING_EMAIL_MANUAL_ENTRIES,
+			Constants::CONFIG_MANAGER_PENDING_EMAIL_MODE,
+			Constants::CONFIG_OVERTIME_BANK_ENABLED,
+			Constants::CONFIG_OVERTIME_BANK_MAX_HOURS,
+			Constants::CONFIG_OVERTIME_BANK_RED_PERCENT,
+			Constants::CONFIG_OVERTIME_BANK_YELLOW_PERCENT,
+			Constants::CONFIG_OVERTIME_BLOCK_MONTH_CLOSURE_PENDING_PAYOUT,
+			Constants::CONFIG_OVERTIME_PAYOUT_NOTIFY_EMAIL,
+			Constants::CONFIG_OVERTIME_PAYOUT_NOTIFY_IN_APP,
+			Constants::CONFIG_PAID_ABSENCE_PLANNED_HOURS_CREDIT,
+			Constants::CONFIG_PREMIUM_SURCHARGES_ENABLED,
+			Constants::CONFIG_VACATION_CARRYOVER_EXPIRY_DAY,
+			Constants::CONFIG_VACATION_CARRYOVER_EXPIRY_MONTH,
+			Constants::CONFIG_VACATION_CARRYOVER_MAX_DAYS,
+			Constants::CONFIG_VACATION_PRORATION_METHOD,
+			Constants::CONFIG_VACATION_ROLLOVER_ENABLED,
+			Constants::CONFIG_VACATION_ROLLOVER_INCLUDE_UNUSED_ANNUAL,
+			Constants::CONFIG_VACATION_YEAR_MODE,
+			'missing_clock_in_reminders_enabled',
+			'send_email_substitute_approved_to_employee',
+			'send_email_substitute_approved_to_manager',
+			'send_email_substitution_request',
+			'send_ical_approved_absences',
+			'send_ical_to_managers',
+			'send_ical_to_substitute',
+		];
+		sort($generalKeys);
+		$generalDoc = '';
+		foreach ($generalKeys as $gk) {
+			$generalDoc .= $gk . '=' . ($store[$gk] ?? '') . "\x00";
+		}
+
 		$request->method('getParams')->willReturn([
 			'policyScope' => 'vacation',
 			'vacationYearMode' => Constants::VACATION_YEAR_MODE_ANNIVERSARY,
@@ -221,6 +260,7 @@ class AdminVacationYearModeBusyBehaviorTest extends TestCase
 			'vacationCarryoverExpiryDay' => 31,
 			'vacationCarryoverMaxDays' => '5',
 			'vacationRolloverEnabled' => true,
+			'generalNotificationRevision' => substr(hash('sha256', $generalDoc), 0, 16),
 		]);
 
 		$response = $controller->updateNotificationSettings();

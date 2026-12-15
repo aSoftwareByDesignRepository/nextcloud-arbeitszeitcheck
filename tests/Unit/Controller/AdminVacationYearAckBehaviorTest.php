@@ -396,6 +396,8 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 			'matrix' => [],
 			'vacationYearMode' => Constants::VACATION_YEAR_MODE_ANNIVERSARY,
 			'vacationYearMissingHireAcknowledged' => true,
+			'hrNotificationRevision' => substr(hash('sha256', '0' . '|' . '' . '|' . '[]'), 0, 16),
+			'generalNotificationRevision' => $this->expectedGeneralNotificationRevision(),
 		]);
 		// The shared settings form posts the HR section alongside the
 		// vacation-year flip, so two audit rows are written:
@@ -596,19 +598,20 @@ class AdminVacationYearAckBehaviorTest extends TestCase
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 	}
 
-	public function testGeneralWriteWithoutRevisionTokenStillAllowed(): void
+	public function testGeneralWriteWithoutRevisionTokenFailsClosed(): void
 	{
 		$this->stubCalendarYearMode();
-		// Legacy clients that never rendered the token keep working —
-		// the CAS is advisory, same contract as breakPolicyRevision.
+		// Fail closed: a write that never rendered the current revision
+		// token must be rejected (409), not silently applied over newer state.
 		$this->request->method('getParams')->willReturn([
 			'missingClockInRemindersEnabled' => '0',
 		]);
 
 		$response = $this->controller->updateNotificationSettings();
 		$data = $response->getData();
-		$this->assertTrue($data['success'], 'Response: ' . json_encode($data));
-		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertFalse($data['success'], 'Response: ' . json_encode($data));
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertSame('NOTIFICATION_SETTINGS_CONFLICT', $data['code']);
 	}
 
 	public function testRenderedGeneralRevisionAllowsAnniversaryFlipAndReturnsFreshRevision(): void

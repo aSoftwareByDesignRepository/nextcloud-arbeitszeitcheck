@@ -131,7 +131,16 @@ final class CalculationProofExportService
 		$out = [];
 		$put = function (array $cols) use (&$out): void {
 			$out[] = implode(';', array_map(
-				static fn ($v): string => \OCA\ArbeitszeitCheck\Support\CsvCellSanitizer::sanitize($v === null ? '' : (string)$v),
+				static function ($v): string {
+					$cell = \OCA\ArbeitszeitCheck\Support\CsvCellSanitizer::sanitize($v === null ? '' : (string)$v);
+					// Structural quoting: a delimiter, quote or record separator
+					// inside a cell (e.g. a model name) must not break the row.
+					if (str_contains($cell, ';') || str_contains($cell, '"')
+						|| str_contains($cell, "\n") || str_contains($cell, "\r")) {
+						return '"' . str_replace('"', '""', $cell) . '"';
+					}
+					return $cell;
+				},
 				$cols
 			));
 		};

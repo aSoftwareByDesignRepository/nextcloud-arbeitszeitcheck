@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace OCA\ArbeitszeitCheck\Service;
 
 use OCA\ArbeitszeitCheck\Support\AbsenceTypeCatalog;
+use OCA\ArbeitszeitCheck\Support\MailHeaderSanitizer;
 
 use OCA\ArbeitszeitCheck\Constants;
 use OCA\ArbeitszeitCheck\Db\Absence;
@@ -334,7 +335,7 @@ class AbsenceNotificationMailService
 			$message = $this->mailer->createMessage();
 			$message->setSubject($subject);
 			$message->setPlainBody($plainBody);
-			$message->setTo([$toEmail => $toDisplayName]);
+			$message->setTo([$toEmail => MailHeaderSanitizer::displayName($toDisplayName)]);
 			$this->setFrom($message);
 
 			if (method_exists($message, 'setAutoSubmitted')) {
@@ -376,7 +377,7 @@ class AbsenceNotificationMailService
 		$fromDomain = (string)$this->config->getSystemValue('mail_domain', 'localhost');
 		if ($fromAddress !== '') {
 			$from = $fromAddress . '@' . $fromDomain;
-			$fromName = (string)$this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck');
+			$fromName = MailHeaderSanitizer::displayName((string)$this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck'));
 			$message->setFrom([$from => $fromName]);
 		}
 	}

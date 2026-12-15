@@ -14,9 +14,12 @@ use OCA\ArbeitszeitCheck\Service\TeamResolverService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\DataDisplayResponse;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\AnonRateLimit;
+use OCP\AppFramework\Http\Attribute\BruteForceProtection;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IConfig;
 use OCP\IGroupManager;
@@ -26,6 +29,8 @@ use OCP\IUser;
 use OCP\IL10N;
 use OCP\IUserManager;
 use OCP\IUserSession;
+use OCP\Security\Bruteforce\IThrottler;
+use Psr\Log\LoggerInterface;
 use OCA\ArbeitszeitCheck\Db\Team;
 use OCA\ArbeitszeitCheck\Db\TeamMapper;
 
@@ -47,6 +52,8 @@ final class OutlookIcalSubscriptionController extends Controller
 		private readonly IL10N $l10n,
 		private readonly IConfig $config,
 		private readonly IGroupManager $groupManager,
+		private readonly IThrottler $throttler,
+		private readonly LoggerInterface $logger,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -66,11 +73,18 @@ final class OutlookIcalSubscriptionController extends Controller
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
+	// Token entropy alone is not a throttle: cap anonymous feed builds (each
+	// can materialize up to the event-count ceiling) per IP, and count failed
+	// verifications toward brute-force throttling (BruteForceMiddleware
+	// sleeps / rejects once attempts accumulate, per IP + action).
+	#[AnonRateLimit(limit: 60, period: 60)]
+	#[BruteForceProtection(action: 'arbeitszeitcheck_ics_feed')]
 	public function tokenizedFeed(?string $token = null, ?int $teamId = null, ?string $start = null, ?string $end = null): DataDisplayResponse
 	{
 		$tenantDomain = $this->tenantDomainFromHostHeader();
 		try {
 			if ($token === null || $token === '' || $teamId === null) {
+				$this->registerFailedFeedAttempt('MISSING_TOKEN_OR_TEAM');
 				return $this->calendarError(Http::STATUS_BAD_REQUEST);
 			}
 
@@ -86,10 +100,30 @@ final class OutlookIcalSubscriptionController extends Controller
 				'Cache-Control' => 'private, max-age=300',
 			]);
 		} catch (OutlookIcalSubscriptionAuthException $e) {
+			$this->registerFailedFeedAttempt($e->errorCode);
 			return $this->calendarError($e->httpStatus);
 		} catch (OutlookIcalSubscriptionBadRequestException|OutlookIcalSubscriptionFeedLimitException $e) {
 			return $this->calendarError(Http::STATUS_BAD_REQUEST);
 		}
+	}
+
+	/**
+	 * Failed token verification on the public feed: count it toward
+	 * brute-force throttling and leave an audit trail (the feed surface
+	 * otherwise has zero attempt telemetry).
+	 */
+	private function registerFailedFeedAttempt(string $reason): void
+	{
+		$this->throttler->registerAttempt(
+			'arbeitszeitcheck_ics_feed',
+			$this->request->getRemoteAddress(),
+			['reason' => $reason],
+		);
+		$this->logger->warning('arbeitszeitcheck: failed ICS feed token verification', [
+			'app' => 'arbeitszeitcheck',
+			'reason' => $reason,
+			'remote_address' => $this->request->getRemoteAddress(),
+		]);
 	}
 
 	/**
@@ -104,6 +138,7 @@ final class OutlookIcalSubscriptionController extends Controller
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
 	public function authenticatedFeed(?int $teamId = null, ?string $start = null, ?string $end = null): DataDisplayResponse
 	{
 		$tenantDomain = $this->tenantDomainFromHostHeader();
@@ -433,6 +468,9 @@ final class OutlookIcalSubscriptionController extends Controller
 			if ($e->errorCode === OutlookIcalSubscriptionBadRequestException::ERROR_SUBSCRIPTION_NOT_FOUND) {
 				return $this->adminNotFound($e->errorCode, $this->badRequestMessage($e->errorCode));
 			}
+			if ($e->errorCode === OutlookIcalSubscriptionBadRequestException::ERROR_TOKEN_ROTATION_CONFLICT) {
+				return $this->adminConflict($e->errorCode, $this->badRequestMessage($e->errorCode));
+			}
 
 			return $this->adminBadRequest($e->errorCode, $this->badRequestMessage($e->errorCode));
 		} catch (OutlookIcalSubscriptionAuthException $e) {
@@ -512,6 +550,8 @@ final class OutlookIcalSubscriptionController extends Controller
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
+	#[AnonRateLimit(limit: 60, period: 60)]
+	#[BruteForceProtection(action: 'arbeitszeitcheck_ics_feed')]
 	public function tokenizedFeedLegacy(?string $token = null, ?int $teamId = null, ?string $start = null, ?string $end = null): DataDisplayResponse
 	{
 		return $this->tokenizedFeed($token, $teamId, $start, $end);
@@ -617,6 +657,7 @@ final class OutlookIcalSubscriptionController extends Controller
 			OutlookIcalSubscriptionBadRequestException::ERROR_INVALID_FEED_LANGUAGE => 'Choose a supported calendar language.',
 			OutlookIcalSubscriptionBadRequestException::ERROR_SUBSCRIPTION_ALREADY_EXISTS => 'A subscription link already exists for this scope and calendar language. Rotate the existing link instead.',
 			OutlookIcalSubscriptionBadRequestException::ERROR_SUBSCRIPTION_NOT_FOUND => 'No subscription link exists yet for this scope and calendar language. Create one first.',
+			OutlookIcalSubscriptionBadRequestException::ERROR_TOKEN_ROTATION_CONFLICT => 'The subscription link was rotated in the meantime. Reload and try again.',
 			default => 'Please review the subscription settings and try again.',
 		};
 	}

@@ -490,7 +490,7 @@ class OvertimePayoutService
 		if ($value !== '' && preg_match('/^[\x00-\x20]*[=+\-@]/u', $value) === 1) {
 			$value = "'" . $value;
 		}
-		if (str_contains($value, ';') || str_contains($value, '"') || str_contains($value, "\n")) {
+		if (str_contains($value, ';') || str_contains($value, '"') || str_contains($value, "\n") || str_contains($value, "\r")) {
 			return '"' . str_replace('"', '""', $value) . '"';
 		}
 

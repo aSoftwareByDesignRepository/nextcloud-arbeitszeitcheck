@@ -213,6 +213,8 @@ class AdminPremiumPolicyBusyBehaviorTest extends TestCase
 			'recipients' => [],
 			'matrix' => [],
 			'premiumPolicy' => $policy,
+			// getAppValueString always returns '' → HR revision hashes ''|''|''.
+			'hrNotificationRevision' => substr(hash('sha256', '||'), 0, 16),
 		]);
 
 		$response = $controller->updateNotificationSettings();

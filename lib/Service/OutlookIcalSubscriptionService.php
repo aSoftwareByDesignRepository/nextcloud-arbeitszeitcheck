@@ -184,6 +184,12 @@ final class OutlookIcalSubscriptionService
 			throw new OutlookIcalSubscriptionAuthException(OutlookIcalSubscriptionAuthException::ERROR_FORBIDDEN, 403);
 		}
 
+		// CAS guard for rotation: the hash read before issuance is the expected
+		// value. A concurrent rotation changes it first, so our atomic update
+		// affects 0 rows and we surface a conflict instead of silently
+		// overwriting (and invalidating) the winner's freshly issued token.
+		$expectedTokenHash = $existing !== null ? (string)$existing->getTokenHash() : null;
+
 		$attemptsRemaining = 2;
 		while ($attemptsRemaining > 0) {
 			$attemptsRemaining--;
@@ -196,6 +202,21 @@ final class OutlookIcalSubscriptionService
 			$this->db->beginTransaction();
 			try {
 				if ($existing !== null) {
+					$affected = $this->tokenMapper->replaceTokenForId(
+						(int)$existing->getId(),
+						$tenantId,
+						(string)$expectedTokenHash,
+						$managerUserId,
+						$feedLanguageCode,
+						$tokenHash,
+						$tokenEncrypted,
+						$createdAt,
+					);
+					if ($affected === 0) {
+						throw new OutlookIcalSubscriptionBadRequestException(
+							OutlookIcalSubscriptionBadRequestException::ERROR_TOKEN_ROTATION_CONFLICT
+						);
+					}
 					$existing->setManagerUserId($managerUserId);
 					$existing->setFeedLanguageCode($feedLanguageCode);
 					$existing->setTokenHash($tokenHash);
@@ -203,7 +224,6 @@ final class OutlookIcalSubscriptionService
 					$existing->setIsActive(1);
 					$existing->setRevokedAt(null);
 					$existing->setCreatedAt($createdAt);
-					$this->tokenMapper->update($existing);
 					$subscriptionId = (int)$existing->getId();
 				} else {
 					$entity = new OutlookIcalSubscriptionToken();

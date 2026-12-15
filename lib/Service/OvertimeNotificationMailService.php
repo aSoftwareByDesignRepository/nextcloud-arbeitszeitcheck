@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ArbeitszeitCheck\Service;
 
+use OCA\ArbeitszeitCheck\Support\MailHeaderSanitizer;
 use OCP\IConfig;
 use OCP\IL10N;
 use OCP\IUserManager;
@@ -52,7 +53,7 @@ class OvertimeNotificationMailService
 		$displayName = $user !== null ? $user->getDisplayName() : $userId;
 
 		$subject = $this->l10n->t('Balance traffic light: %1$s (%2$s)', [
-			$displayName,
+			MailHeaderSanitizer::displayName($displayName),
 			(string)($data['state'] ?? 'green'),
 		]);
 		$body = $this->l10n->t('Employee: %1$s (%2$s)', [$displayName, $userId]) . "\n"
@@ -104,7 +105,7 @@ class OvertimeNotificationMailService
 			return;
 		}
 		$from = $fromAddress . '@' . $fromDomain;
-		$fromName = (string)$this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck');
+		$fromName = MailHeaderSanitizer::displayName((string)$this->config->getSystemValue('mail_from_name', 'ArbeitszeitCheck'));
 		$message->setFrom([$from => $fromName]);
 	}
 }

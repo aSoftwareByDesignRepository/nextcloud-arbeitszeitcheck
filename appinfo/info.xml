@@ -564,6 +564,7 @@ Melhoramos esta aplicação com base na utilização real. Relatórios de erros,
 	<commands>
 		<command>OCA\ArbeitszeitCheck\Command\UpgradeBackupCommand</command>
 		<command>OCA\ArbeitszeitCheck\Command\GenerateTestDataCommand</command>
+		<command>OCA\ArbeitszeitCheck\Command\ResetRecordedDataCommand</command>
 		<command>OCA\ArbeitszeitCheck\Command\ImportVacationBalanceCommand</command>
 		<command>OCA\ArbeitszeitCheck\Command\VacationRolloverCommand</command>
 		<command>OCA\ArbeitszeitCheck\Command\SetOvertimeTrackingCommand</command>

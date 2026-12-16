@@ -152,5 +152,81 @@
 		return run;
 	}
 
-	window.CheckViewComponents = { bindListFilter: bindListFilter, pillGroup: pillGroup, listFetch: listFetch };
+	
+	/* Row-action kebab (UX-02 recipe): a \u22ee button + role=menu popover.
+	   CSS does the hover-reveal ({p}-kebab opacity 0 until the row is
+	   hovered/focused-within on pointer:fine; always visible on touch);
+	   this helper only owns behaviour: open/close, Esc, focus restore,
+	   click-outside, and per-item pick callbacks. ≥44×44 is CSS-enforced.
+	   items: [{id,label,danger?,onPick}] — labels are caller-translated. */
+	function kebabMenu(opts) {
+		var o = opts || {};
+		var host = document.createElement('span');
+		host.className = (o.className || 'kebab') + '__host';
+		var btn = document.createElement('button');
+		btn.type = 'button';
+		btn.className = o.className || 'kebab';
+		btn.setAttribute('aria-haspopup', 'menu');
+		btn.setAttribute('aria-expanded', 'false');
+		btn.setAttribute('aria-label', o.label || 'Actions');
+		btn.title = o.label || 'Actions';
+		btn.textContent = '\u22ee';
+		var menu = document.createElement('div');
+		menu.className = (o.className || 'kebab') + '-menu';
+		menu.setAttribute('role', 'menu');
+		menu.hidden = true;
+		(o.items || []).forEach(function (it) {
+			var mi = document.createElement('button');
+			mi.type = 'button';
+			mi.className = (o.className || 'kebab') + '-menu__item' + (it.danger ? ' ' + (o.className || 'kebab') + '-menu__item--danger' : '');
+			mi.setAttribute('role', 'menuitem');
+			mi.textContent = it.label;
+			mi.addEventListener('click', function () {
+				close();
+				if (it.onPick) { it.onPick(); }
+			});
+			menu.appendChild(mi);
+		});
+		var open = false;
+		function outside(e) { if (!host.contains(e.target)) { close(); } }
+		function close() {
+			if (!open) { return; }
+			open = false;
+			menu.hidden = true;
+			btn.setAttribute('aria-expanded', 'false');
+			document.removeEventListener('mousedown', outside);
+			document.removeEventListener('focusin', outside);
+		}
+		function openMenu() {
+			if (open) { return; }
+			open = true;
+			menu.hidden = false;
+			btn.setAttribute('aria-expanded', 'true');
+			document.addEventListener('mousedown', outside);
+			document.addEventListener('focusin', outside);
+			var first = menu.querySelector('[role="menuitem"]');
+			if (first) { first.focus(); }
+		}
+		btn.addEventListener('click', function () { open ? close() : openMenu(); });
+		host.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				e.stopPropagation();
+				close();
+				btn.focus();
+			}
+			if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+				e.preventDefault();
+				var its = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'));
+				var i = its.indexOf(document.activeElement);
+				var n = e.key === 'ArrowDown' ? (i + 1) % its.length : (i - 1 + its.length) % its.length;
+				if (its[n]) { its[n].focus(); }
+			}
+		});
+		host.appendChild(btn);
+		host.appendChild(menu);
+		return { el: host, close: close };
+	}
+
+	window.CheckViewComponents = { bindListFilter: bindListFilter, pillGroup: pillGroup, listFetch: listFetch, kebabMenu: kebabMenu };
 }());

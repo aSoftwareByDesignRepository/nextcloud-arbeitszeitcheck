@@ -351,6 +351,7 @@ ferietimer
 ferieår
 ferieåret
 ferieårsmodus
+ferieønsker
 fildataene
 filen
 filer
@@ -365,6 +366,7 @@ filtrerede
 filtrering
 findes
 firma
+firmabil
 firsindstyvende
 fjerde
 fjern
@@ -698,6 +700,7 @@ koden
 koder
 kohort
 kollega
+kollegagrupper
 kolleger
 kollegers
 kolonnen
@@ -1040,6 +1043,7 @@ pakken
 pakker
 papiret
 pares
+parkere
 parkering
 partnertilbud
 passerer
@@ -1504,6 +1508,7 @@ torsdag
 totale
 totaler
 totalt
+transportmiddel
 tredivte
 tredje
 tresindstyvende
@@ -1548,6 +1553,7 @@ valgte
 validerer
 valideres
 validering
+valuta
 varsel
 varsler
 varslingsregler

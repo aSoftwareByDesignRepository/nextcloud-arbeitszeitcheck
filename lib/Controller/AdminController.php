@@ -2067,6 +2067,15 @@ class AdminController extends Controller
 			'vacationDaysSuggestion' => LaborLawProfileFactory::profileForCountry($this->getConfiguredCountry())->vacationDaysSuggestion,
 			'statutoryAutoReseed' => $this->appConfig->getAppValueString('statutory_auto_reseed', '1') === '1',
 			'retentionPeriod' => (int)$this->appConfig->getAppValueString('retention_period', '2'),
+			'absenceRequestSupplements' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::map($this->appConfig),
+			'absenceRequestCostCurrency' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::costCurrency($this->appConfig),
+			'teamAbsencePlanningEnabled' => $this->appConfig->getAppValueString(Constants::CONFIG_TEAM_ABSENCE_PLANNING_ENABLED, '0') === '1',
+			'teamAbsencePeerVisibility' => in_array(
+				$pv = $this->appConfig->getAppValueString(Constants::CONFIG_TEAM_ABSENCE_PEER_VISIBILITY, 'off'),
+				['off', 'busy', 'typed'], true) ? $pv : 'off',
+			'teamAbsencePeerGroups' => json_decode($this->appConfig->getAppValueString(Constants::CONFIG_TEAM_ABSENCE_PEER_GROUPS, '[]'), true) ?: [],
+			'plannedAbsencesEnabled' => $this->appConfig->getAppValueString(Constants::CONFIG_PLANNED_ABSENCES_ENABLED, '0') === '1',
+			'absenceSupplementRows' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::adminRows($this->appConfig, $this->l10n),
 			'defaultWorkingHours' => (float)$this->appConfig->getAppValueString('default_working_hours', '8'),
 			'vacationCarryoverExpiryMonth' => max(1, min(12, (int)$this->appConfig->getAppValueString(Constants::CONFIG_VACATION_CARRYOVER_EXPIRY_MONTH, '3'))),
 			'vacationCarryoverExpiryDay' => max(1, min(31, (int)$this->appConfig->getAppValueString(Constants::CONFIG_VACATION_CARRYOVER_EXPIRY_DAY, '31'))),
@@ -4020,6 +4029,15 @@ class AdminController extends Controller
 				'vacationDaysSuggestion' => LaborLawProfileFactory::profileForCountry($this->getConfiguredCountry())->vacationDaysSuggestion,
 				'statutoryAutoReseed' => $this->appConfig->getAppValueString('statutory_auto_reseed', '1') === '1',
 				'retentionPeriod' => (int)$this->appConfig->getAppValueString('retention_period', '2'),
+				'absenceRequestSupplements' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::map($this->appConfig),
+				'absenceRequestCostCurrency' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::costCurrency($this->appConfig),
+				'teamAbsencePlanningEnabled' => $this->appConfig->getAppValueString(Constants::CONFIG_TEAM_ABSENCE_PLANNING_ENABLED, '0') === '1',
+				'teamAbsencePeerVisibility' => in_array(
+					$pv = $this->appConfig->getAppValueString(Constants::CONFIG_TEAM_ABSENCE_PEER_VISIBILITY, 'off'),
+					['off', 'busy', 'typed'], true) ? $pv : 'off',
+				'teamAbsencePeerGroups' => json_decode($this->appConfig->getAppValueString(Constants::CONFIG_TEAM_ABSENCE_PEER_GROUPS, '[]'), true) ?: [],
+				'plannedAbsencesEnabled' => $this->appConfig->getAppValueString(Constants::CONFIG_PLANNED_ABSENCES_ENABLED, '0') === '1',
+				'absenceSupplementRows' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::adminRows($this->appConfig, $this->l10n),
 				'defaultWorkingHours' => (float)$this->appConfig->getAppValueString('default_working_hours', '8'),
 				'vacationCarryoverExpiryMonth' => max(1, min(12, (int)$this->appConfig->getAppValueString(Constants::CONFIG_VACATION_CARRYOVER_EXPIRY_MONTH, '3'))),
 				'vacationCarryoverExpiryDay' => max(1, min(31, (int)$this->appConfig->getAppValueString(Constants::CONFIG_VACATION_CARRYOVER_EXPIRY_DAY, '31'))),
@@ -4222,6 +4240,59 @@ class AdminController extends Controller
 				$this->workforcePolicyService()->validateSave($params);
 			}
 
+			// Supplements matrix (Slice A): the admin UI posts two parallel
+			// arrays (supplementTransport[type]=0|1, supplementCost[type]=0|1);
+			// API clients may post absenceRequestSupplements as a JSON object.
+			// Both shapes collapse into one canonical sparse JSON param BEFORE
+			// the revision/CAS checks below so the write lands in the normal
+			// scalar path. Unknown type keys fail the whole request with
+			// 400 unknown_absence_type — atomic, nothing else persisted.
+			if ($paramAllowed('absenceRequestSupplements')) {
+				$submittedMatrix = null;
+				if (array_key_exists('absenceRequestSupplements', $params)) {
+					$rawJson = is_string($params['absenceRequestSupplements']) ? $params['absenceRequestSupplements'] : '';
+					$submittedMatrix = json_decode($rawJson, true);
+					if (!is_array($submittedMatrix)) {
+						return new JSONResponse([
+							'success' => false,
+							'error' => $this->l10n->t('The supplement settings are malformed.'),
+							'code' => 'invalid_supplements',
+							'field' => 'absenceRequestSupplements',
+						], Http::STATUS_BAD_REQUEST);
+					}
+				} elseif (isset($params['supplementTransport']) || isset($params['supplementCost'])) {
+					$submittedMatrix = [];
+					foreach ([
+						'supplementTransport' => 'transport',
+						'supplementCost' => 'estimated_cost',
+					] as $paramName => $flagName) {
+						$arr = $params[$paramName] ?? [];
+						if (!is_array($arr)) {
+							continue;
+						}
+						foreach ($arr as $typeCode => $flagVal) {
+							$typeCode = (string)$typeCode;
+							$submittedMatrix[$typeCode][$flagName] = ($flagVal === '1' || $flagVal === 1 || $flagVal === true || $flagVal === 'true');
+						}
+					}
+				}
+				if ($submittedMatrix !== null) {
+					try {
+						$params['absenceRequestSupplements'] = \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::normalizeForSave(
+							$submittedMatrix,
+							\OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::map($this->appConfig)
+						);
+					} catch (\InvalidArgumentException $e) {
+						return new JSONResponse([
+							'success' => false,
+							'error' => $this->l10n->t('The supplements contain an absence type that does not exist.'),
+							'code' => $e->getMessage() === 'unknown_absence_type' ? 'unknown_absence_type' : 'invalid_supplements',
+							'field' => 'absenceRequestSupplements',
+						], Http::STATUS_BAD_REQUEST);
+					}
+				}
+			}
+
 			// The flat settings form posts a full snapshot of every scalar key
 			// below, so a stale tab would silently revert all of them — same
 			// defect class the notification CAS covers. One shared
@@ -4338,6 +4409,7 @@ class AdminController extends Controller
 						'vacationRolloverEnabled', 'vacationRolloverIncludeUnusedAnnual',
 						'timeEntryChangesRequireApproval', 'manualTimeEntriesRequireApproval',
 						'projectCheckIntegrationEnabled', 'autoClockOutEnabled',
+						'teamAbsencePlanningEnabled', 'plannedAbsencesEnabled',
 					], true)) {
 						$value = ($value === true || $value === 'true' || $value === '1') ? '1' : '0';
 						if ($paramKey === 'projectCheckIntegrationEnabled' && $value === '1' && !$this->isProjectCheckInstalledOnInstance()) {
@@ -4350,6 +4422,41 @@ class AdminController extends Controller
 						$value = ((string)$value === Constants::MANAGER_PENDING_EMAIL_MODE_DIGEST)
 							? Constants::MANAGER_PENDING_EMAIL_MODE_DIGEST
 							: Constants::MANAGER_PENDING_EMAIL_MODE_IMMEDIATE;
+					} elseif ($paramKey === 'absenceRequestCostCurrency') {
+						$value = strtoupper(trim((string)$value));
+						if (!\OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::isValidCurrency($value)) {
+							return new JSONResponse([
+								'success' => false,
+								'error' => $this->l10n->t('Currency must be a three-letter ISO code (e.g. EUR).'),
+								'code' => 'invalid_cost_currency',
+								'field' => 'absenceRequestCostCurrency',
+							], Http::STATUS_BAD_REQUEST);
+						}
+					} elseif ($paramKey === 'teamAbsencePeerVisibility') {
+						$value = (string)$value;
+						if (!in_array($value, ['off', 'busy', 'typed'], true)) {
+							return new JSONResponse([
+								'success' => false,
+								'error' => $this->l10n->t('Invalid peer visibility setting.'),
+								'code' => 'invalid_peer_visibility',
+								'field' => 'teamAbsencePeerVisibility',
+							], Http::STATUS_BAD_REQUEST);
+						}
+					} elseif ($paramKey === 'teamAbsencePeerGroups') {
+						// gid-typed list: only real NC groups persist (existence
+						// check per api-security-patterns); unknown ids dropped.
+						$gids = is_array($value) ? $value : [$value];
+						$valid = [];
+						foreach ($gids as $gid) {
+							$gid = trim((string)$gid);
+							if ($gid !== '' && $this->groupManager->groupExists($gid)) {
+								$valid[] = $gid;
+							}
+						}
+						$value = json_encode(array_values(array_unique($valid))) ?: '[]';
+					} elseif ($paramKey === 'absenceRequestSupplements') {
+						// Already normalized+validated above; keep JSON verbatim.
+						$value = (string)$value;
 					} elseif ($paramKey === 'maxDailyHours' || $paramKey === 'minRestPeriod' || $paramKey === 'defaultWorkingHours') {
 						$value = (string)max(0, (float)$value);
 						// Validate ranges
@@ -4882,6 +4989,13 @@ class AdminController extends Controller
 			'autoClockOutHour' => Constants::CONFIG_AUTO_CLOCK_OUT_HOUR,
 			'autoClockOutScope' => Constants::CONFIG_AUTO_CLOCK_OUT_SCOPE,
 			'assignmentsGapPolicy' => Constants::CONFIG_ASSIGNMENTS_GAP_POLICY,
+			// Absence Planning Pack (Slice A supplements + Slice B/C toggles)
+			'absenceRequestSupplements' => Constants::CONFIG_ABSENCE_REQUEST_SUPPLEMENTS_V1,
+			'absenceRequestCostCurrency' => Constants::CONFIG_ABSENCE_REQUEST_COST_CURRENCY,
+			'teamAbsencePlanningEnabled' => Constants::CONFIG_TEAM_ABSENCE_PLANNING_ENABLED,
+			'teamAbsencePeerVisibility' => Constants::CONFIG_TEAM_ABSENCE_PEER_VISIBILITY,
+			'teamAbsencePeerGroups' => Constants::CONFIG_TEAM_ABSENCE_PEER_GROUPS,
+			'plannedAbsencesEnabled' => Constants::CONFIG_PLANNED_ABSENCES_ENABLED,
 		];
 	}
 

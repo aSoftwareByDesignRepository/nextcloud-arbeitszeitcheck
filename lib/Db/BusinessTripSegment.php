@@ -30,17 +30,14 @@ class BusinessTripSegment extends Entity
 	public const MODE_BICYCLE = 'bicycle';
 	public const MODE_WALKING = 'walking';
 	public const MODE_OTHER = 'other';
+	public const MODE_COMPANY_CAR = 'company_car';
 
-	public const MODES = [
-		self::MODE_CAR_DRIVER,
-		self::MODE_CAR_PASSENGER,
-		self::MODE_TRAIN,
-		self::MODE_PLANE,
-		self::MODE_PUBLIC_TRANSPORT,
-		self::MODE_BICYCLE,
-		self::MODE_WALKING,
-		self::MODE_OTHER,
-	];
+	/**
+	 * Delegating alias for {@see \OCA\ArbeitszeitCheck\Support\TransportModeCatalog::CODES}
+	 * — the shared catalog owns the enumeration (incl. `company_car`); kept
+	 * for compatibility so existing callers/validators see the full set.
+	 */
+	public const MODES = \OCA\ArbeitszeitCheck\Support\TransportModeCatalog::CODES;
 
 	public const SOURCE_EMPLOYEE = 'employee';
 	public const SOURCE_MANAGER = 'manager';

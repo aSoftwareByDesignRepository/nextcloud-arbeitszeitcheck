@@ -49,6 +49,7 @@ $sectionFiles = [
 	'connected-apps' => 'connected-apps.php',
 	'transfer' => 'transfer.php',
 	'workforce' => 'workforce.php',
+	'absence-planning' => 'absence-planning.php',
 ];
 $renderAll = $isNcAdminShell || $settingsSection === \OCA\ArbeitszeitCheck\Service\AdminSettingsSectionCatalog::SECTION_ALL;
 // 'transfer' is intentionally absent from $sectionFiles: the synced pack

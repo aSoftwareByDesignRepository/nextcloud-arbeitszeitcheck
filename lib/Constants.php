@@ -741,6 +741,27 @@ final class Constants
 	/** Stored duration_mode value for hour-based absences (built-in types only). */
 	public const ABSENCE_DURATION_MODE_HOURS = 'hours';
 
+	/**
+	 * Slice A request supplements: JSON {"<typeCode>":{"transport":bool,"estimated_cost":bool}}.
+	 * Default '{}' = feature fully off. See {@see \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy}.
+	 */
+	public const CONFIG_ABSENCE_REQUEST_SUPPLEMENTS_V1 = 'absence_request_supplements_v1';
+
+	/** Slice A: org currency stamped onto stored estimated-cost rows (ISO 4217 ^[A-Z]{3}$, default EUR). */
+	public const CONFIG_ABSENCE_REQUEST_COST_CURRENCY = 'absence_request_cost_currency';
+
+	/** Slice B: team absence planning page master switch ('0'|'1', default off). */
+	public const CONFIG_TEAM_ABSENCE_PLANNING_ENABLED = 'team_absence_planning_enabled';
+
+	/** Slice B: peer payload detail — 'off'|'busy'|'typed' (default 'off'). */
+	public const CONFIG_TEAM_ABSENCE_PEER_VISIBILITY = 'team_absence_peer_visibility';
+
+	/** Slice B: JSON array of NC group ids forming the peer scope when app teams are off. */
+	public const CONFIG_TEAM_ABSENCE_PEER_GROUPS = 'team_absence_peer_groups';
+
+	/** Slice C: Planurlaub (status=planned) owner wishes ('0'|'1', default off). */
+	public const CONFIG_PLANNED_ABSENCES_ENABLED = 'planned_absences_enabled';
+
 
 	private function __construct()
 	{

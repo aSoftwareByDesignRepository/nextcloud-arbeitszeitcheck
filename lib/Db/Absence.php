@@ -63,6 +63,12 @@ use OCA\ArbeitszeitCheck\Service\HolidayService;
  * @method void setEndDayFraction(float|null $endDayFraction)
  * @method string|null getEndDaySlot()
  * @method void setEndDaySlot(string|null $endDaySlot)
+ * @method string|null getTransportMode()
+ * @method void setTransportMode(string|null $transportMode)
+ * @method float|null getEstimatedCostAmount()
+ * @method void setEstimatedCostAmount(float|null $estimatedCostAmount)
+ * @method string|null getEstimatedCostCurrency()
+ * @method void setEstimatedCostCurrency(string|null $estimatedCostCurrency)
  */
 class Absence extends Entity
 {
@@ -179,6 +185,15 @@ class Absence extends Entity
 	/** @var int|null Integer minutes for hour-mode requests (>= 1). */
 	protected $durationMinutes;
 
+	/** @var string|null Slice A supplement: transport mode (catalog value incl. company_car). */
+	protected $transportMode;
+
+	/** @var float|null Slice A supplement: informational estimate — never billed/exported. */
+	protected $estimatedCostAmount;
+
+	/** @var string|null Slice A supplement: org currency stamped at write time (server-derived, NN-09). */
+	protected $estimatedCostCurrency;
+
 
 	/**
 	 * Absence constructor
@@ -209,6 +224,9 @@ class Absence extends Entity
 		$this->addType('endDaySlot', 'string');
 		$this->addType('durationMode', 'string');
 		$this->addType('durationMinutes', 'integer');
+		$this->addType('transportMode', 'string');
+		$this->addType('estimatedCostAmount', 'float');
+		$this->addType('estimatedCostCurrency', 'string');
 	}
 
 	/**
@@ -406,6 +424,15 @@ class Absence extends Entity
 			'durationHours' => $this->getDurationHours(),
 			'durationMode' => $this->getDurationMode(),
 			'durationMinutes' => $this->getDurationMinutes(),
+			// Slice A supplements — informational approval details. Peer
+			// payloads are a separate whitelist (never derived from this
+			// summary), so they cannot leak here.
+			'transportMode' => $this->getTransportMode(),
+			'transportModeLabel' => ($tm = $this->getTransportMode()) !== null && $tm !== ''
+				? \OCA\ArbeitszeitCheck\Support\TransportModeCatalog::label(\OCP\Util::getL10N('arbeitszeitcheck'), $tm)
+				: null,
+			'estimatedCostAmount' => $this->getEstimatedCostAmount(),
+			'estimatedCostCurrency' => $this->getEstimatedCostCurrency(),
 			'startDayFraction' => $this->getStartDayFraction(),
 			'startDaySlot' => $this->getStartDaySlot(),
 			'endDayFraction' => $this->getEndDayFraction(),

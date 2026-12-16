@@ -271,6 +271,12 @@ class AbsenceController extends Controller
 			$pageData['halfDayEnabledTypes'] = $enabled;
 			$pageData['halfDayCreditTypes'] = \OCA\ArbeitszeitCheck\Support\HalfDayTypePolicy::creditEffectTypes($enabled);
 		}
+		if (!isset($pageData['absenceSupplements'])) {
+			// Slice A supplements (FM-03): flag map for the request form's
+			// progressive-disclosure block + org currency for the suffix label.
+			$pageData['absenceSupplements'] = \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::map($this->config);
+			$pageData['absenceCostCurrency'] = \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::costCurrency($this->config);
+		}
 
 		// Workforce policy surface for the form/detail UI: hourly types +
 		// past-correction affordances (SPEC optional-workforce §9).
@@ -1526,11 +1532,28 @@ class AbsenceController extends Controller
 				'start_day_slot' => ['start_day_slot', 'startDaySlot'],
 				'end_day_fraction' => ['end_day_fraction', 'endDayFraction'],
 				'end_day_slot' => ['end_day_slot', 'endDaySlot'],
+				// Slice A supplements — same contract as storeInternal.
+				'transport_mode' => ['transport_mode', 'transportMode'],
+				'estimated_cost' => ['estimated_cost', 'estimatedCost'],
 			] as $shapeKey => $aliases) {
 				foreach ($aliases as $alias) {
 					if (array_key_exists($alias, $params)) {
 						$v = $params[$alias];
 						$data[$shapeKey] = is_array($v) ? (string)reset($v) : ($v !== null ? (string)$v : null);
+						break;
+					}
+				}
+			}
+			// Slice A supplements (FM-03): forward raw — the service owns the
+			// policy gate, format validation and the server-stamped currency.
+			foreach ([
+				'transport_mode' => ['transport_mode', 'transportMode'],
+				'estimated_cost' => ['estimated_cost', 'estimatedCost'],
+			] as $suppKey => $aliases) {
+				foreach ($aliases as $alias) {
+					if (array_key_exists($alias, $params)) {
+						$v = $params[$alias];
+						$data[$suppKey] = is_array($v) ? (string)reset($v) : ($v !== null ? (string)$v : null);
 						break;
 					}
 				}

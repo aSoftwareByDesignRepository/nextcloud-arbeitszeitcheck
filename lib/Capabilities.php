@@ -163,6 +163,10 @@ class Capabilities implements IPublicCapability {
 					// dayFraction for vacation — clients fall back to ['vacation'],
 					// matching the stored default here.
 					'halfDayEnabledTypes' => \OCA\ArbeitszeitCheck\Support\HalfDayTypePolicy::enabledTypesFromConfig($this->config),
+					// Absence Planning Pack (Slice A): per-type supplement
+					// flags + org currency. Absent on old servers → {} = off.
+					'absenceSupplements' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::map($this->config),
+					'absenceCostCurrency' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::costCurrency($this->config),
 					// AZC-CEC-PACK: deterministic feature advertisement so
 					// clients can distinguish "feature off" from "server too
 					// old" instead of probing endpoints by 404. Absent on

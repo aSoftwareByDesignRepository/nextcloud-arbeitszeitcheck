@@ -86,6 +86,14 @@ final class TransferManifest extends AbstractTransferManifest
 			'month_closure_enabled' => ['class' => 'plain', 'section' => 'month-closure'],
 			'month_closure_grace_days_after_eom' => ['class' => 'plain', 'section' => 'month-closure'],
 
+			// ── absence planning pack (supplements + team view + wishes) ──
+			'absence_request_supplements_v1' => ['class' => 'plain', 'section' => 'absence-planning'],
+			'absence_request_cost_currency' => ['class' => 'plain', 'section' => 'absence-planning'],
+			'team_absence_planning_enabled' => ['class' => 'plain', 'section' => 'absence-planning'],
+			'team_absence_peer_visibility' => ['class' => 'plain', 'section' => 'absence-planning'],
+			'team_absence_peer_groups' => ['class' => 'plain', 'section' => 'absence-planning'],
+			'planned_absences_enabled' => ['class' => 'plain', 'section' => 'absence-planning'],
+
 			// ── notification policy (dedicated admin pages) ──
 			'send_ical_approved_absences' => ['class' => 'plain', 'section' => 'outlook-subscription'],
 			'send_ical_to_substitute' => ['class' => 'plain', 'section' => 'outlook-subscription'],

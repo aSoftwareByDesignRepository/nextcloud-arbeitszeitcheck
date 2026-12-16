@@ -1654,6 +1654,79 @@
           ]
         }
       ]
+    },
+    {
+      "id": "absence-request-supplements",
+      "param": "transport_mode / estimated_cost",
+      "description": "Slice A supplements: per-type flags gate two optional request fields (transport_mode from shared catalog incl. company_car; estimated_cost decimal, org-stamped currency). Server validates strictly when the type is flagged (400 invalid_transport_mode / invalid_estimated_cost) and drops silently when not (supplement_ignored). Clients must only show/collect them under the same flag map. Conditionally-required-by-flag.",
+      "errorCodes": [
+        "invalid_transport_mode",
+        "invalid_estimated_cost",
+        "unknown_absence_type",
+        "supplement_ignored"
+      ],
+      "server": [
+        {
+          "file": "lib/Service/AbsenceService.php",
+          "needles": [
+            "applyRequestSupplements",
+            "invalid_transport_mode",
+            "invalid_estimated_cost",
+            "supplement_ignored"
+          ]
+        },
+        {
+          "file": "lib/Controller/AbsenceController.php",
+          "needles": [
+            "transport_mode",
+            "estimated_cost"
+          ]
+        },
+        {
+          "file": "lib/Controller/AdminController.php",
+          "needles": [
+            "absenceRequestSupplements",
+            "absenceRequestCostCurrency",
+            "unknown_absence_type"
+          ]
+        }
+      ],
+      "web": [
+        {
+          "file": "templates/absences.php",
+          "needles": [
+            "id=\"absence-supplement-group\"",
+            "name=\"transport_mode\"",
+            "name=\"estimated_cost\"",
+            "data-supplements",
+            "updateSupplementVisibility"
+          ]
+        },
+        {
+          "file": "templates/partials/admin-settings/absence-planning.php",
+          "needles": [
+            "supplementTransport",
+            "supplementCost",
+            "absenceRequestCostCurrency"
+          ]
+        },
+        {
+          "file": "lib/Controller/PageController.php",
+          "needles": [
+            "absenceSupplements",
+            "absenceCostCurrency"
+          ]
+        }
+      ],
+      "mobile": [
+        {
+          "file": "src/screens/CreateAbsenceScreen.tsx",
+          "needles": [
+            "transport_mode",
+            "estimated_cost"
+          ]
+        }
+      ]
     }
   ]
 }

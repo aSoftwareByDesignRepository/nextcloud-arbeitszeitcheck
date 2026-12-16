@@ -33,6 +33,7 @@ final class AdminSettingsSectionCatalog
 	public const SECTION_CONNECTED_APPS = 'connected-apps';
 	public const SECTION_TRANSFER = 'transfer';
 	public const SECTION_WORKFORCE = 'workforce';
+	public const SECTION_ABSENCE_PLANNING = 'absence-planning';
 
 	/** Sentinel for Nextcloud Administration mega-form (full write parity). */
 	public const SECTION_ALL = 'all';
@@ -58,6 +59,7 @@ final class AdminSettingsSectionCatalog
 		self::SECTION_CONNECTED_APPS,
 		self::SECTION_TRANSFER,
 		self::SECTION_WORKFORCE,
+		self::SECTION_ABSENCE_PLANNING,
 	];
 
 	/**
@@ -82,6 +84,7 @@ final class AdminSettingsSectionCatalog
 			self::SECTION_WORK_LOCATIONS,
 			self::SECTION_TRANSFER,
 			self::SECTION_WORKFORCE,
+			self::SECTION_ABSENCE_PLANNING,
 		],
 		'connections' => [self::SECTION_PROJECTCHECK, self::SECTION_CONNECTED_APPS],
 	];
@@ -108,6 +111,7 @@ final class AdminSettingsSectionCatalog
 		self::SECTION_CONNECTED_APPS => 'connected-apps.php',
 		self::SECTION_TRANSFER => 'transfer.php', // wrapper partial includes the synced pack template
 		self::SECTION_WORKFORCE => 'workforce.php',
+		self::SECTION_ABSENCE_PLANNING => 'absence-planning.php',
 	];
 
 	/**
@@ -213,6 +217,12 @@ final class AdminSettingsSectionCatalog
 		self::SECTION_PROJECTCHECK => [
 			'projectCheckIntegrationEnabled',
 		],
+		self::SECTION_ABSENCE_PLANNING => [
+			'absenceRequestSupplements', 'supplementTransport', 'supplementCost',
+			'absenceRequestCostCurrency',
+			'teamAbsencePlanningEnabled', 'teamAbsencePeerVisibility', 'teamAbsencePeerGroups',
+			'plannedAbsencesEnabled',
+		],
 		// Transfer is engine-owned — no fields write through updateAdminSettings.
 		self::SECTION_TRANSFER => [],
 	];
@@ -247,6 +257,8 @@ final class AdminSettingsSectionCatalog
 			self::SECTION_RETENTION => $l->t('Data retention'),
 			self::SECTION_WORK_LOCATIONS => $l->t('Work locations'),
 			self::SECTION_PROJECTCHECK => $l->t('ProjectCheck connection'),
+			self::SECTION_WORKFORCE => $l->t('Workforce policy'),
+			self::SECTION_ABSENCE_PLANNING => $l->t('Absence planning'),
 			self::SECTION_TRANSFER => $l->t('Transfer configuration'),
 			default => $l->t('Global settings'),
 		};
@@ -270,6 +282,7 @@ final class AdminSettingsSectionCatalog
 			self::SECTION_CONNECTED_APPS => $l->t('Connected apps'),
 			self::SECTION_TRANSFER => $l->t('Transfer'),
 			self::SECTION_WORKFORCE => $l->t('Workforce'),
+			self::SECTION_ABSENCE_PLANNING => $l->t('Absences'),
 			default => $l->t('Settings'),
 		};
 	}
@@ -292,6 +305,7 @@ final class AdminSettingsSectionCatalog
 			self::SECTION_CONNECTED_APPS => $l->t('See which Check apps are connected and whether their integration is live.'),
 			self::SECTION_TRANSFER => $l->t('Export all settings and data as one encrypted file, then import it on your production instance. Review the preview before confirming.'),
 			self::SECTION_WORKFORCE => $l->t('Past-absence corrections, hour-based leave, and the year-end overtime reset.'),
+			self::SECTION_ABSENCE_PLANNING => $l->t('Extra request fields, the team absence view, and vacation wishes.'),
 			default => '',
 		};
 	}

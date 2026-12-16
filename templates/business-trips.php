@@ -175,14 +175,9 @@ $initialTripId = (int)($_['initialTripId'] ?? 0);
 								<label for="bt-seg-mode" class="form-label"><?php p($l->t('Transport (optional)')); ?></label>
 								<select id="bt-seg-mode">
 									<option value=""><?php p($l->t('Not specified')); ?></option>
-									<option value="car_driver"><?php p($l->t('Car (driver)')); ?></option>
-									<option value="car_passenger"><?php p($l->t('Car (passenger)')); ?></option>
-									<option value="train"><?php p($l->t('Train')); ?></option>
-									<option value="plane"><?php p($l->t('Plane')); ?></option>
-									<option value="public_transport"><?php p($l->t('Public transport')); ?></option>
-									<option value="bicycle"><?php p($l->t('Bicycle')); ?></option>
-									<option value="walking"><?php p($l->t('Walking')); ?></option>
-									<option value="other"><?php p($l->t('Other')); ?></option>
+									<?php foreach (\OCA\ArbeitszeitCheck\Support\TransportModeCatalog::codes() as $azcTransportMode): ?>
+									<option value="<?php p($azcTransportMode); ?>"><?php p(\OCA\ArbeitszeitCheck\Support\TransportModeCatalog::label($l, $azcTransportMode)); ?></option>
+									<?php endforeach; ?>
 								</select>
 							</div>
 						</div>

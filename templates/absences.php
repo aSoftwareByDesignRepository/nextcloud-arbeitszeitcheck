@@ -589,6 +589,32 @@ if ($mode === 'list') {
                         </p>
                     </div>
 
+                    <fieldset class="absence-form-fieldset absence-supplement-group" id="absence-supplement-group" hidden
+                              data-supplements="<?php p(json_encode(is_array($absenceSupplements ?? null) ? $absenceSupplements : [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)); ?>">
+                        <legend class="absence-form-fieldset__legend"><?php p($l->t('Details for your approver — never billed')); ?></legend>
+                        <div class="form-group" id="absence-transport-group" hidden>
+                            <label for="absence-transport-mode" class="form-label"><?php p($l->t('Mode of transport')); ?></label>
+                            <select id="absence-transport-mode" name="transport_mode" class="form-select" disabled>
+                                <option value=""><?php p($l->t('Please select')); ?></option>
+                                <?php foreach (\OCA\ArbeitszeitCheck\Support\TransportModeCatalog::CODES as $tmCode): ?>
+                                <option value="<?php p($tmCode); ?>"<?php echo ($absence && $absence->getTransportMode() === $tmCode) ? ' selected' : ''; ?>><?php p(\OCA\ArbeitszeitCheck\Support\TransportModeCatalog::label($l, $tmCode)); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <p class="form-help"><?php p($l->t('Shown to your approver as context for this request.')); ?></p>
+                        </div>
+                        <div class="form-group" id="absence-cost-group" hidden>
+                            <label for="absence-estimated-cost" class="form-label">
+                                <?php p($l->t('Estimated cost')); ?>
+                                <span class="form-help">(<?php p((string)($absenceCostCurrency ?? 'EUR')); ?>)</span>
+                            </label>
+                            <input type="text" id="absence-estimated-cost" name="estimated_cost" class="form-input"
+                                   inputmode="decimal" autocomplete="off" maxlength="10" placeholder="0.00"
+                                   value="<?php p($absence && $absence->getEstimatedCostAmount() !== null ? number_format((float)$absence->getEstimatedCostAmount(), 2, '.', '') : ''); ?>"
+                                   aria-describedby="absence-estimated-cost-help" disabled>
+                            <p id="absence-estimated-cost-help" class="form-help"><?php p($l->t('Rough figure only — shown to your approver, never billed or exported.')); ?></p>
+                        </div>
+                    </fieldset>
+
                     <div id="absence-historical-hint"
                          class="azc-callout azc-callout--warning absence-historical-hint"
                          role="status"
@@ -780,6 +806,30 @@ if ($mode === 'list') {
                         ?>
                     </p>
                 </div>
+
+                <?php
+                // Slice A supplements — read-only approval details.
+                $suppMode = $absence->getTransportMode();
+                $suppCost = $absence->getEstimatedCostAmount();
+                if ($suppMode !== null && $suppMode !== '' || $suppCost !== null): ?>
+                <section class="absence-detail-supplements" aria-labelledby="absence-supplements-heading">
+                    <h3 id="absence-supplements-heading" class="absence-detail-section__title"><?php p($l->t('Details for approval — not billed')); ?></h3>
+                    <dl class="absence-detail-supplements__list">
+                        <?php if ($suppMode !== null && $suppMode !== ''): ?>
+                        <div class="absence-detail-supplements__row">
+                            <dt><?php p($l->t('Mode of transport')); ?></dt>
+                            <dd><?php p(\OCA\ArbeitszeitCheck\Support\TransportModeCatalog::label($l, (string)$suppMode)); ?></dd>
+                        </div>
+                        <?php endif; ?>
+                        <?php if ($suppCost !== null): ?>
+                        <div class="absence-detail-supplements__row">
+                            <dt><?php p($l->t('Estimated cost')); ?></dt>
+                            <dd><?php p(number_format((float)$suppCost, 2, '.', '') . ' ' . (string)($absence->getEstimatedCostCurrency() ?? '')); ?></dd>
+                        </div>
+                        <?php endif; ?>
+                    </dl>
+                </section>
+                <?php endif; ?>
 
                 <?php
                 $canEditAfterDecline = $absence->getStatus() === 'substitute_declined';
@@ -1605,6 +1655,32 @@ if ($mode === 'list') {
         if (typeSelect) {
             typeSelect.addEventListener('change', updateSubstituteRequiredState);
             updateSubstituteRequiredState();
+        }
+
+        // Slice A supplements: the block appears only when the chosen type is
+        // flagged (progressive disclosure); hidden inputs stay disabled so a
+        // flag-off type never submits supplement fields at all.
+        function updateSupplementVisibility() {
+            var grp = document.getElementById('absence-supplement-group');
+            if (!grp) return;
+            var map = {};
+            try { map = JSON.parse(grp.getAttribute('data-supplements') || '{}'); } catch (e) { map = {}; }
+            var flags = map[typeSelect ? (typeSelect.value || '') : ''] || {};
+            var tGrp = document.getElementById('absence-transport-group');
+            var cGrp = document.getElementById('absence-cost-group');
+            var tIn = document.getElementById('absence-transport-mode');
+            var cIn = document.getElementById('absence-estimated-cost');
+            var wantsT = !!flags.transport;
+            var wantsC = !!flags.estimated_cost;
+            grp.hidden = !(wantsT || wantsC);
+            if (tGrp) tGrp.hidden = !wantsT;
+            if (cGrp) cGrp.hidden = !wantsC;
+            if (tIn) tIn.disabled = !wantsT;
+            if (cIn) cIn.disabled = !wantsC;
+        }
+        if (typeSelect) {
+            typeSelect.addEventListener('change', updateSupplementVisibility);
+            updateSupplementVisibility();
         }
 
         (function initDayFractionField() {
@@ -2449,6 +2525,17 @@ if ($mode === 'list') {
                 }
                 const submittedDayFraction = body.get('day_fraction')
                     || ((body.get('start_day_fraction') === '0.5' || body.get('end_day_fraction') === '0.5') ? '0.5' : null);
+                /* Slice A supplements: the explicit whitelist below is the same
+                 * gate as updateSupplementVisibility — fields are only enabled
+                 * (and thus collected) when the org policy flags this type. */
+                var suppTransportEl = document.getElementById('absence-transport-mode');
+                var suppCostEl = document.getElementById('absence-estimated-cost');
+                if (suppTransportEl && !suppTransportEl.disabled && suppTransportEl.value !== '') {
+                    body.set('transport_mode', suppTransportEl.value);
+                }
+                if (suppCostEl && !suppCostEl.disabled && suppCostEl.value !== '') {
+                    body.set('estimated_cost', suppCostEl.value);
+                }
                 const requestToken = (window.ArbeitszeitCheck && window.ArbeitszeitCheck.getRequestToken && window.ArbeitszeitCheck.getRequestToken()) || (typeof OC !== 'undefined' && OC.requestToken) || '';
                 if (requestToken) body.set('requesttoken', requestToken);
 

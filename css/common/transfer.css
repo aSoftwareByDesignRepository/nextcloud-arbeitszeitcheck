@@ -23,6 +23,13 @@
 .azc-form-row legend { display: block; font-weight: 600; margin-bottom: var(--azc-space-1, 4px); }
 .azc-form-row input[type="password"],
 .azc-form-row input[type="text"] {
+	/* Fill the form column + keep the 44px touch target — NC core pins
+	   text inputs to 130px and ~32px otherwise (cramped_form_controls).
+	   Promoted from ticketcheck agent-access.css (FM-29 triage). */
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	min-height: 44px;
 	padding: 8px 12px;
 	border: 1px solid var(--azc-form-border, var(--color-border-maxcontrast, #767676));
 	border-radius: var(--azc-radius-md, 8px);

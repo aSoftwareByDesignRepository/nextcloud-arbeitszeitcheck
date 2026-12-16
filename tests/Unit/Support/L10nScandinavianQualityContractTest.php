@@ -338,6 +338,10 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		// identical spelling in da is shared vocabulary, not bleed
 		// (msgid 'Mobile').
 		'Mobilapp',
+		// 2026-12-16: peer-groups admin label is a proper-name frame —
+		// identical sv/da phrasing is legitimate shared vocabulary
+		// (absence-planning-pack msgid 'Peer groups (Nextcloud groups)').
+		'Kollegagrupper (Nextcloud-grupper)',
 		'Moderator', 'Modul %1$s: %2$s',
 		'Moduler', 'Mål', 'Nej', 'Netto', 'Nextcloud-instans-ID',
 		'Normal pendling', 'Ny PIN', 'Ny version', 'Om', 'Ons',
@@ -878,6 +882,12 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		// 'importen' — definite singular of 'import' ('Importen har
 		// tillämpats.', apply-result msgid), genuine Swedish noun.
 		'instansen', 'filens', 'importen',
+		// 2026-12-16: 'valuta' — the standard Swedish noun for currency
+		// (msgid 'Currency for estimated cost'); 'kollegagrupper' —
+		// kollega+grupper compound (msgid 'Peer groups (Nextcloud
+		// groups)'). Identical da spelling = shared vocabulary, not
+		// bleed (absence-planning-pack donor catalog).
+		'valuta', 'kollegagrupper',
 		// 2026-11-17: 'startminut' — 'minut' is the Swedish spelling
 		// ('en minut'), identical orthography in da is shared
 		// vocabulary, not bleed (msgid 'Break start minute' =>
@@ -1624,6 +1634,10 @@ final class L10nScandinavianQualityContractTest extends TestCase
 		'per person under',
 		'send ical via',
 		'pro rata for',
+		// 2026-12-16: 'side for side' — genuine Norwegian 'side by side'
+		// (msgid '...browse the list page by page'); 'side'/'for' are en
+		// vocab so the run trips the lint, but the phrase is Bokmål.
+		'side for side',
 	];
 
 	// The one-off formalizer script (l10n/build_quality_fixes.py) no longer ships

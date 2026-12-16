@@ -1004,6 +1004,10 @@ class PageController extends Controller
 			'employeeHasAssignableManager' => $employeeHasAssignableManager,
 			'useAppTeams' => $useAppTeams,
 			'showHomeOfficeMigrationHint' => $showHomeOfficeMigrationHint,
+			// Slice A supplements (FM-03): {type:{transport,estimated_cost}} +
+			// org currency for the request form's progressive-disclosure block.
+			'absenceSupplements' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::map($this->config),
+			'absenceCostCurrency' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::costCurrency($this->config),
 		];
 
 			$response = new TemplateResponse('arbeitszeitcheck', 'absences', $params);

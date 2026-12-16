@@ -308,3 +308,45 @@ button.azc-stat-tile:hover, button.azc-stat-tile:focus-visible {
 	.azc-table--cards td[colspan] { display: block; text-align: center; }
 	.azc-table--cards td[colspan]::before { content: none; }
 }
+
+/* ── UX-02 row-action kebab (sync: app prefixes azc = kzc …) ── */
+/* Discovery without permanent chrome: hidden on pointer:fine until the
+   row is hovered or focused-within; always visible on touch (hover:none)
+   and forced-colors. Esc/click-outside handled by CheckViewComponents.kebabMenu. */
+.azc-kebab__host { position: relative; display: inline-flex; }
+.azc-kebab {
+	width: 44px; height: 44px; min-width: 44px;
+	display: inline-flex; align-items: center; justify-content: center;
+	font-size: var(--azc-fs-lg, 1.125rem); line-height: 1;
+	color: var(--azc-muted, var(--color-text-maxcontrast));
+	background: transparent; border: 0; border-radius: var(--azc-radius-md, 8px);
+	cursor: pointer; padding: 0;
+	opacity: 0;
+	transition: opacity .12s ease;
+}
+.azc-kebab:focus-visible { opacity: 1; outline: 2px solid var(--azc-primary, var(--color-primary-element)); outline-offset: -2px; }
+.azc-kebab[aria-expanded="true"] { opacity: 1; background: var(--color-background-hover); }
+@media (hover: none) { .azc-kebab { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .azc-kebab { transition: none; } }
+.azc-kebab-menu {
+	position: absolute; inset-inline-end: 0; top: 100%; z-index: 30;
+	min-width: 160px;
+	display: flex; flex-direction: column; gap: 2px;
+	padding: var(--azc-space-1, 4px);
+	background: var(--azc-card, var(--color-main-background));
+	border: 1px solid var(--azc-border, var(--color-border));
+	border-radius: var(--azc-radius-md, 8px);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+}
+.azc-kebab-menu__item {
+	display: block; width: 100%; min-height: 40px; text-align: start;
+	padding: var(--azc-space-2, 8px) var(--azc-space-3, 12px);
+	font: inherit; color: inherit; background: transparent; border: 0;
+	border-radius: var(--azc-radius-sm, 6px); cursor: pointer;
+}
+.azc-kebab-menu__item:hover, .azc-kebab-menu__item:focus-visible { background: var(--color-background-hover); outline: none; }
+.azc-kebab-menu__item--danger { color: var(--azc-danger, var(--color-error)); }
+@media (forced-colors: active) {
+	.azc-kebab { opacity: 1; }
+	.azc-kebab-menu { border: 1px solid ButtonText; box-shadow: none; }
+}

@@ -369,7 +369,15 @@
 			td(t('End date', 'End date'), escapeHtml(formatDate(entry.endDate))),
 			td(t('Duration', 'Duration'), durationCellHtml(entry)),
 			td(t('Status', 'Status'), statusCell),
-			td(t('Reason', 'Reason'), escapeHtml(entry.reason || t('No reason', 'No reason')) + (cancelRequested ? ` <span class="azc-status-chip" data-status="cancel_requested">${escapeHtml(entry.canDecideCorrectionRequest === true ? t('Correction requested', 'Correction requested') : t('Cancellation requested', 'Cancellation requested'))}</span>` : ''), 'reason-cell'),
+			td(t('Reason', 'Reason'), escapeHtml(entry.reason || t('No reason', 'No reason'))
+				+ (cancelRequested ? ` <span class="azc-status-chip" data-status="cancel_requested">${escapeHtml(entry.canDecideCorrectionRequest === true ? t('Correction requested', 'Correction requested') : t('Cancellation requested', 'Cancellation requested'))}</span>` : '')
+				+ (() => {
+					// Slice A supplements — read-only approval details, never billed.
+					const supp = [];
+					if (entry.transportModeLabel) supp.push(escapeHtml(entry.transportModeLabel));
+					if (entry.estimatedCostAmount != null) supp.push(escapeHtml(`${Number(entry.estimatedCostAmount).toFixed(2)} ${entry.estimatedCostCurrency || ''}`.trim()));
+					return supp.length ? `<div class="text-muted absence-supplement-line" role="note">${supp.join(' · ')}</div>` : '';
+				})(), 'reason-cell'),
 			td(t('Actions', 'Actions'), `<div class="azc-table-actions" role="group" aria-label="${escapeHtml(t('Actions', 'Actions'))}">${actionCell}</div>`, 'actions-cell'),
 			'</tr>',
 			].join('');

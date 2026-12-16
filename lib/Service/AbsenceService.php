@@ -31,6 +31,8 @@ use OCP\Lock\ILockingProvider;
 use OCA\ArbeitszeitCheck\Constants;
 use OCA\ArbeitszeitCheck\Exception\AbsenceMutationBusyException;
 use OCA\ArbeitszeitCheck\Exception\BusinessRuleException;
+use OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy;
+use OCA\ArbeitszeitCheck\Support\TransportModeCatalog;
 use OCA\ArbeitszeitCheck\Exception\CatalogBusyException;
 use OCA\ArbeitszeitCheck\Exception\ConcurrentDecisionException;
 use OCA\ArbeitszeitCheck\Policy\AbsenceDecisionPolicy;
@@ -312,6 +314,8 @@ class AbsenceService
 					$absence->setDurationHours($specialAmount);
 				}
 			}
+
+			$this->applyRequestSupplements($absence, $data);
 
 			// All DB writes are atomic: if the audit log insertion fails, the absence
 			// insertion is rolled back and the user sees an error rather than having an
@@ -701,6 +705,8 @@ class AbsenceService
 			}
 			$absence->setSubstituteUserId($submittedSubstituteId);
 		}
+
+		$this->applyRequestSupplements($absence, $data);
 
 		$startDate = $absence->getStartDate();
 		$endDate = $absence->getEndDate();
@@ -2687,6 +2693,69 @@ class AbsenceService
 	 * @param array<string, mixed> $options Recognized keys: `skip_substitute_rules` (bool) — skips substitute requirement and colleague checks (manager-recorded absences); `existing_type` (string) — the absence's unchanged type on update, so a deactivated custom type stays editable.
 	 * @throws \Exception
 	 */
+	/**
+	 * Slice A supplements (absence-planning-pack FM-03): transport_mode +
+	 * estimated_cost land on the entity only when the org policy flags the
+	 * absence's type for that field. Flag-off submissions are dropped
+	 * silently (supplement_ignored log — no PII, never a 400); flag-on
+	 * values are strictly validated. The currency is always server-derived
+	 * (NN-09) — a client-supplied currency is ignored.
+	 */
+	private function applyRequestSupplements(Absence $absence, array $data): void
+	{
+		$hasTransport = array_key_exists('transport_mode', $data);
+		$hasCost = array_key_exists('estimated_cost', $data);
+		if (!$hasTransport && !$hasCost) {
+			return;
+		}
+		$type = (string)$absence->getType();
+		$wantsTransport = AbsenceSupplementPolicy::wants($this->config, $type, AbsenceSupplementPolicy::FIELD_TRANSPORT);
+		$wantsCost = AbsenceSupplementPolicy::wants($this->config, $type, AbsenceSupplementPolicy::FIELD_ESTIMATED_COST);
+
+		if ($hasTransport) {
+			$mode = $data['transport_mode'] === null ? '' : trim((string)$data['transport_mode']);
+			if (!$wantsTransport) {
+				$this->logSupplementIgnored($type, 'transport_mode');
+			} elseif ($mode !== '') {
+				if (!TransportModeCatalog::isValid($mode)) {
+					throw new BusinessRuleException(
+						$this->l10n->t('Unknown mode of transport.'),
+						'invalid_transport_mode'
+					);
+				}
+				$absence->setTransportMode($mode);
+			}
+		}
+
+		if ($hasCost) {
+			if (!$wantsCost) {
+				$this->logSupplementIgnored($type, 'estimated_cost');
+			} else {
+				try {
+					$amount = AbsenceSupplementPolicy::parseCost($data['estimated_cost']);
+				} catch (\InvalidArgumentException $e) {
+					throw new BusinessRuleException(
+						$this->l10n->t('Estimated cost must be a number up to two decimals, between 0 and 9,999,999.99.'),
+						'invalid_estimated_cost'
+					);
+				}
+				if ($amount !== null) {
+					$absence->setEstimatedCostAmount($amount);
+					$absence->setEstimatedCostCurrency(AbsenceSupplementPolicy::costCurrency($this->config));
+				}
+			}
+		}
+	}
+
+	private function logSupplementIgnored(string $type, string $field): void
+	{
+		\OCP\Log\logger('arbeitszeitcheck')->info('supplement_ignored', [
+			'app' => 'arbeitszeitcheck',
+			'field' => $field,
+			'type' => $type,
+		]);
+	}
+
 	private function validateAbsenceData(array $data, string $userId, ?int $excludeAbsenceId = null, ?\DateTimeInterface $vacationRequestCreatedAt = null, array $options = []): void
 	{
 		// Validate required fields

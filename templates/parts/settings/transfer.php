@@ -13,6 +13,7 @@
 $isSystemAdmin = !empty($_['isSystemAdmin']);
 $lastReceipt = is_array($_['transferLastReceipt'] ?? null) ? $_['transferLastReceipt'] : null;
 ?>
+<div class="azc-page-stack">
 <section class="azc-card azc-section" aria-labelledby="azc-xfer-export-h" id="azc-transfer-export-card">
 	<header class="azc-section__header">
 		<div>
@@ -120,6 +121,7 @@ $lastReceipt = is_array($_['transferLastReceipt'] ?? null) ? $_['transferLastRec
 		<div id="azc-transfer-import-status" class="azc-form-row__hint" role="status" aria-live="polite"></div>
 	</form>
 </section>
+</div>
 
 <dialog id="azc-transfer-report" class="azc-dialog azc-transfer-report" aria-labelledby="azc-transfer-report-h">
 	<div class="azc-dialog__body">

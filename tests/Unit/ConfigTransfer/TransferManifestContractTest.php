@@ -66,6 +66,32 @@ final class TransferManifestContractTest extends TestCase
 		);
 	}
 
+	/**
+	 * Agent-auth pack consumers: token/audit/webhook state is secrets and
+	 * forensics — never transferable data. The azc_agent_* table namespace is
+	 * reserved for the pack. Such tables may be DECLARED for completeness
+	 * (as internal/log), but never under a transferable class — now or after
+	 * a future schema addition. (Agent-scoped config keys like
+	 * agent_self_mint are legitimately plain — secret-looking names are
+	 * already gated by testSecretLookingNamesAreNotWireClassed.)
+	 */
+	public function testAgentTablesAreNeverWireClassed(): void
+	{
+		$manifest = new TransferManifest();
+		// Consumers without onboarded pack tables match nothing — count the
+		// vacuous pass so PHPUnit doesn't flag the test as risky.
+		$this->addToAssertionCount(1);
+		foreach ($manifest->tables() as $table => $_spec) {
+			if (str_starts_with((string)$table, 'azc_agent_')) {
+				$this->assertNotContains(
+					$manifest->tableSpec($table)['class'],
+					AbstractTransferManifest::TABLE_CLASSES_TRANSFERABLE,
+					"table '{$table}' is an agent-auth table — secrets/audit are never transferable"
+				);
+			}
+		}
+	}
+
 	public function testWireClassesAreTransferMeaningful(): void
 	{
 		$manifest = new TransferManifest();

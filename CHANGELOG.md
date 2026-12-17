@@ -5,6 +5,71 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.13.6 - 2026-12-17
+
+### Fixed
+
+- neutralize display-name header injection + tighten outlook-ical edge cases
+- resync self-contained dropzone focus ring
+- complete adminSettingsRevision CAS round-trip
+- repair r99 visual rejection copy and chrome
+- beat attention list disc cascade
+- Fix table empty-state wrapping and attention markers
+- hide attention machine kind accessibly
+- restore transfer disclosure affordance
+- restore transfer disclosure touch targets
+- complete and fix Chinese (zh_CN/zh_TW) translations
+- repair leave-rule explanation translations
+- load card-table styles on connected apps
+- add substitute-scoped absence detail read
+- repair substitute-stage audit truth and warning fill
+- repair absence and connected-app catalogs
+- align legacy appinfo version metadata
+- catalog substitute audit labels
+
+### Added
+
+- register reset-recorded-data occ command
+- fill store descriptions + summaries to 15 locales
+- absence-types admin paid gate + usage-summary public facade; deployed-tree guard update
+- absence lifecycle policy, attention facade + deployed-tree repair gate
+
+### Changed
+
+- sync pending worktree changes
+- resync config-transfer
+- commit pending worktree changes
+- resync app-feedback, config-transfer and support-us consumer copies
+- import table catalog in backup integrity test
+- resync config-transfer hidden-input pin
+- measure transfer disclosure state transition
+- bind mutation oracles to independent rereads
+- enable correction policy in oracle spec
+- restore absence cancel request app constant
+- resync shared engine (apply locks released post-commit, REPLACE wipe in locked window)
+- budget residual oracle sweep for serialized logins
+- use a reset dedicated user for widget clock oracles
+- allow residual oracle sweep to finish
+- complete r102 oracle harness correlation
+- enrich write-oracle traces with sanitized payloads
+- rewrite ZH-Hant app-store texts (summary/description)
+- rewrite ZH app-store texts (summary/description)
+- rewrite RU app-store texts (summary/description)
+- rewrite TR app-store texts (summary/description)
+- rewrite NB app-store texts (summary/description)
+- rewrite DA app-store texts (summary/description)
+- rewrite SV app-store texts (summary/description)
+- rewrite PT app-store texts (summary/description)
+- rewrite PL app-store texts (summary/description)
+- drop unresolved catalog import
+- rewrite IT app-store texts (summary/description)
+- rewrite NL app-store texts (summary/description)
+- rewrite ES app-store texts (summary/description)
+- rewrite FR app-store texts (summary/description)
+- rewrite DE+EN app-store texts (summary/description)
+- resync config-transfer dropzone
+- fix new-expression member-access parse error
+
 ## 1.13.5 - 2026-12-10
 
 ### Fixed

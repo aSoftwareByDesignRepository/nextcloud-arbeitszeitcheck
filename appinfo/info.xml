@@ -9,7 +9,7 @@
 	<name>WorkTimeCheck</name>
 	<name lang="de">ArbeitszeitCheck</name>
 	<summary>Record working time in your Nextcloud with configurable country profiles for clock-in, breaks, absences and reports</summary>
-	<summary lang="de">Erfassen Sie Arbeitszeiten in Ihrer Nextcloud mit Länderprofilen für Kommen, Pausen, Abwesenheiten und Berichte</summary>
+	<summary lang="de">Arbeitszeiten in Ihrer Nextcloud erfassen mit DACH-Länderprofilen (ArbZG/AZG/ArG): Kommen, Pausen, Abwesenheiten und Berichte</summary>
 	<summary lang="fr">Suivi du temps de travail dans Nextcloud, avec profils pays pour le pointage, les pauses, les absences et les rapports.</summary>
 	<summary lang="da">Registrér arbejdstid i din Nextcloud med landeprofiler for ankomst, pauser, fravær og rapporter</summary>
 	<summary lang="es">Registre la jornada laboral en su Nextcloud con perfiles de país configurables para fichajes, pausas, ausencias e informes.</summary>

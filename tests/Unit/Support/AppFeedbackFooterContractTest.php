@@ -66,16 +66,42 @@ final class AppFeedbackFooterContractTest extends TestCase
 	{
 		$root = dirname(__DIR__, 3);
 		$mainCss = basename('css/app.css', '.css');
+
+		$shellTemplates = [];
 		foreach (['templates/main.php', 'templates/license.php', 'templates/support-us.php'] as $rel) {
-			$path = $root . '/' . $rel;
-			if (!is_file($path)) {
-				continue;
+			if (is_file($root . '/' . $rel)) {
+				$shellTemplates[] = $rel;
 			}
-			$src = (string)file_get_contents($path);
-			self::assertStringContainsString('page-start.php', $src, $rel . ' must render the shell (footer included)');
-			self::assertStringContainsString("'" . $mainCss . "'", $src, $rel . ' must register the nav-footer styles');
-			self::assertStringContainsString("'common/app-feedback'", $src, $rel . ' must register the popover script');
 		}
+		if ($shellTemplates === []) {
+			self::markTestSkipped('no shell templates present');
+		}
+
+		// The footer chain differs per app: check-shell chrome renders
+		// page-start -> navigation -> footer, other shells include their own
+		// navigation partial or the footer partial directly (or via a wired
+		// footerPartial param). Every shell template must reach the footer.
+		foreach ($shellTemplates as $rel) {
+			$src = (string)file_get_contents($root . '/' . $rel);
+			self::assertMatchesRegularExpression(
+				'/page-start\.php|navigation\.php|feedback-nav-footer\.php|footerPartial/',
+				$src,
+				$rel . ' must render the shell (footer included)'
+			);
+		}
+
+		// Asset registration differs too: inline in the shell template, via
+		// the page controller, or a central AssetRegistrar. The contract is
+		// that both assets are registered in the app's render path — not
+		// which file the call sits in.
+		$runtimeSrc = '';
+		foreach (['/templates', '/templates/common', '/templates/parts', '/lib/Controller', '/lib/Support', '/lib/Settings'] as $dir) {
+			foreach (glob($root . $dir . '/*.php') ?: [] as $file) {
+				$runtimeSrc .= (string)file_get_contents($file);
+			}
+		}
+		self::assertStringContainsString("'" . $mainCss . "'", $runtimeSrc, 'app shell must register the nav-footer styles');
+		self::assertStringContainsString('common/app-feedback', $runtimeSrc, 'app shell must register the popover script');
 	}
 
 	public function testJsHelperStripsSecretsWrapsToastsAndInstallsPopover(): void

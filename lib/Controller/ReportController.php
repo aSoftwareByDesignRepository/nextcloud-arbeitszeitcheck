@@ -639,7 +639,7 @@ class ReportController extends Controller
 				break;
 			}
 		}
-		$allowedStatuses = \OCA\ArbeitszeitCheck\Db\Absence::STATUSES;
+		$allowedStatuses = \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES;
 		foreach ($statusList as $statusValue) {
 			if (!in_array($statusValue, $allowedStatuses, true)) {
 				$fieldErrors['statuses'] = $this->l10n->t('Invalid status filter.');

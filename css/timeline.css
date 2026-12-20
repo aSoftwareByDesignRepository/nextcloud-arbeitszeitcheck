@@ -231,6 +231,11 @@
 	border-left: 4px solid var(--color-primary-element, var(--color-primary));
 }
 
+/* FM-06 vacation wish (status=planned): dotted rail — idea, not request. */
+.timeline-item--planned {
+	border-left: 4px dotted var(--color-primary-element, var(--color-primary));
+}
+
 .timeline-item-content {
 	flex: 1;
 	display: flex;

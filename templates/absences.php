@@ -262,6 +262,100 @@ if ($mode === 'list') {
                     </form>
                 </div>
             </section>
+
+            <?php
+            // FM-06 Urlaubswünsche card: render whenever wishes exist (even
+            // flag-off — residue stays owner-visible/deletable); create and
+            // convert CTAs only while the feature flag is on.
+            $azcWishes = is_array($_['wishes'] ?? null) ? $_['wishes'] : [];
+            $azcWishesEnabled = !empty($_['wishesEnabled']);
+            $azcWishToday = new \DateTime('today');
+            ?>
+            <?php if ($azcWishesEnabled || $azcWishes !== []): ?>
+            <section class="azc-card azc-wishes" id="azc-wishes" aria-labelledby="azc-wishes-title"
+                data-api-base="<?php p($_['wishApiBase'] ?? ''); ?>">
+                <header class="azc-card__header">
+                    <div class="azc-card__header-text">
+                        <h2 id="azc-wishes-title" class="azc-card__title"><?php p($l->t('Vacation wishes')); ?></h2>
+                        <p class="azc-card__subtitle"><?php p($l->t('Non-binding vacation ideas — visible in team planning, not requests yet.')); ?></p>
+                    </div>
+                </header>
+                <div class="azc-card__body">
+                    <?php if ($azcWishes !== []): ?>
+                    <ul class="azc-wishes__list">
+                        <?php foreach ($azcWishes as $azcWish): ?>
+                            <?php
+                            $azcWishStart = $azcWish->getStartDate();
+                            $azcWishEnd = $azcWish->getEndDate();
+                            $azcWishExpired = $azcWishEnd !== null && $azcWishEnd < $azcWishToday;
+                            ?>
+                            <li class="azc-wishes__item" data-wish-id="<?php p((string)$azcWish->getId()); ?>">
+                                <span class="azc-wishes__dates">
+                                    <?php p($azcWishStart ? $azcWishStart->format('d.m.Y') : ''); ?>
+                                    –
+                                    <?php p($azcWishEnd ? $azcWishEnd->format('d.m.Y') : ''); ?>
+                                </span>
+                                <?php if ($azcWish->getReason()): ?>
+                                    <span class="azc-wishes__note"><?php p($azcWish->getReason()); ?></span>
+                                <?php endif; ?>
+                                <?php if ($azcWishExpired): ?>
+                                    <span class="badge badge--secondary"><?php p($l->t('Expired')); ?></span>
+                                <?php endif; ?>
+                                <span class="azc-wishes__actions">
+                                    <?php if ($azcWishesEnabled && !$azcWishExpired): ?>
+                                    <button type="button" class="azc-btn azc-btn--primary azc-btn--small azc-wish-submit"
+                                        data-wish-id="<?php p((string)$azcWish->getId()); ?>"
+                                        data-wish-updated="<?php p($azcWish->getUpdatedAt() ? $azcWish->getUpdatedAt()->format('Y-m-d\TH:i:s') . '+00:00' : ''); ?>">
+                                        <?php p($l->t('Request now')); ?>
+                                    </button>
+                                    <?php endif; ?>
+                                    <button type="button" class="azc-btn azc-btn--tertiary azc-btn--small azc-wish-delete"
+                                        data-wish-id="<?php p((string)$azcWish->getId()); ?>"
+                                        aria-label="<?php p($l->t('Delete this vacation wish')); ?>">
+                                        <?php p($l->t('Delete')); ?>
+                                    </button>
+                                </span>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                    <?php endif; ?>
+
+                    <?php if ($azcWishesEnabled): ?>
+                    <form id="azc-wish-form" class="azc-wishes__form" novalidate>
+                        <div class="azc-wishes__form-row">
+                            <div class="azc-filter-field">
+                                <label for="wish-start-date" class="azc-filter-field__label"><?php p($l->t('From')); ?></label>
+                                <div class="azc-filter-field__control">
+                                    <input type="date" id="wish-start-date" class="azc-input" required
+                                        min="<?php p($azcWishToday->format('Y-m-d')); ?>">
+                                </div>
+                            </div>
+                            <div class="azc-filter-field">
+                                <label for="wish-end-date" class="azc-filter-field__label"><?php p($l->t('To')); ?></label>
+                                <div class="azc-filter-field__control">
+                                    <input type="date" id="wish-end-date" class="azc-input" required
+                                        min="<?php p($azcWishToday->format('Y-m-d')); ?>">
+                                </div>
+                            </div>
+                            <div class="azc-filter-field azc-wishes__note-field">
+                                <label for="wish-note" class="azc-filter-field__label"><?php p($l->t('Note (optional)')); ?></label>
+                                <div class="azc-filter-field__control">
+                                    <input type="text" id="wish-note" class="azc-input" maxlength="500"
+                                        placeholder="<?php p($l->t('e.g. summer holiday with the family')); ?>">
+                                </div>
+                            </div>
+                            <div class="azc-filter-actions">
+                                <button type="submit" id="azc-wish-add" class="azc-btn azc-btn--secondary"><?php p($l->t('Add wish')); ?></button>
+                            </div>
+                        </div>
+                        <p id="azc-wish-error" class="azc-field-error" role="alert" hidden></p>
+                    </form>
+                    <?php else: ?>
+                    <p class="azc-callout__text"><?php p($l->t('Vacation wishes are turned off — you can still delete existing wishes.')); ?></p>
+                    <?php endif; ?>
+                </div>
+            </section>
+            <?php endif; ?>
         <?php endif; ?>
 
         <?php if ($mode === 'create' || $mode === 'edit'): ?>

@@ -56,9 +56,10 @@ class AbsenceMapper extends QBMapper
 	 * @param string $userId
 	 * @param int|null $limit
 	 * @param int|null $offset
+	 * @param string|list<string>|null $status single status or list for IN filter
 	 * @return Absence[]
 	 */
-	public function findByUser(string $userId, ?int $limit = null, ?int $offset = null): array
+	public function findByUser(string $userId, ?int $limit = null, ?int $offset = null, string|array|null $status = null): array
 	{
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
@@ -66,6 +67,10 @@ class AbsenceMapper extends QBMapper
 			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
 			->orderBy('start_date', 'DESC');
 
+		$statusList = is_array($status) ? $status : ($status !== null && $status !== '' ? [$status] : []);
+		if ($statusList !== []) {
+			$qb->andWhere($qb->expr()->in('status', $qb->createNamedParameter(array_values($statusList), IQueryBuilder::PARAM_STR_ARRAY)));
+		}
 		if ($limit !== null) {
 			$qb->setMaxResults($limit);
 		}
@@ -82,9 +87,11 @@ class AbsenceMapper extends QBMapper
 	 * @param string $userId
 	 * @param \DateTime $startDate
 	 * @param \DateTime $endDate
+	 * @param string|list<string>|null $status single status or list for IN filter
+	 * @param string|list<string>|null $type single type or list for IN filter
 	 * @return Absence[]
 	 */
-	public function findByUserAndDateRange(string $userId, \DateTime $startDate, \DateTime $endDate): array
+	public function findByUserAndDateRange(string $userId, \DateTime $startDate, \DateTime $endDate, string|array|null $status = null, string|array|null $type = null): array
 	{
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
@@ -93,6 +100,15 @@ class AbsenceMapper extends QBMapper
 			->andWhere($qb->expr()->lte('start_date', $qb->createNamedParameter($endDate->format('Y-m-d'), IQueryBuilder::PARAM_STR)))
 			->andWhere($qb->expr()->gte('end_date', $qb->createNamedParameter($startDate->format('Y-m-d'), IQueryBuilder::PARAM_STR)))
 			->orderBy('start_date', 'ASC');
+
+		$statusList = is_array($status) ? $status : ($status !== null && $status !== '' ? [$status] : []);
+		if ($statusList !== []) {
+			$qb->andWhere($qb->expr()->in('status', $qb->createNamedParameter(array_values($statusList), IQueryBuilder::PARAM_STR_ARRAY)));
+		}
+		$typeList = is_array($type) ? $type : ($type !== null && $type !== '' ? [$type] : []);
+		if ($typeList !== []) {
+			$qb->andWhere($qb->expr()->in('type', $qb->createNamedParameter(array_values($typeList), IQueryBuilder::PARAM_STR_ARRAY)));
+		}
 
 		return $this->findEntities($qb);
 	}
@@ -197,9 +213,10 @@ class AbsenceMapper extends QBMapper
 	 *
 	 * @param \DateTime $startDate
 	 * @param \DateTime $endDate
+	 * @param string|list<string>|null $status single status or list for IN filter
 	 * @return Absence[]
 	 */
-	public function findByDateRange(\DateTime $startDate, \DateTime $endDate): array
+	public function findByDateRange(\DateTime $startDate, \DateTime $endDate, string|array|null $status = null): array
 	{
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
@@ -207,6 +224,11 @@ class AbsenceMapper extends QBMapper
 			->where($qb->expr()->lte('start_date', $qb->createNamedParameter($endDate->format('Y-m-d'), IQueryBuilder::PARAM_STR)))
 			->andWhere($qb->expr()->gte('end_date', $qb->createNamedParameter($startDate->format('Y-m-d'), IQueryBuilder::PARAM_STR)))
 			->orderBy('start_date', 'ASC');
+
+		$statusList = is_array($status) ? $status : ($status !== null && $status !== '' ? [$status] : []);
+		if ($statusList !== []) {
+			$qb->andWhere($qb->expr()->in('status', $qb->createNamedParameter(array_values($statusList), IQueryBuilder::PARAM_STR_ARRAY)));
+		}
 
 		return $this->findEntities($qb);
 	}
@@ -670,14 +692,87 @@ class AbsenceMapper extends QBMapper
 	 * @param string $userId
 	 * @return int
 	 */
-	public function countByUser(string $userId): int
+	public function countByUser(string $userId, string|array|null $status = null): int
 	{
 		$qb = $this->db->getQueryBuilder();
 		$qb->select($qb->createFunction('COUNT(*)'))
 			->from($this->getTableName())
 			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
 
+		$statusList = is_array($status) ? $status : ($status !== null && $status !== '' ? [$status] : []);
+		if ($statusList !== []) {
+			$qb->andWhere($qb->expr()->in('status', $qb->createNamedParameter(array_values($statusList), IQueryBuilder::PARAM_STR_ARRAY)));
+		}
+
 		return (int)$qb->executeQuery()->fetchOne();
+	}
+
+	/**
+	 * Owner's open vacation wishes (status=planned), oldest start first —
+	 * the Urlaubswünsche card list. Expired rows stay listed so the owner
+	 * can still delete them (disable-drift: never orphaned).
+	 *
+	 * @return Absence[]
+	 */
+	public function findPlannedForUser(string $userId): array
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter(Absence::STATUS_PLANNED)))
+			->orderBy('start_date', 'ASC')
+			->addOrderBy('id', 'ASC');
+
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * Open-wish count for the 25-wish cap and the admin residue counter.
+	 */
+	public function countPlannedForUser(string $userId): int
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->createFunction('COUNT(*)'))
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter(Absence::STATUS_PLANNED)));
+
+		return (int)$qb->executeQuery()->fetchOne();
+	}
+
+	/**
+	 * Instance-wide open-wish count — the admin settings residue counter
+	 * ("N verbleibende Urlaubswünsche") shown before the flag is disabled.
+	 */
+	public function countPlanned(): int
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->createFunction('COUNT(*)'))
+			->from($this->getTableName())
+			->where($qb->expr()->eq('status', $qb->createNamedParameter(Absence::STATUS_PLANNED)));
+
+		return (int)$qb->executeQuery()->fetchOne();
+	}
+
+	/**
+	 * Natural-key dedupe for wish creation: one open wish per
+	 * (userId, vacation, span) — a retry returns the existing row.
+	 */
+	public function findOpenPlannedWish(string $userId, \DateTimeInterface $startDate, \DateTimeInterface $endDate): ?Absence
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter(Absence::STATUS_PLANNED)))
+			->andWhere($qb->expr()->eq('type', $qb->createNamedParameter(Absence::TYPE_VACATION)))
+			->andWhere($qb->expr()->eq('start_date', $qb->createNamedParameter($startDate->format('Y-m-d'), IQueryBuilder::PARAM_STR)))
+			->andWhere($qb->expr()->eq('end_date', $qb->createNamedParameter($endDate->format('Y-m-d'), IQueryBuilder::PARAM_STR)))
+			->setMaxResults(1);
+
+		$rows = $this->findEntities($qb);
+		return $rows[0] ?? null;
 	}
 
 	/**

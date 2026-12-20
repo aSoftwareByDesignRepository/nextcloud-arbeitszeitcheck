@@ -81,7 +81,7 @@ final class CalculationProofExportService
 		}
 
 		$absences = [];
-		foreach ($this->absenceMapper->findByUserAndDateRange($userId, $start, $end) as $absence) {
+		foreach ($this->absenceMapper->findByUserAndDateRange($userId, $start, $end, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES) as $absence) {
 			$absences[] = [
 				'id' => (int)$absence->getId(),
 				'type' => $absence->getType(),

@@ -451,6 +451,414 @@ class AbsenceService
 		}
 	}
 
+	/* ------------------------------------------------------------------
+	 * Planurlaub / Urlaubswünsche (absence-planning-pack FM-06)
+	 *
+	 * A wish is an owner-only, unapproved `planned` row: visible on the
+	 * owner's card + team planning view, inert everywhere else
+	 * (REQUEST_STATUSES-pinning, FM-07). Constraints live HERE — the
+	 * controller only adapts HTTP — so no caller can bypass them.
+	 * ------------------------------------------------------------------ */
+
+	/** Maximum open wishes per user (prevents unbounded planned-row growth). */
+	public const PLANNED_WISH_LIMIT = 25;
+	/** Maximum calendar-day span of a single wish. */
+	public const PLANNED_WISH_MAX_SPAN_DAYS = 62;
+	/** Maximum length of the optional owner note. */
+	public const PLANNED_WISH_NOTE_MAX = 500;
+
+	/**
+	 * Whether the Planurlaub feature flag is on — read fresh per call so a
+	 * mid-session admin flip takes effect immediately (never cached).
+	 */
+	public function plannedAbsencesEnabled(): bool
+	{
+		return $this->config->getAppValue('arbeitszeitcheck', Constants::CONFIG_PLANNED_ABSENCES_ENABLED, '0') === '1';
+	}
+
+	/**
+	 * Owner's wishes for the Urlaubswünsche card, oldest start first.
+	 * Returned regardless of the flag — disable-drift keeps existing wishes
+	 * visible and deletable (they must never be orphaned).
+	 *
+	 * @return Absence[]
+	 */
+	public function listWishes(string $userId): array
+	{
+		return $this->absenceMapper->findPlannedForUser($userId);
+	}
+
+	/** Open-wish count — admin settings residue counter + cap check. */
+	public function countOpenWishes(string $userId): int
+	{
+		return $this->absenceMapper->countPlannedForUser($userId);
+	}
+
+	/**
+	 * True when $wish is owned by $userId and still in `planned` status.
+	 * Shared by submit/delete so foreign or already-converted rows get the
+	 * same uniform-404 treatment as nonexistent ids.
+	 */
+	private function loadOwnedWish(int $wishId, string $userId): Absence
+	{
+		try {
+			$wish = $this->absenceMapper->find($wishId);
+		} catch (DoesNotExistException $e) {
+			throw new DoesNotExistException($this->l10n->t('Absence not found'));
+		}
+		// Ownership + "is still a wish" via the decision policy — only
+		// status=planned allows a wish action, so a converted row fails
+		// here without a status literal (source-gate clean).
+		$isWish = AbsenceDecisionPolicy::allows(
+			(string)$wish->getStatus(),
+			AbsenceDecisionPolicy::ACTION_PLANNED_DELETE
+		);
+		if ($wish->getUserId() !== $userId || !$isWish) {
+			// Foreign or already-converted ids collapse to the same 404 —
+			// no existence oracle on the wish surface (uniform-404 pattern).
+			throw new DoesNotExistException($this->l10n->t('Absence not found'));
+		}
+		return $wish;
+	}
+
+	/**
+	 * Create a vacation wish (status=planned).
+	 *
+	 * Constraints (FM-06): type=vacation only, start_date ≥ today, whole-day
+	 * only, span ≤ 62 days, note ≤ 500 chars, ≤ 25 open wishes. Idempotent by
+	 * natural key: a second create for the same span returns the existing
+	 * wish (retry-safe, no token machinery).
+	 *
+	 * @param array{start_date?: mixed, end_date?: mixed, note?: mixed} $data
+	 * @return array{wish: Absence, replayed: bool}
+	 */
+	public function createWish(array $data, string $userId): array
+	{
+		// Disable-drift: creation is refused when the flag is off; list/delete
+		// stay available so existing wishes are never orphaned.
+		$this->assertPlannedAbsencesEnabled();
+
+		$startRaw = is_array($data['start_date'] ?? null) ? (string)reset($data['start_date']) : (string)($data['start_date'] ?? '');
+		$endRaw = is_array($data['end_date'] ?? null) ? (string)reset($data['end_date']) : (string)($data['end_date'] ?? '');
+		if (trim($startRaw) === '' || trim($endRaw) === '') {
+			throw new BusinessRuleException(
+				$this->l10n->t('Start date and end date are required.'),
+				'invalid_range'
+			);
+		}
+		$startDate = $this->parseDate($startRaw);
+		$endDate = $this->parseDate($endRaw);
+		$startDate->setTime(0, 0, 0);
+		$endDate->setTime(0, 0, 0);
+		if ($startDate > $endDate) {
+			throw new BusinessRuleException(
+				$this->l10n->t('Start date cannot be after end date.'),
+				'invalid_range'
+			);
+		}
+		$today = $this->nowInStorage();
+		$today->setTime(0, 0, 0);
+		if ($startDate < $today) {
+			throw new BusinessRuleException(
+				$this->l10n->t('A vacation wish cannot start in the past.'),
+				'invalid_range'
+			);
+		}
+		$spanDays = (int)$startDate->diff($endDate)->days + 1;
+		if ($spanDays > self::PLANNED_WISH_MAX_SPAN_DAYS) {
+			throw new BusinessRuleException(
+				$this->l10n->t('A vacation wish may span at most %d days.', [self::PLANNED_WISH_MAX_SPAN_DAYS]),
+				'invalid_range'
+			);
+		}
+		$note = is_array($data['note'] ?? null) ? (string)reset($data['note']) : trim((string)($data['note'] ?? ''));
+		if (mb_strlen($note) > self::PLANNED_WISH_NOTE_MAX) {
+			throw new BusinessRuleException(
+				$this->l10n->t('The note is too long (maximum %d characters).', [self::PLANNED_WISH_NOTE_MAX]),
+				'note_too_long'
+			);
+		}
+
+		$lockKey = $this->acquireUserMutationLock($userId);
+		try {
+			// Natural-key dedupe inside the user lock: a retry for the same
+			// span replays the existing wish instead of duplicating it.
+			$existing = $this->absenceMapper->findOpenPlannedWish($userId, $startDate, $endDate);
+			if ($existing !== null) {
+				return ['wish' => $existing, 'replayed' => true];
+			}
+			if ($this->absenceMapper->countPlannedForUser($userId) >= self::PLANNED_WISH_LIMIT) {
+				throw new BusinessRuleException(
+					$this->l10n->t('You already have %d open vacation wishes. Please delete or submit one first.', [self::PLANNED_WISH_LIMIT]),
+					'planned_wish_limit_reached'
+				);
+			}
+
+			$wish = new Absence();
+			$wish->setUserId($userId);
+			$wish->setType(Absence::TYPE_VACATION);
+			$wish->setStartDate($startDate);
+			$wish->setEndDate($endDate);
+			$wish->setReason($note !== '' ? $note : null);
+			$wish->setStatus(Absence::STATUS_PLANNED);
+			$wish->setCreatedAt(new \DateTime());
+			$wish->setUpdatedAt(new \DateTime());
+			// Working-day count for display only — a wish never debits; the
+			// number helps owner + planning view read the span truthfully.
+			$wish->setDays($this->computeWorkingDaysForUser($userId, clone $startDate, clone $endDate));
+
+			$this->db->beginTransaction();
+			try {
+				$saved = $this->absenceMapper->insert($wish);
+				$this->auditLogMapper->logAction(
+					$userId,
+					'planned_created',
+					'absence',
+					$saved->getId(),
+					null,
+					[
+						'start_date' => $startDate->format('Y-m-d'),
+						'end_date' => $endDate->format('Y-m-d'),
+					]
+				);
+				$this->db->commit();
+			} catch (\Throwable $e) {
+				$this->db->rollBack();
+				throw $e;
+			}
+			// Zero notifications by contract: a wish is unverbindlich — no
+			// mail, no manager ping, no substitute workflow (NN-08).
+			return ['wish' => $saved, 'replayed' => false];
+		} finally {
+			$this->releaseUserMutationLock($lockKey);
+		}
+	}
+
+	/**
+	 * Convert a wish into a real absence request in place — same row, same
+	 * id, createdAt preserved (AC-2). The full request pipeline runs at this
+	 * point: day-shape, overlap, vacation-balance, substitute and past-date
+	 * rules are validated exactly as for a fresh request.
+	 *
+	 * CAS: `$data['expectedUpdatedAt']` must equal the wish's current
+	 * updatedAt (ISO-8601 'c' format, same contract as cancel/shorten).
+	 *
+	 * @param array{substitute_user_id?: mixed, expectedUpdatedAt?: mixed} $data
+	 */
+	public function submitWish(int $wishId, array $data, string $userId): Absence
+	{
+		$this->assertPlannedAbsencesEnabled();
+		$wish = $this->loadOwnedWish($wishId, $userId);
+		// A planned row that is not a vacation wish is by definition not a
+		// wish — uniform-404 like foreign/converted ids. The conversion
+		// validates under vacation rules; persisting a foreign type would
+		// ship a request that never passed its own create validation.
+		if ($wish->getType() !== Absence::TYPE_VACATION) {
+			throw new DoesNotExistException($this->l10n->t('Absence not found'));
+		}
+
+		$expected = trim((string)(is_array($data['expectedUpdatedAt'] ?? null) ? reset($data['expectedUpdatedAt']) : ($data['expectedUpdatedAt'] ?? '')));
+		// Wall-clock +00:00 — identical to Absence::getSummary()/WishController
+		// serialization so the token round-trips byte-identically.
+		$actualUpdatedAt = $wish->getUpdatedAt() ? $wish->getUpdatedAt()->format('Y-m-d\TH:i:s') . '+00:00' : '';
+		if ($expected === '' || $expected !== $actualUpdatedAt) {
+			throw new BusinessRuleException(
+				$this->l10n->t('This wish was changed in the meantime. Please reload and try again.'),
+				'conflict'
+			);
+		}
+
+		// Build the request payload the normal pipeline expects; wishes are
+		// whole-day vacation rows so no shape/mode fields apply.
+		$requestData = [
+			'type' => Absence::TYPE_VACATION,
+			'start_date' => $wish->getStartDate()->format('Y-m-d'),
+			'end_date' => $wish->getEndDate()->format('Y-m-d'),
+			'substitute_user_id' => isset($data['substitute_user_id'])
+				? (is_array($data['substitute_user_id']) ? (string)reset($data['substitute_user_id']) : trim((string)$data['substitute_user_id']))
+				: null,
+		];
+		// Full request validation — overlap excludes this wish's own row
+		// (planned is non-blocking anyway, but the exclusion is explicit so
+		// the check can't regress if blocking semantics ever change).
+		$this->validateAbsenceData($requestData, $userId, $wishId, $wish->getCreatedAt(), []);
+
+		$substituteUserId = $requestData['substitute_user_id'] !== '' ? $requestData['substitute_user_id'] : null;
+
+		$lockKey = $this->acquireUserMutationLock($userId);
+		$monthClosureKeys = [];
+		try {
+			$monthClosureKeys = $this->monthClosureLockKeys($userId, $wish->getStartDate(), $wish->getEndDate());
+			$this->acquireMonthClosureLocks($monthClosureKeys);
+
+			$this->db->beginTransaction();
+			try {
+				// Re-read under the mutation lock: a concurrent delete or a
+				// double submit must not convert a stale snapshot. CAS is
+				// re-asserted fail-closed against the locked row.
+				$locked = $this->loadOwnedWish($wishId, $userId);
+				$lockedUpdatedAt = $locked->getUpdatedAt() ? $locked->getUpdatedAt()->format('Y-m-d\TH:i:s') . '+00:00' : '';
+				if ($lockedUpdatedAt !== $expected) {
+					throw new BusinessRuleException(
+						$this->l10n->t('This wish was changed in the meantime. Please reload and try again.'),
+						'conflict'
+					);
+				}
+
+				$overlappingInTx = $this->absenceMapper->findOverlapping($userId, $locked->getStartDate(), $locked->getEndDate(), $wishId);
+				$this->assertNoCoverageConflict(
+					$userId,
+					$locked->getStartDate(),
+					$locked->getEndDate(),
+					$this->canonicalDayShape($requestData, $locked->getStartDate(), $locked->getEndDate()),
+					$overlappingInTx,
+					Absence::TYPE_VACATION
+				);
+				$this->assertAbsenceMutable($locked);
+
+				$locked->setSubstituteUserId($substituteUserId);
+				$locked->setStatus($substituteUserId !== null ? Absence::STATUS_SUBSTITUTE_PENDING : Absence::STATUS_PENDING);
+				$locked->setUpdatedAt(new \DateTime());
+				// Recompute the request debit exactly as createAbsence does —
+				// the wish's display-days number is display-only, the request
+				// needs the canonical vacation debit (half-day rules, hours).
+				$workingDays = $this->resolveVacationDaysDebit(
+					$userId,
+					$locked->getStartDate(),
+					$locked->getEndDate(),
+					$requestData
+				);
+				$locked->setDays($workingDays);
+				$this->applyVacationDurationHours($locked, $requestData, $workingDays);
+
+				$savedAbsence = $this->absenceMapper->update($locked);
+				$this->auditLogMapper->logAction(
+					$userId,
+					AbsenceDecisionPolicy::auditAction(Absence::STATUS_PLANNED, AbsenceDecisionPolicy::ACTION_PLANNED_SUBMIT),
+					'absence',
+					$savedAbsence->getId(),
+					null,
+					$savedAbsence->getSummary()
+				);
+
+				// Same auto-approval rule as createAbsence: pending with no
+				// assignable manager would deadlock otherwise.
+				$autoApproved = false;
+				if ($savedAbsence->getStatus() === Absence::STATUS_PENDING && !$this->teamResolver->hasAssignableManagerForEmployee($userId)) {
+					$savedAbsence = $this->doAutoApproveDbWork($savedAbsence);
+					$autoApproved = true;
+				}
+
+				$this->invalidateVacationStatsAfterCommit($userId);
+				$this->db->commit();
+			} catch (\Throwable $e) {
+				$this->db->rollBack();
+				throw $e;
+			}
+
+			// Post-commit notifications mirror the createAbsence tail: a
+			// submitted wish IS a request now, so the normal pipeline's
+			// mail/notification surface applies unchanged.
+			if ($autoApproved) {
+				if ($this->notificationService) {
+					$this->notificationService->notifyAbsenceApproved(
+						$savedAbsence->getUserId(),
+						$this->buildAbsenceNotificationData($savedAbsence)
+					);
+				}
+				if ($this->absenceIcalMailService) {
+					$this->runPostCommitEffect(fn () => $this->absenceIcalMailService?->sendIcalForApprovedAbsence($savedAbsence));
+				}
+				if ($this->absenceNotificationMailService) {
+					$this->runPostCommitEffect(fn () => $this->absenceNotificationMailService?->sendHrOfficeNotification($savedAbsence, 'request_created', $userId));
+					$this->runPostCommitEffect(fn () => $this->absenceNotificationMailService?->sendHrOfficeNotification($savedAbsence, 'manager_approved', $userId));
+				}
+			} elseif ($substituteUserId !== null) {
+				if ($this->notificationService) {
+					$this->notificationService->notifySubstitutionRequest(
+						$substituteUserId,
+						$userId,
+						[
+							'id' => $savedAbsence->getId(),
+							'type' => $savedAbsence->getType(),
+							'start_date' => $savedAbsence->getStartDate()?->format('Y-m-d'),
+							'end_date' => $savedAbsence->getEndDate()?->format('Y-m-d'),
+							'days' => $savedAbsence->getDays(),
+						]
+					);
+				}
+				if ($this->absenceNotificationMailService) {
+					$this->runPostCommitEffect(fn () => $this->absenceNotificationMailService?->sendSubstitutionRequestToSubstitute($savedAbsence));
+					$this->runPostCommitEffect(fn () => $this->absenceNotificationMailService?->sendHrOfficeNotification($savedAbsence, 'request_created', $userId));
+				}
+			} else {
+				if ($this->absenceNotificationMailService) {
+					$this->runPostCommitEffect(fn () => $this->absenceNotificationMailService?->sendHrOfficeNotification($savedAbsence, 'request_created', $userId));
+				}
+				if ($savedAbsence->getStatus() === Absence::STATUS_PENDING) {
+					$this->runPostCommitEffect(fn () => $this->managerPendingApprovalMailService?->notifyPendingAbsence($savedAbsence));
+				}
+			}
+
+			return $savedAbsence;
+		} finally {
+			$this->releaseMonthClosureLocks($monthClosureKeys);
+			$this->releaseUserMutationLock($lockKey);
+		}
+	}
+
+	/**
+	 * Hard-delete a wish. Owner-only via {@see loadOwnedWish()}; allowed even
+	 * when the flag is off so disable-drift never orphans wishes (FM-06).
+	 * Wishes are ephemera — no tombstone, audited as `planned_deleted`.
+	 */
+	public function deleteWish(int $wishId, string $userId): void
+	{
+		$wish = $this->loadOwnedWish($wishId, $userId);
+
+		$lockKey = $this->acquireUserMutationLock($userId);
+		try {
+			$this->db->beginTransaction();
+			try {
+				// Re-check under the lock: a concurrent submit may have
+				// converted the row — deleting it then would eat a request.
+				$locked = $this->loadOwnedWish($wishId, $userId);
+				$this->absenceMapper->delete($locked);
+				$this->auditLogMapper->logAction(
+					$userId,
+					AbsenceDecisionPolicy::auditAction(Absence::STATUS_PLANNED, AbsenceDecisionPolicy::ACTION_PLANNED_DELETE),
+					'absence',
+					$wishId,
+					null,
+					[
+						'start_date' => $wish->getStartDate()?->format('Y-m-d'),
+						'end_date' => $wish->getEndDate()?->format('Y-m-d'),
+					]
+				);
+				$this->db->commit();
+			} catch (\Throwable $e) {
+				$this->db->rollBack();
+				throw $e;
+			}
+		} finally {
+			$this->releaseUserMutationLock($lockKey);
+		}
+	}
+
+	/**
+	 * Fail-closed flag gate for wish create/submit — fresh config read every
+	 * call so a racing admin disable takes effect immediately.
+	 */
+	private function assertPlannedAbsencesEnabled(): void
+	{
+		if (!$this->plannedAbsencesEnabled()) {
+			throw new BusinessRuleException(
+				$this->l10n->t('Vacation wishes are not enabled.'),
+				'planned_absences_disabled'
+			);
+		}
+	}
+
 	/**
 	 * Create an absence on behalf of an employee and persist it as **already approved**.
 	 * Used for migration / historical corrections by managers or administrators.
@@ -2142,14 +2550,17 @@ class AbsenceService
 
 		// Date-range consumers such as the calendar must not rely on the latest
 		// 500 rows only; otherwise older migration records disappear from past months.
+		// Pinned to REQUEST_STATUSES: `planned` wishes are owner-only data served
+		// exclusively through the wish endpoints — never through request lists.
 		if (isset($filters['date_range']) && isset($filters['date_range']['start']) && isset($filters['date_range']['end'])) {
 			$absences = $this->absenceMapper->findByUserAndDateRange(
 				$userId,
 				$filters['date_range']['start'],
-				$filters['date_range']['end']
+				$filters['date_range']['end'],
+				Absence::REQUEST_STATUSES
 			);
 		} else {
-			$absences = $this->absenceMapper->findByUser($userId, $limit, $offset);
+			$absences = $this->absenceMapper->findByUser($userId, $limit, $offset, Absence::REQUEST_STATUSES);
 		}
 
 		if (isset($filters['status'])) {

@@ -20,6 +20,7 @@ return [
 		['name' => 'page#overtimeBalancePdf', 'url' => '/api/overtime/balance-pdf', 'verb' => 'GET'],
 		['name' => 'page#timeEntries', 'url' => '/time-entries', 'verb' => 'GET'],
 		['name' => 'page#absences', 'url' => '/absences', 'verb' => 'GET'],
+		['name' => 'page#teamPlanning', 'url' => '/team-planning', 'verb' => 'GET'],
 		['name' => 'page#businessTrips', 'url' => '/business-trips', 'verb' => 'GET'],
 		['name' => 'page#businessTripDetail', 'url' => '/business-trips/{id}', 'verb' => 'GET', 'requirements' => ['id' => '\d+']],
 		['name' => 'page#reports', 'url' => '/reports', 'verb' => 'GET'],
@@ -135,6 +136,14 @@ return [
 		['name' => 'absence#withdrawCancelRequest', 'url' => '/api/absences/{id}/cancel-request/withdraw', 'verb' => 'POST', 'requirements' => ['id' => '\d+']],
 		['name' => 'absence#requestCorrection', 'url' => '/api/absences/{id}/correction-request', 'verb' => 'POST', 'requirements' => ['id' => '\d+']],
 		['name' => 'absence#withdrawCorrectionRequest', 'url' => '/api/absences/{id}/correction-request/withdraw', 'verb' => 'POST', 'requirements' => ['id' => '\d+']],
+		// Planurlaub / Urlaubswünsche (absence-planning-pack FM-06) — owner-only.
+		['name' => 'wish#index', 'url' => '/api/wishes', 'verb' => 'GET'],
+		['name' => 'wish#store', 'url' => '/api/wishes', 'verb' => 'POST'],
+		['name' => 'wish#submit', 'url' => '/api/wishes/{id}/submit', 'verb' => 'POST', 'requirements' => ['id' => '\d+']],
+		['name' => 'wish#delete', 'url' => '/api/wishes/{id}', 'verb' => 'DELETE', 'requirements' => ['id' => '\d+']],
+		// Team absence planning (absence-planning-pack FM-04) — hardened
+		// dual-scope read behind team_absence_planning_enabled.
+		['name' => 'teamPlanning#absences', 'url' => '/api/team-planning/absences', 'verb' => 'GET'],
 
 		// Manager routes
 		['name' => 'manager#dashboard', 'url' => '/manager', 'verb' => 'GET'],

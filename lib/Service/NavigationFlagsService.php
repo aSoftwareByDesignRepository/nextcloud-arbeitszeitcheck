@@ -56,11 +56,22 @@ final class NavigationFlagsService
 			$showAdminNav = false;
 		}
 
+		// FM-05 nav gate: Team-Planung only when the feature flag is on AND the
+		// caller gets a real scope (manager, or peer visibility + ≥1 peer group).
+		$showTeamPlanningLink = false;
+		try {
+			$tps = \OCP\Server::get(TeamPlanningService::class);
+			$showTeamPlanningLink = $tps->planningEnabled() && $tps->callerHasPlanningAccess($userId);
+		} catch (\Throwable) {
+			$showTeamPlanningLink = false;
+		}
+
 		return [
 			'showSubstitutionLink' => $showSubstitutionLink,
 			'showManagerLink' => $showManagerLink,
 			'showReportsLink' => $showReportsLink,
 			'showAdminNav' => $showAdminNav,
+			'showTeamPlanningLink' => $showTeamPlanningLink,
 			'monthClosureEnabled' => $this->config->getAppValue(
 				'arbeitszeitcheck',
 				Constants::CONFIG_MONTH_CLOSURE_ENABLED,
@@ -123,6 +134,7 @@ final class NavigationFlagsService
 			'showManagerLink' => false,
 			'showReportsLink' => false,
 			'showAdminNav' => false,
+			'showTeamPlanningLink' => false,
 			'monthClosureEnabled' => $this->config->getAppValue(
 				'arbeitszeitcheck',
 				Constants::CONFIG_MONTH_CLOSURE_ENABLED,

@@ -1066,6 +1066,7 @@ class AbsenceController extends Controller
 	 * @return JSONResponse
 	 */
 	#[NoAdminRequired]
+	#[NoCSRFRequired]
 	public function index_api(?string $status = null, ?string $type = null, ?int $limit = Constants::DEFAULT_LIST_LIMIT, ?int $offset = 0, ?string $start_date = null, ?string $end_date = null): JSONResponse
 	{
 		return $this->index($status, $type, $limit, $offset, $start_date, $end_date);
@@ -1075,6 +1076,7 @@ class AbsenceController extends Controller
 	 * Legacy API (CamelCase alias): Nextcloud routes may call `indexApi()` when the route is defined as `index_api`.
 	 */
 	#[NoAdminRequired]
+	#[NoCSRFRequired]
 	public function indexApi(?string $status = null, ?string $type = null, ?int $limit = Constants::DEFAULT_LIST_LIMIT, ?int $offset = 0, ?string $start_date = null, ?string $end_date = null): JSONResponse
 	{
 		return $this->index_api($status, $type, $limit, $offset, $start_date, $end_date);
@@ -1091,6 +1093,7 @@ class AbsenceController extends Controller
 	 * @return JSONResponse
 	 */
 	#[NoAdminRequired]
+	#[NoCSRFRequired]
 	public function index(?string $status = null, ?string $type = null, ?int $limit = Constants::DEFAULT_LIST_LIMIT, ?int $offset = 0, ?string $start_date = null, ?string $end_date = null): JSONResponse
 	{
 		try {
@@ -1568,6 +1571,25 @@ class AbsenceController extends Controller
 				return new JSONResponse([
 					'success' => false,
 					'error' => $msg,
+				], Http::STATUS_BAD_REQUEST);
+			}
+
+			// FM-06/AC-5: a crafted `status` field can never morph the create
+			// path — wishes exist only through /api/wishes. `planned` gets an
+			// explicit rejection; any other status was always ignored, keep it
+			// ignored rather than breaking unknown legacy clients.
+			$forgedStatus = $params['status'] ?? null;
+			$forgedStatus = is_array($forgedStatus) ? (string)reset($forgedStatus) : (string)$forgedStatus;
+			if ($forgedStatus === Absence::STATUS_PLANNED) {
+				$msg = $this->l10n->t('Invalid status.');
+				if (!$json) {
+					$url = $this->urlGenerator->linkToRoute('arbeitszeitcheck.absence.create') . '?error=' . rawurlencode($msg);
+					return new RedirectResponse($url, Http::STATUS_SEE_OTHER);
+				}
+				return new JSONResponse([
+					'success' => false,
+					'error' => $msg,
+					'error_code' => 'invalid_status',
 				], Http::STATUS_BAD_REQUEST);
 			}
 

@@ -260,7 +260,7 @@ class MissingTimeEntryJob extends TimedJob
 
 		$rangeStart = (new \DateTime($date->format('Y-m-d')))->setTime(0, 0, 0);
 		$rangeEnd = (new \DateTime($date->format('Y-m-d')))->setTime(23, 59, 59);
-		$absences = $this->absenceMapper->findByUserAndDateRange($userId, $rangeStart, $rangeEnd);
+		$absences = $this->absenceMapper->findByUserAndDateRange($userId, $rangeStart, $rangeEnd, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 		foreach ($absences as $absence) {
 			if ($absence->getStatus() === Absence::STATUS_APPROVED) {
 				return true;

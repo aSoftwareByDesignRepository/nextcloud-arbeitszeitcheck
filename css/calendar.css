@@ -370,6 +370,19 @@
 	border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-border, var(--arbeitszeitcheck-color-border)));
 }
 
+/* FM-06 vacation wish (status=planned): dotted outline — a wish is an
+ * idea, not an absence. Shape distinguishes it from real requests. */
+.calendar-day-absence--planned .calendar-day-absence-chip {
+	border: 1.5px dotted color-mix(in srgb, var(--color-primary-element) 70%, var(--color-border, var(--arbeitszeitcheck-color-border)));
+	background: color-mix(in srgb, var(--color-primary-element) 6%, var(--color-main-background));
+}
+
+.calendar-day-absence--planned .calendar-day-absence-chip__icon {
+	background: color-mix(in srgb, var(--color-primary-element) 12%, var(--color-main-background));
+	color: var(--color-primary-element);
+	border-color: color-mix(in srgb, var(--color-primary-element) 40%, var(--color-main-background));
+}
+
 .calendar-day-absence--sick .calendar-day-absence-chip {
 	border-color: color-mix(in srgb, var(--color-error) 45%, var(--color-border, var(--arbeitszeitcheck-color-border)));
 	background: color-mix(in srgb, var(--color-error-text) 12%, var(--color-main-background));

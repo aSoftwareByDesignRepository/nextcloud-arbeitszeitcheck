@@ -182,7 +182,7 @@ final class PlannedEndResolver
 	 */
 	private function hasApprovedAbsence(string $userId, \DateTime $day): bool
 	{
-		foreach ($this->absenceMapper->findByUserAndDateRange($userId, $day, $day) as $absence) {
+		foreach ($this->absenceMapper->findByUserAndDateRange($userId, $day, $day, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES) as $absence) {
 			if ($absence->getStatus() !== Absence::STATUS_APPROVED) {
 				continue;
 			}

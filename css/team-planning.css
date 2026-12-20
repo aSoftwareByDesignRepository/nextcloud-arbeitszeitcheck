@@ -1,0 +1,218 @@
+/**
+ * Team planning (FM-05): month grid + mobile cards.
+ * Three shape-distinguishable states — color is never the only signal:
+ *   approved = solid fill, requested = hatched, wish = dotted outline.
+ */
+
+#app-content.azc-app .azc-team-planning {
+	--tp-approved: var(--color-element-success, var(--color-success));
+	--tp-pending: var(--color-element-warning, var(--color-warning));
+	--tp-planned: var(--color-primary-element);
+}
+
+.azc-team-planning .tp-month-nav {
+	display: flex;
+	align-items: center;
+	gap: var(--azc-space-2);
+}
+
+.azc-team-planning .tp-month-nav__label {
+	min-width: 9rem;
+	text-align: center;
+	font-weight: 600;
+}
+
+.azc-team-planning .tp-filters {
+	padding: 0 var(--azc-space-4) var(--azc-space-3);
+}
+
+.azc-team-planning .tp-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--azc-space-4);
+	padding: 0 var(--azc-space-4) var(--azc-space-3);
+	font-size: var(--azc-fs-xs, 0.875rem);
+	color: var(--color-text-maxcontrast);
+}
+
+.azc-team-planning .tp-legend__item {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--azc-space-1);
+}
+
+.azc-team-planning .tp-legend__chip {
+	width: 2rem;
+	height: 0.75rem;
+}
+
+/* --- month grid ------------------------------------------------------ */
+
+.azc-team-planning .tp-grid {
+	overflow-x: auto;
+	padding: 0 var(--azc-space-4) var(--azc-space-4);
+}
+
+.azc-team-planning .tp-grid__table {
+	border-collapse: collapse;
+	table-layout: fixed;
+	min-width: 100%;
+}
+
+.azc-team-planning .tp-grid__day,
+.azc-team-planning .tp-grid__cell {
+	width: 1.6rem;
+	min-width: 1.6rem;
+	padding: 1px;
+	border: 1px solid var(--color-border);
+	text-align: center;
+}
+
+.azc-team-planning .tp-grid__day {
+	font-size: var(--azc-fs-xs, 0.875rem);
+	font-weight: 400;
+	color: var(--color-text-maxcontrast);
+}
+
+.azc-team-planning .tp-grid__day--weekend {
+	background: var(--color-background-dark);
+}
+
+.azc-team-planning .tp-grid__day--today {
+	font-weight: 700;
+	box-shadow: inset 0 0 0 2px var(--color-primary-element);
+}
+
+.azc-team-planning .tp-grid__person-head,
+.azc-team-planning .tp-grid__person {
+	position: sticky;
+	inset-inline-start: 0;
+	z-index: 1;
+	background: var(--color-main-background);
+	min-width: 10rem;
+	max-width: 12rem;
+	padding: var(--azc-space-1) var(--azc-space-2);
+	border: 1px solid var(--color-border);
+	text-align: start;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.azc-team-planning .tp-grid__cell {
+	height: 1.75rem;
+	vertical-align: middle;
+}
+
+.azc-team-planning .tp-grid__table th:focus-visible,
+.azc-team-planning .tp-grid__table td:focus-visible {
+	outline: 2px solid var(--arbeitszeitcheck-color-primary);
+	outline-offset: -2px;
+}
+
+/* --- status chips: shape first, colour second ------------------------ */
+
+.azc-team-planning .tp-chip {
+	display: inline-block;
+	width: 100%;
+	height: 0.55rem;
+	border-radius: var(--azc-radius-pill);
+}
+
+.azc-team-planning .tp-chip--approved {
+	background: color-mix(in srgb, var(--tp-approved) 45%, var(--color-main-background));
+	border: 1px solid var(--tp-approved);
+}
+
+.azc-team-planning .tp-chip--pending {
+	background: repeating-linear-gradient(
+		45deg,
+		color-mix(in srgb, var(--tp-pending) 40%, var(--color-main-background)) 0 3px,
+		var(--color-main-background) 3px 6px
+	);
+	border: 1px solid var(--tp-pending);
+}
+
+.azc-team-planning .tp-chip--planned {
+	background: var(--color-main-background);
+	border: 1.5px dotted var(--tp-planned);
+}
+
+.azc-team-planning .tp-chip-more {
+	font-size: var(--azc-fs-xs, 0.875rem);
+	color: var(--color-text-maxcontrast);
+}
+
+/* --- mobile card list ------------------------------------------------- */
+
+.azc-team-planning .tp-cards {
+	display: none;
+}
+
+.azc-team-planning .tp-card {
+	margin-bottom: var(--azc-space-3);
+	padding: var(--azc-space-3) var(--azc-space-4);
+}
+
+.azc-team-planning .tp-card__name {
+	margin: 0 0 var(--azc-space-2);
+	font-size: 1rem;
+}
+
+.azc-team-planning .tp-card__list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--azc-space-2);
+}
+
+.azc-team-planning .tp-card__item {
+	display: flex;
+	align-items: center;
+	gap: var(--azc-space-2);
+}
+
+.azc-team-planning .tp-card__item .tp-chip {
+	width: 1.5rem;
+	flex: none;
+}
+
+.azc-team-planning .tp-card__dates {
+	font-variant-numeric: tabular-nums;
+}
+
+.azc-team-planning .tp-card__type {
+	color: var(--color-text-maxcontrast);
+}
+
+.azc-team-planning .tp-pager {
+	padding: 0 var(--azc-space-4) var(--azc-space-4);
+}
+
+@media (max-width: 768.98px) {
+	.azc-team-planning .tp-grid {
+		display: none;
+	}
+	.azc-team-planning .tp-cards {
+		display: block;
+		padding: 0 var(--azc-space-3) var(--azc-space-3);
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.azc-team-planning .tp-chip {
+		transition: opacity 0.15s ease;
+	}
+}
+
+@media (forced-colors: active) {
+	.azc-team-planning .tp-chip--approved { border: 2px solid CanvasText; }
+	.azc-team-planning .tp-chip--pending {
+		border: 2px dashed CanvasText;
+		background: none;
+	}
+	.azc-team-planning .tp-chip--planned { border: 2px dotted CanvasText; }
+}

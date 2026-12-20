@@ -192,6 +192,12 @@ final class OutlookIcalSubscriptionIntegrationTest extends TestCase
 
 	public function testOrgWideCreateInsertsTeamIdZeroRow(): void
 	{
+		// Org-wide is admin scope since the teamId=0 BOLA fix — a team manager
+		// must not mint organisation-wide feeds. Promote for this test only.
+		$adminGroup = \OCP\Server::get(\OCP\IGroupManager::class)->get('admin');
+		self::assertNotNull($adminGroup);
+		$adminGroup->addUser(\OCP\Server::get(IUserManager::class)->get($this->managerUid));
+
 		$service = \OCP\Server::get(OutlookIcalSubscriptionService::class);
 		$tokenMapper = \OCP\Server::get(OutlookIcalSubscriptionTokenMapper::class);
 		$tenantId = (string)\OCP\Server::get(IConfig::class)->getSystemValue('instanceid', '');

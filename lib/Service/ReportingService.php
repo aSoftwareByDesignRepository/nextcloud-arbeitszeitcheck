@@ -595,10 +595,10 @@ class ReportingService
 		?array $statusFilter = null,
 	): array {
 		$absences = $userIds !== null
-			? $this->absenceMapper->findByUsersAndDateRange($userIds, $startDate, $endDate)
+			? $this->absenceMapper->findByUsersAndDateRange($userIds, $startDate, $endDate, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES)
 			: ($userId
-				? $this->absenceMapper->findByUserAndDateRange($userId, $startDate, $endDate)
-				: $this->absenceMapper->findByDateRange($startDate, $endDate));
+				? $this->absenceMapper->findByUserAndDateRange($userId, $startDate, $endDate, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES)
+				: $this->absenceMapper->findByDateRange($startDate, $endDate, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES));
 
 		if ($typeFilter !== null && $typeFilter !== []) {
 			$absences = array_values(array_filter($absences, static fn ($a): bool => in_array($a->getType(), $typeFilter, true)));
@@ -834,7 +834,7 @@ class ReportingService
 			$overtimeData = $this->overtimeService->calculateOvertime($uid, $startDate, $endDateInclusive);
 			$entries = $this->timeEntryMapper->findByUserAndDateRange($uid, $startDate, $endExclusive);
 			$violations = $this->violationMapper->findByDateRange($startDate, $endExclusive, $uid);
-			$absences = $this->absenceMapper->findByUserAndDateRange($uid, $startDate, $endDateInclusive);
+			$absences = $this->absenceMapper->findByUserAndDateRange($uid, $startDate, $endDateInclusive, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 
 			$totalBreakHours = 0.0;
 			foreach ($entries as $entry) {

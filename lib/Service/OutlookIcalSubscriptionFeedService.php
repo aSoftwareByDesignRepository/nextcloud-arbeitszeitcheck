@@ -143,12 +143,10 @@ final class OutlookIcalSubscriptionFeedService
 
 	private function typeLabel(Absence $absence, IL10N $l10n): string
 	{
-		$type = $absence->getType();
-		// Health-related types stay masked in shared feeds (locked privacy mapping).
-		if ($type === Absence::TYPE_SICK_LEAVE || $type === Absence::TYPE_CHILD_SICK) {
-			return $l10n->t('Absence');
-		}
-		return AbsenceTypeCatalog::label($l10n, (string)$type);
+		// Health-related types stay masked in shared feeds (locked privacy
+		// mapping) — single rule in Support/AbsencePrivacyLabel, shared with
+		// the team-planning peer scope.
+		return \OCA\ArbeitszeitCheck\Support\AbsencePrivacyLabel::label($l10n, $absence);
 	}
 
 	private function halfDayLabel(Absence $absence, IL10N $l10n): ?string

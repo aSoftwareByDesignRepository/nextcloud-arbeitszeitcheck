@@ -80,6 +80,8 @@ $isBusinessTrips = $pageId === 'business-trips'
 	|| ($pageId === '' && strpos($currentPage, '/business-trips') !== false);
 $isSubstitutionRequests = $pageId === 'substitution-requests'
 	|| ($pageId === '' && strpos($currentPage, '/substitution-requests') !== false);
+$isTeamPlanning = $pageId === 'team-planning'
+	|| ($pageId === '' && strpos($currentPage, '/team-planning') !== false);
 $isCompliance = $pageId === 'compliance'
 	|| str_starts_with($pageId, 'compliance-')
 	|| ($pageId === '' && strpos($currentPage, '/compliance') !== false);
@@ -136,13 +138,16 @@ $isAdminPolicyPage = $isAdminVacationLayers
 $isDashboard = $pageId === 'dashboard' ||
     ($pageId === '' && (strpos($currentPage, '/dashboard') !== false ||
     (!$isTimeEntries && !$isAbsences && !$isReports && !$isCompliance && !$isCalendar && !$isTimeline && !$isSettings &&
-        !$isSubstitutionRequests && !$isBusinessTrips && !$isAdmin && strpos($currentPage, '/apps/arbeitszeitcheck') !== false) && !$isManagerPage));
+        !$isSubstitutionRequests && !$isBusinessTrips && !$isTeamPlanning && !$isAdmin && strpos($currentPage, '/apps/arbeitszeitcheck') !== false) && !$isManagerPage));
 
 // Show Substitution requests link only when user has pending requests (where they are the substitute)
 $showSubstitutionLink = !empty($_['showSubstitutionLink']);
 
 // Show Manager link only when user can actually access the manager dashboard (admin or has team members)
 $showManagerLink = !empty($_['showManagerLink']);
+
+// FM-05: Team-Planung gated server-side (flag + scope) — never rendered when off.
+$showTeamPlanningLink = !empty($_['showTeamPlanningLink']);
 
 // Show Reports link only when the user can access manager features (manager dashboard) or is an admin.
 // This keeps the Reports area strictly limited to managers and administrators.
@@ -241,6 +246,16 @@ $businessTripsEnabledNav = array_key_exists('businessTripsEnabled', $_)
                     aria-label="<?php p($l->t('Go to business trips')); ?>">
                     <span class="azc-nav__icon" aria-hidden="true"><?php print_unescaped($azcNavIcon('briefcase')); ?></span>
                     <span><?php p($l->t('Business trips')); ?></span>
+                </a>
+            </li>
+            <?php endif; ?>
+            <?php if ($showTeamPlanningLink): ?>
+            <li class="<?php p($isTeamPlanning ? 'active' : ''); ?>" <?php p($isTeamPlanning ? 'aria-current="page"' : ''); ?>>
+                <a href="<?php p($urlGenerator->linkToRoute('arbeitszeitcheck.page.teamPlanning')); ?>"
+                    title="<?php p($l->t('Team planning: See who is absent and when vacation wishes overlap')); ?>"
+                    aria-label="<?php p($l->t('Go to team planning to see team absences and vacation wishes')); ?>">
+                    <span class="azc-nav__icon" aria-hidden="true"><?php print_unescaped($azcNavIcon('users')); ?></span>
+                    <span><?php p($l->t('Team planning')); ?></span>
                 </a>
             </li>
             <?php endif; ?>

@@ -39,8 +39,19 @@ final class AbsenceDecisionPolicy
 	public const ACTION_DECLINE_CANCEL_REQUEST = 'decline_cancel_request';
 	public const ACTION_APPROVE_CORRECTION_REQUEST = 'approve_correction_request';
 	public const ACTION_DECLINE_CORRECTION_REQUEST = 'decline_correction_request';
+	/** Owner converts a wish into a real request (planned → pending/substitute_pending). */
+	public const ACTION_PLANNED_SUBMIT = 'planned_submit';
+	/** Owner hard-deletes a wish — wishes are ephemera, no pipeline state. */
+	public const ACTION_PLANNED_DELETE = 'planned_delete';
 
-	/** @var list<string> */
+	/**
+	 * The 11 request-lifecycle decision actions. {@see blocksCalendar()}
+	 * deliberately iterates ONLY this list: a `planned` row denies all of
+	 * them, which is what keeps wishes non-blocking — adding the wish
+	 * actions here would silently make wishes occupy the calendar.
+	 *
+	 * @var list<string>
+	 */
 	public const ACTIONS = [
 		self::ACTION_MANAGER_APPROVE,
 		self::ACTION_MANAGER_REJECT,
@@ -55,12 +66,34 @@ final class AbsenceDecisionPolicy
 		self::ACTION_DECLINE_CORRECTION_REQUEST,
 	];
 
+	/**
+	 * Wish-tier owner actions — table cells exist for every status × wish
+	 * action (totality), but they are NOT decision actions: no queue feeds
+	 * from them and they must not influence calendar occupancy.
+	 *
+	 * @var list<string>
+	 */
+	public const WISH_ACTIONS = [
+		self::ACTION_PLANNED_SUBMIT,
+		self::ACTION_PLANNED_DELETE,
+	];
+
+	/** @var list<string> */
+	public const ALL_ACTIONS = [
+		...self::ACTIONS,
+		...self::WISH_ACTIONS,
+	];
+
 	// ── Deny codes (the user-facing contract — additive only, never renamed) ──
 	public const DENY_ALREADY_DECIDED = 'already_decided';
 	public const DENY_NOT_CANCELLABLE = 'not_cancellable';
 	public const DENY_NOT_AWAITING_SUBSTITUTE = 'not_awaiting_substitute';
 	public const DENY_NOT_APPROVED = 'not_approved';
 	public const DENY_UNKNOWN_STATUS = 'unknown_status';
+	/** A wish can never be decided through request-pipeline actions. */
+	public const DENY_NOT_REQUESTABLE = 'not_requestable';
+	/** Wish actions are legal only on `planned` rows. */
+	public const DENY_NOT_A_WISH = 'not_a_wish';
 
 	// ── Audit extras ─────────────────────────────────────────────────────
 	/**
@@ -101,6 +134,8 @@ final class AbsenceDecisionPolicy
 			self::ACTION_DECLINE_CANCEL_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 			self::ACTION_APPROVE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 			self::ACTION_DECLINE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
+			self::ACTION_PLANNED_SUBMIT => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
+			self::ACTION_PLANNED_DELETE => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
 		],
 		Absence::STATUS_SUBSTITUTE_PENDING => [
 			self::ACTION_MANAGER_APPROVE => ['allow' => true, 'target' => Absence::STATUS_APPROVED, 'audit' => 'absence_approved', 'substitute_stage_bypass' => true],
@@ -114,6 +149,8 @@ final class AbsenceDecisionPolicy
 			self::ACTION_DECLINE_CANCEL_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 			self::ACTION_APPROVE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 			self::ACTION_DECLINE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
+			self::ACTION_PLANNED_SUBMIT => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
+			self::ACTION_PLANNED_DELETE => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
 		],
 		Absence::STATUS_SUBSTITUTE_DECLINED => [
 			self::ACTION_MANAGER_APPROVE => ['allow' => true, 'target' => Absence::STATUS_APPROVED, 'audit' => 'absence_approved'],
@@ -127,6 +164,8 @@ final class AbsenceDecisionPolicy
 			self::ACTION_DECLINE_CANCEL_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 			self::ACTION_APPROVE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 			self::ACTION_DECLINE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
+			self::ACTION_PLANNED_SUBMIT => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
+			self::ACTION_PLANNED_DELETE => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
 		],
 		Absence::STATUS_APPROVED => [
 			self::ACTION_MANAGER_APPROVE => ['allow' => false, 'deny' => self::DENY_ALREADY_DECIDED],
@@ -140,6 +179,8 @@ final class AbsenceDecisionPolicy
 			self::ACTION_DECLINE_CANCEL_REQUEST => ['allow' => true, 'target' => Absence::STATUS_APPROVED, 'audit' => 'absence_cancel_request_declined'],
 			self::ACTION_APPROVE_CORRECTION_REQUEST => ['allow' => true, 'target' => Absence::STATUS_APPROVED, 'audit' => 'absence_correction_approved'],
 			self::ACTION_DECLINE_CORRECTION_REQUEST => ['allow' => true, 'target' => Absence::STATUS_APPROVED, 'audit' => 'absence_correction_declined'],
+			self::ACTION_PLANNED_SUBMIT => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
+			self::ACTION_PLANNED_DELETE => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
 		],
 		Absence::STATUS_REJECTED => [
 			self::ACTION_MANAGER_APPROVE => ['allow' => false, 'deny' => self::DENY_ALREADY_DECIDED],
@@ -153,6 +194,8 @@ final class AbsenceDecisionPolicy
 			self::ACTION_DECLINE_CANCEL_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 			self::ACTION_APPROVE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 			self::ACTION_DECLINE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
+			self::ACTION_PLANNED_SUBMIT => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
+			self::ACTION_PLANNED_DELETE => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
 		],
 		Absence::STATUS_CANCELLED => [
 			self::ACTION_MANAGER_APPROVE => ['allow' => false, 'deny' => self::DENY_ALREADY_DECIDED],
@@ -166,6 +209,30 @@ final class AbsenceDecisionPolicy
 			self::ACTION_DECLINE_CANCEL_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 			self::ACTION_APPROVE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
 			self::ACTION_DECLINE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_APPROVED],
+			self::ACTION_PLANNED_SUBMIT => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
+			self::ACTION_PLANNED_DELETE => ['allow' => false, 'deny' => self::DENY_NOT_A_WISH],
+		],
+		/* A wish is visible-but-not-actionable: every request-pipeline action
+		 * denies `not_requestable` (managers can never decide a wish), while
+		 * the owner-only wish actions are the only allowed transitions. All
+		 * lifecycle denies means {@see blocksCalendar()} stays false for
+		 * `planned` — wishes never occupy the calendar or trip overlap checks.
+		 * `planned_submit` target is the no-substitute default; the call site
+		 * upgrades to `substitute_pending` when a Vertretung is named. */
+		Absence::STATUS_PLANNED => [
+			self::ACTION_MANAGER_APPROVE => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_MANAGER_REJECT => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_OWNER_CANCEL => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_OWNER_CANCEL_BOOKED => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_OWNER_EDIT => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_SUBSTITUTE_APPROVE => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_SUBSTITUTE_DECLINE => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_APPROVE_CANCEL_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_DECLINE_CANCEL_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_APPROVE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_DECLINE_CORRECTION_REQUEST => ['allow' => false, 'deny' => self::DENY_NOT_REQUESTABLE],
+			self::ACTION_PLANNED_SUBMIT => ['allow' => true, 'target' => Absence::STATUS_PENDING, 'audit' => 'planned_submitted'],
+			self::ACTION_PLANNED_DELETE => ['allow' => true, 'audit' => 'planned_deleted'],
 		],
 	];
 
@@ -233,7 +300,7 @@ final class AbsenceDecisionPolicy
 	 */
 	public static function decidableStatuses(string $action): array
 	{
-		if (!in_array($action, self::ACTIONS, true)) {
+		if (!in_array($action, self::ALL_ACTIONS, true)) {
 			throw new \LogicException("Unknown absence decision action '$action'");
 		}
 		$out = [];

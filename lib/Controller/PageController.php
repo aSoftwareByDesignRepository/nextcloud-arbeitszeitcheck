@@ -489,7 +489,7 @@ class PageController extends Controller
 
 			// Get stats for sidebar
 			$timeEntryCount = $this->timeEntryMapper->countByUser($userId);
-			$absenceCount = $this->absenceMapper->countByUser($userId);
+			$absenceCount = $this->absenceMapper->countByUser($userId, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 
 			// Employee welcome: no time entries yet, and not dismissed.
 			// Admin setup card: separate flag, until that admin dismisses it.
@@ -829,7 +829,7 @@ class PageController extends Controller
 	#[NoCSRFRequired]
 	public function absences(): TemplateResponse
 	{
-		$this->registerFrontEndAssets('arbeitszeitcheck-main', 'absences', ['absences'], ['common/datepicker', 'common/table-pager', 'common/absence-sick-conversion', 'common/absence-cancel-request']);
+		$this->registerFrontEndAssets('arbeitszeitcheck-main', 'absences', ['absences'], ['common/datepicker', 'common/table-pager', 'common/absence-sick-conversion', 'common/absence-cancel-request', 'wishes']);
 		Util::addScript('arbeitszeitcheck', 'entitlement-explainer');
 		if ($this->specialEntitlementsEnabled()) {
 			Util::addScript('arbeitszeitcheck', 'absence-entitlements');
@@ -859,7 +859,7 @@ class PageController extends Controller
 				// ignore invalid dates
 			}
 		}
-		if (!empty($statusParam) && in_array($statusParam, \OCA\ArbeitszeitCheck\Db\Absence::STATUSES, true)) {
+		if (!empty($statusParam) && in_array($statusParam, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES, true)) {
 			$filters['status'] = $statusParam;
 		}
 
@@ -872,7 +872,7 @@ class PageController extends Controller
 				}));
 			}
 		} else {
-			$absences = $this->absenceMapper->findByUser($userId);
+			$absences = $this->absenceMapper->findByUser($userId, null, null, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 		}
 		if ($filterType !== '') {
 			$absences = array_values(array_filter($absences, static function ($absence) use ($filterType): bool {
@@ -887,7 +887,7 @@ class PageController extends Controller
 
 		// Get stats for sidebar (always from full list for consistent sidebar numbers)
 		$timeEntryCount = $this->timeEntryMapper->countByUser($userId);
-		$absenceCount = $this->absenceMapper->countByUser($userId);
+		$absenceCount = $this->absenceMapper->countByUser($userId, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 
 		// Calculate vacation stats: remaining and used for current year only.
 		// Only vacation (type=vacation) absences count; sick leave etc. are excluded.
@@ -925,11 +925,24 @@ class PageController extends Controller
 
 		$navFlags = $this->getNavigationFlags($userId);
 
+		// FM-06 Urlaubswünsche card: visible whenever wishes exist (disable-
+		// drift — the flag may be off while owned wishes must stay
+		// deletable); the create/convert CTAs render only when enabled.
+		$wishes = [];
+		$wishesEnabled = false;
+		try {
+			$wishes = $this->absenceService->listWishes($userId);
+			$wishesEnabled = $this->absenceService->plannedAbsencesEnabled();
+		} catch (\Throwable) {
+			$wishes = [];
+			$wishesEnabled = false;
+		}
+
 		$employeeHasAssignableManager = $this->teamResolver->hasAssignableManagerForEmployee($userId);
 		$useAppTeams = $this->teamResolver->useAppTeams();
 
 		// Pending requests count: must use full list so filter doesn't affect stats
-		$absencesForStats = ($filters === [] && $filterType === '') ? $absences : $this->absenceMapper->findByUser($userId);
+		$absencesForStats = ($filters === [] && $filterType === '') ? $absences : $this->absenceMapper->findByUser($userId, null, null, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 		$pendingCount = count(array_filter($absencesForStats, function ($a) {
 			return in_array($a->getStatus(), ['pending', 'substitute_pending'], true);
 		}));
@@ -1008,6 +1021,11 @@ class PageController extends Controller
 			// org currency for the request form's progressive-disclosure block.
 			'absenceSupplements' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::map($this->config),
 			'absenceCostCurrency' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::costCurrency($this->config),
+			// FM-06 wishes (Urlaubswünsche card).
+			'wishes' => $wishes,
+			'wishesEnabled' => $wishesEnabled,
+			'wishApiBase' => $this->urlGenerator->linkToRoute('arbeitszeitcheck.wish.index'),
+			'wishLimit' => \OCA\ArbeitszeitCheck\Service\AbsenceService::PLANNED_WISH_LIMIT,
 		];
 
 			$response = new TemplateResponse('arbeitszeitcheck', 'absences', $params);
@@ -1034,9 +1052,53 @@ class PageController extends Controller
 				'stats' => ['total_time_entries' => 0, 'total_absences' => 0, 'vacation_days_remaining' => 0, 'vacation_days_used_this_year' => 0, 'vacation_carryover_days' => 0, 'vacation_carryover_usable' => 0, 'vacation_carryover_expires_on' => null, 'vacation_carryover_locked_after_deadline' => false, 'vacation_annual_remaining' => 0, 'vacation_carryover_remaining' => 0, 'vacation_carryover_max_cap' => null, 'vacation_annual_entitlement' => 0, 'vacation_year' => (int)date('Y'), 'pending_requests' => 0],
 				'employeeHasAssignableManager' => true,
 				'useAppTeams' => false,
+				'wishes' => [],
+				'wishesEnabled' => false,
 			]);
 			return $this->configureCSP($response);
 		}
+	}
+
+	/**
+	 * Team planning page (FM-05) — month grid of team absences + wishes.
+	 * Flag-off and no-scope callers get the disabled-state template; the
+	 * API itself is independently gated (404 / 403), so the page never
+	 * becomes a data leak either way.
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function teamPlanning(): TemplateResponse
+	{
+		$this->registerFrontEndAssets('arbeitszeitcheck-main', 'team-planning', [], []);
+		Util::addScript('arbeitszeitcheck', 'team-planning');
+
+		$userId = $this->getUserId();
+		$navFlags = $this->getNavigationFlags($userId);
+
+		$enabled = false;
+		$hasAccess = false;
+		try {
+			$tps = \OCP\Server::get(\OCA\ArbeitszeitCheck\Service\TeamPlanningService::class);
+			$enabled = $tps->planningEnabled();
+			$hasAccess = $enabled && $tps->callerHasPlanningAccess($userId);
+		} catch (\Throwable $e) {
+			\OCP\Log\logger('arbeitszeitcheck')->warning('TeamPlanningService unavailable in PageController::teamPlanning: ' . $e->getMessage());
+		}
+
+		$params = $this->buildShellParams(
+			'team-planning',
+			$this->l10n->t('Team planning'),
+			$this->l10n->t('See who is absent and when vacation wishes overlap in your team'),
+			$navFlags,
+		) + [
+			'teamPlanningEnabled' => $enabled,
+			'teamPlanningAccess' => $hasAccess,
+			'teamPlanningApi' => $this->urlGenerator->linkToRoute('arbeitszeitcheck.teamPlanning.absences'),
+			'dismissedHints' => $this->dismissedHintIds($userId),
+		];
+
+		$response = new TemplateResponse('arbeitszeitcheck', 'team-planning', $params);
+		return $this->configureCSP($response);
 	}
 
 	/**
@@ -1172,7 +1234,7 @@ class PageController extends Controller
 
 			// Get stats for sidebar
 			$timeEntryCount = $this->timeEntryMapper->countByUser($userId);
-			$absenceCount = $this->absenceMapper->countByUser($userId);
+			$absenceCount = $this->absenceMapper->countByUser($userId, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 
 			$navFlags = $this->getNavigationFlags($userId);
 
@@ -1244,7 +1306,7 @@ class PageController extends Controller
 			}
 
 			$timeEntryCount = $this->timeEntryMapper->countByUser($userId);
-			$absenceCount = $this->absenceMapper->countByUser($userId);
+			$absenceCount = $this->absenceMapper->countByUser($userId, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 			$navFlags = $this->getNavigationFlags($userId);
 			$timeCapture = $this->timeCaptureMethodService->getSettings($userId);
 
@@ -1297,7 +1359,7 @@ class PageController extends Controller
 			$userId = $this->getUserId();
 
 			$timeEntryCount = $this->timeEntryMapper->countByUser($userId);
-			$absenceCount = $this->absenceMapper->countByUser($userId);
+			$absenceCount = $this->absenceMapper->countByUser($userId, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 			$navFlags = $this->getNavigationFlags($userId);
 
 			$params = $this->buildShellParams(
@@ -1401,7 +1463,7 @@ class PageController extends Controller
 		try {
 			$userId = $this->getUserId();
 			$timeEntryCount = $this->timeEntryMapper->countByUser($userId);
-			$absenceCount = $this->absenceMapper->countByUser($userId);
+			$absenceCount = $this->absenceMapper->countByUser($userId, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 			$navFlags = $this->getNavigationFlags($userId);
 
 			$shell = $this->buildShellParams(

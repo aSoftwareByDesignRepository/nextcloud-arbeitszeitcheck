@@ -91,6 +91,13 @@ class Absence extends Entity
 	public const STATUS_APPROVED = 'approved';
 	public const STATUS_REJECTED = 'rejected';
 	public const STATUS_CANCELLED = 'cancelled';
+	/**
+	 * Planurlaub / Urlaubswunsch — an owner-only, unapproved vacation wish.
+	 * Never enters the approval pipeline, never debits, never blocks the
+	 * calendar, and is excluded from every legacy list/export/feed by
+	 * explicit status allowlists (absence-planning-pack FM-06/FM-07).
+	 */
+	public const STATUS_PLANNED = 'planned';
 
 	/**
 	 * Canonical status enum — the single list every validator, filter
@@ -101,6 +108,23 @@ class Absence extends Entity
 	 * @var list<string>
 	 */
 	public const STATUSES = [
+		self::STATUS_PENDING,
+		self::STATUS_SUBSTITUTE_PENDING,
+		self::STATUS_SUBSTITUTE_DECLINED,
+		self::STATUS_APPROVED,
+		self::STATUS_REJECTED,
+		self::STATUS_CANCELLED,
+		self::STATUS_PLANNED,
+	];
+
+	/**
+	 * The six request-lifecycle statuses — everything except the wish tier.
+	 * Legacy lists, exports, feeds, reports and queues pin to this set;
+	 * `planned` rows surface only on the dedicated wish/planning surfaces.
+	 *
+	 * @var list<string>
+	 */
+	public const REQUEST_STATUSES = [
 		self::STATUS_PENDING,
 		self::STATUS_SUBSTITUTE_PENDING,
 		self::STATUS_SUBSTITUTE_DECLINED,

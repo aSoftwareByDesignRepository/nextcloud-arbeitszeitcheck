@@ -140,6 +140,7 @@ class ManagerController extends Controller
 		private readonly ?\OCA\ArbeitszeitCheck\Service\WorkforceSuiteConfig $workforceSuiteConfig = null,
 		private readonly ?OversightScopeService $oversightScope = null,
 		private readonly ?\OCA\ArbeitszeitCheck\Db\ComplianceViolationMapper $complianceViolationMapper = null,
+		private readonly ?\OCA\ArbeitszeitCheck\Service\TeamPlanningService $teamPlanningService = null,
 	) {
 		parent::__construct($appName, $request);
 		$this->absenceService = $absenceService;
@@ -365,6 +366,11 @@ class ManagerController extends Controller
 	private function oversightScope(): OversightScopeService
 	{
 		return $this->oversightScope ?? \OCP\Server::get(OversightScopeService::class);
+	}
+
+	private function teamPlanningService(): \OCA\ArbeitszeitCheck\Service\TeamPlanningService
+	{
+		return $this->teamPlanningService ?? \OCP\Server::get(\OCA\ArbeitszeitCheck\Service\TeamPlanningService::class);
 	}
 
 	/**
@@ -2049,7 +2055,7 @@ class ManagerController extends Controller
 
 			$status = $status !== null ? trim($status) : null;
 			$type = $type !== null ? trim($type) : null;
-			$allowedStatuses = Absence::STATUSES;
+			$allowedStatuses = Absence::REQUEST_STATUSES;
 			$allowedTypes = AbsenceTypeCatalog::all();
 			$statusFilter = ($status !== null && $status !== '' && in_array($status, $allowedStatuses, true)) ? $status : null;
 			$typeFilter = ($type !== null && $type !== '' && in_array($type, $allowedTypes, true)) ? $type : null;
@@ -2134,7 +2140,7 @@ class ManagerController extends Controller
 				$scopedUserIds,
 				$start,
 				$end,
-				$statusFilter,
+				$statusFilter ?? Absence::REQUEST_STATUSES,
 				$typeFilter,
 				$normalizedLimit,
 				$normalizedOffset
@@ -2143,7 +2149,7 @@ class ManagerController extends Controller
 				$scopedUserIds,
 				$start,
 				$end,
-				$statusFilter,
+				$statusFilter ?? Absence::REQUEST_STATUSES,
 				$typeFilter
 			);
 
@@ -3945,8 +3951,14 @@ class ManagerController extends Controller
 				$typeList = [$type];
 			}
 
+			if ($status !== null && !in_array($status, Absence::REQUEST_STATUSES, true)) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('Invalid status filter.'),
+				], Http::STATUS_BAD_REQUEST);
+			}
 			$teamUserIds = $this->getTeamMemberIds($managerId);
-			$absences = $this->absenceMapper->findByUsersAndDateRange($teamUserIds, $start, $end, $status, $typeList !== [] ? $typeList : null);
+			$absences = $this->absenceMapper->findByUsersAndDateRange($teamUserIds, $start, $end, $status ?? Absence::REQUEST_STATUSES, $typeList !== [] ? $typeList : null);
 
 			// Aggregate per member × type (server-side scope — never a client filter).
 			$agg = [];
@@ -4908,6 +4920,11 @@ class ManagerController extends Controller
 	/**
 	 * Get team absence calendar
 	 *
+	 * DEPRECATED (absence-planning-pack FM-04 / T-02): thin delegate kept for
+	 * one release. Now returns the same whitelisted manager payload as
+	 * GET /api/team-planning/absences — the `summary` field (which leaked
+	 * `reason`/`approverComment` to every manager-scope reader) is removed.
+	 * Clients should migrate to the team-planning endpoint.
 	 *
 	 * @param string|null $startDate Start date (Y-m-d format)
 	 * @param string|null $endDate End date (Y-m-d format)
@@ -4923,45 +4940,32 @@ class ManagerController extends Controller
 				return $accessResponse;
 			}
 
-			// Get actual team member IDs from Nextcloud groups
-			$teamUserIds = $this->getTeamMemberIds($managerId);
-
-			if (empty($teamUserIds)) {
-				return new JSONResponse([
-					'success' => true,
-					'absences' => []
-				]);
-			}
-
-			// Determine date range (default to current month)
-			$end = $endDate ? new \DateTime($endDate) : $this->timeZoneService->nowInStorage();
-			$start = $startDate ? new \DateTime($startDate) : clone $end;
-			if (!$startDate) {
-				$start->modify('first day of this month')->setTime(0, 0, 0);
-			}
-
-			$calendarData = [];
-
-			// Batched IN() — org-wide admin scope must not loop per user.
-			$absences = $this->absenceMapper->findByUsersAndDateRange($teamUserIds, $start, $end);
-
-			foreach ($absences as $absence) {
-				try {
-					$calendarData[] = [
-						'id' => $absence->getId(),
-						'userId' => $absence->getUserId(),
-						'displayName' => $this->getDisplayName($absence->getUserId()),
-						'type' => $absence->getType(),
-						'startDate' => ($absenceStart = $absence->getStartDate()) ? $absenceStart->format('Y-m-d') : null,
-						'endDate' => ($absenceEnd = $absence->getEndDate()) ? $absenceEnd->format('Y-m-d') : null,
-						'days' => $absence->getDays(),
-						'status' => $absence->getStatus(),
-						'summary' => $absence->getSummary()
-					];
-				} catch (\Throwable $e) {
-					\OCP\Log\logger('arbeitszeitcheck')->error('Error processing absence ' . $absence->getId() . ' in calendar data: ' . $e->getMessage(), ["exception" => $e]);
-					continue;
+			// Determine date range (default to current month). The delegate
+			// serves the same range contract as /api/team-planning/absences —
+			// strict dates + the 92-day span cap, never an unbounded
+			// whole-history pull (Momos 2026-12-17 finding).
+			try {
+				$end = $endDate ? new \DateTime($endDate) : $this->timeZoneService->nowInStorage();
+				$start = $startDate ? new \DateTime($startDate) : clone $end;
+				if (!$startDate) {
+					$start->modify('first day of this month')->setTime(0, 0, 0);
 				}
+			} catch (\Throwable) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $this->l10n->t('Invalid date range.'),
+					'error_code' => 'invalid_range',
+				], Http::STATUS_BAD_REQUEST);
+			}
+
+			try {
+				$calendarData = $this->teamPlanningService()->managerRowsFor($managerId, $start, $end);
+			} catch (BusinessRuleException $e) {
+				return new JSONResponse([
+					'success' => false,
+					'error' => $e->getMessage(),
+					'error_code' => $e->getReasonCode(),
+				], Http::STATUS_BAD_REQUEST);
 			}
 
 			return new JSONResponse([

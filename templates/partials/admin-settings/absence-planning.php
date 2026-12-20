@@ -140,6 +140,10 @@ $peerSummary = match ($peerVis) {
                         <label for="plannedAbsencesEnabled"><?php p($l->t('Let employees park tentative vacation wishes before requesting')); ?></label>
                     </div>
                     <p class="form-help"><?php p($l->t('Wishes are private drafts — they never enter the approval queue, balances, or exports.')); ?></p>
+                    <?php $azcOpenWishes = (int)($settings['openPlannedWishes'] ?? 0); ?>
+                    <?php if ($azcOpenWishes > 0): ?>
+                    <p class="form-help" role="status"><?php p($l->n('%n open vacation wish', '%n open vacation wishes', $azcOpenWishes)); ?></p>
+                    <?php endif; ?>
                 </div>
 
                     </div><!-- /.azc-card__body -->

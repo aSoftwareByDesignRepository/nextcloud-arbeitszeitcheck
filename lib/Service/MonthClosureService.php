@@ -419,7 +419,7 @@ class MonthClosureService
 		$end = clone $start;
 		$end->modify('last day of this month');
 		$end->setTime(23, 59, 59);
-		$absences = $this->absenceMapper->findByUserAndDateRange($targetUserId, $start, $end);
+		$absences = $this->absenceMapper->findByUserAndDateRange($targetUserId, $start, $end, Absence::REQUEST_STATUSES);
 		$blocking = [
 			Absence::STATUS_PENDING,
 			Absence::STATUS_SUBSTITUTE_PENDING,
@@ -641,7 +641,7 @@ class MonthClosureService
 
 		$report = $this->reportingService->generateMonthlyReport($monthDate, $userId);
 		$entries = $this->timeEntryMapper->findByUserAndDateRange($userId, $start, $end);
-		$absences = $this->absenceMapper->findByUserAndDateRange($userId, $start, $end);
+		$absences = $this->absenceMapper->findByUserAndDateRange($userId, $start, $end, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 
 		// Spec §9.10: open entries count only in live views — a finalized
 		// snapshot aggregates completed rows exclusively.

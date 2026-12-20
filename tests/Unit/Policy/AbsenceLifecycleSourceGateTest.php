@@ -78,6 +78,9 @@ class AbsenceLifecycleSourceGateTest extends TestCase
 			'getAbsencesByUser' => 'list-filter domain semantics',
 			// Auto-approval pipeline — feature op on pending rows.
 			'autoApprovePendingIfNoAssignableManager' => 'auto-approve feature op',
+			// Wish submit reuses the same post-create auto-approve rule as
+			// createAbsence (pending + no assignable manager → auto-approve).
+			'submitWish' => 'post-create feature logic (same as createAbsence)',
 			// CAS race re-check under the write transaction (spec allow-list).
 			'writeManagerCancellation' => 'CAS race re-check',
 			// Request-open guards — request-meta checks (spec allow-list);
@@ -92,6 +95,9 @@ class AbsenceLifecycleSourceGateTest extends TestCase
 			// Substitute coverage display filter + sort — domain filter, not a
 			// decision guard (which rows the substitute sees on their list).
 			'index' => 'coverage display domain filter',
+			// Reject forged status=planned on the legacy create route —
+			// input validation (spec: 400 invalid_status), not a row gate.
+			'storeInternal' => 'request-validation literal (forged status reject)',
 		],
 	];
 
@@ -171,9 +177,12 @@ class AbsenceLifecycleSourceGateTest extends TestCase
 		$this->assertArrayHasKey('validate', $bodies);
 		$this->assertStringContainsString('self::STATUSES', $bodies['validate']);
 		$this->assertStringNotContainsString('validStatuses', $bodies['validate']);
-		// Enum-complete filter whitelists consume the same const.
+		// Enum-complete filter whitelists consume the same const — pinned to
+		// REQUEST_STATUSES since FM-07: request surfaces must never see
+		// `planned` wishes, so the looser STATUSES is banned here.
 		foreach (['lib/Controller/ExportController.php', 'lib/Controller/ReportController.php', 'lib/Controller/ManagerController.php', 'lib/Controller/PageController.php'] as $ctl) {
-			$this->assertStringContainsString('Absence::STATUSES', $this->appFile($ctl), "$ctl must consume Absence::STATUSES for its status filter");
+			$this->assertStringContainsString('Absence::REQUEST_STATUSES', $this->appFile($ctl), "$ctl must pin Absence::REQUEST_STATUSES for its status filter");
+			$this->assertStringNotContainsString('Absence::STATUSES', $this->appFile($ctl), "$ctl must not consume the loose Absence::STATUSES (includes 'planned')");
 		}
 	}
 

@@ -52,10 +52,14 @@ const a11yRoutes = [
 	{ path: '/apps/arbeitszeitcheck/admin/settings/regional', role: 'ADMIN' },
 	{ path: '/apps/arbeitszeitcheck/admin/business-trips', role: 'ADMIN' },
 	{ path: '/apps/arbeitszeitcheck/admin/special-entitlements', role: 'ADMIN' },
+	// absence-planning pack: peer surface (or honest callout when no scope)
+	// and the manager month grid are different rendered personas — both cells.
+	{ path: '/apps/arbeitszeitcheck/team-planning', role: 'EMPLOYEE', tag: 'employee' },
+	{ path: '/apps/arbeitszeitcheck/team-planning', role: 'MANAGER', tag: 'manager' },
 ];
 
 for (const route of a11yRoutes) {
-	test(`a11y smoke: ${route.path}`, async ({ page }) => {
+	test(`a11y smoke: ${route.path}${route.tag ? ` (${route.tag})` : ''}`, async ({ page }) => {
 		await loginAs(page, route.role);
 		await gotoApp(page, route.path);
 		await page.waitForSelector('#azc-main-content', { timeout: 30000 });

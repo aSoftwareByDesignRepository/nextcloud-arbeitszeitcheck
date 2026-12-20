@@ -1039,6 +1039,8 @@ const ArbeitszeitCheckUtils = {
         return 'error';
       case 'cancelled':
         return 'secondary';
+      case 'planned':
+        return 'secondary';
       default:
         return 'secondary';
     }

@@ -1288,7 +1288,7 @@ class ExportControllerTest extends TestCase
 		$this->absenceMapper->method('countByUsersAndDateRange')->willReturn(1);
 		$this->absenceMapper->expects($this->once())
 			->method('findByUsersAndDateRange')
-			->with(['employee1'], $this->anything(), $this->anything(), null, null)
+			->with(['employee1'], $this->anything(), $this->anything(), Absence::REQUEST_STATUSES, null)
 			->willReturn([$this->makeScopedAbsence('employee1')]);
 
 		// Self-scope legacy mapper must not run for scoped exports.
@@ -1346,7 +1346,7 @@ class ExportControllerTest extends TestCase
 		$this->absenceMapper->method('countByUsersAndDateRange')->willReturn(1);
 		$this->absenceMapper->expects($this->once())
 			->method('findByUsersAndDateRange')
-			->with(['orguser1'], $this->anything(), $this->anything(), null, null)
+			->with(['orguser1'], $this->anything(), $this->anything(), Absence::REQUEST_STATUSES, null)
 			->willReturn([$this->makeScopedAbsence('orguser1')]);
 
 		$response = $this->controller->absences('csv', '2024-06-01', '2024-06-30', null, null, null, null, 'organization');

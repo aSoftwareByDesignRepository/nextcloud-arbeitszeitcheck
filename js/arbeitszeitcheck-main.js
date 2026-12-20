@@ -2439,14 +2439,29 @@
             const absencesUrl = this.config.apiUrl?.absences || this._buildApiPath('/apps/arbeitszeitcheck/api/absences');
             const holidaysUrl = this.config.apiUrl?.holidays || this._buildApiPath('/apps/arbeitszeitcheck/api/holidays');
 
-            // Load both time entries and absences in parallel
+            // Load both time entries and absences in parallel; the wishes
+            // fetch is a third, non-blocking leg — legacy /api/absences
+            // never returns status=planned rows.
             Promise.all([
                 this.fetchTimelineData(timeEntriesUrl),
-                this.fetchTimelineData(absencesUrl)
-            ]).then(([timeEntries, absences]) => {
+                this.fetchTimelineData(absencesUrl),
+                this.fetchTimelineData(this._buildApiPath('/apps/arbeitszeitcheck/api/wishes')).catch(() => null)
+            ]).then(([timeEntries, absences, wishesResponse]) => {
                 // Ensure we have arrays
                 const entries = Array.isArray(timeEntries) ? timeEntries : [];
-                const abs = Array.isArray(absences) ? absences : [];
+                const abs = Array.isArray(absences) ? absences.slice() : [];
+                (wishesResponse && Array.isArray(wishesResponse.wishes) ? wishesResponse.wishes : []).forEach((w) => {
+                    abs.push({
+                        id: w.id,
+                        type: 'vacation',
+                        status: 'planned',
+                        startDate: w.startDate,
+                        endDate: w.endDate,
+                        start_date: w.startDate,
+                        end_date: w.endDate,
+                        days: w.days,
+                    });
+                });
 
                 // Derive a safe date range from existing items (if any)
                 const allDates = [];
@@ -3013,6 +3028,9 @@
             if (status === 'pending') {
                 return l10n.statusPending || mainT('Pending');
             }
+            if (status === 'planned') {
+                return l10n.statusPlanned || mainT('Wish');
+            }
             return status;
         },
 
@@ -3043,7 +3061,7 @@
             if (status === 'rejected' || status === 'substitute_declined') {
                 return 'error';
             }
-            if (status === 'cancelled') {
+            if (status === 'cancelled' || status === 'planned') {
                 return 'secondary';
             }
             return 'warning';
@@ -3087,6 +3105,11 @@
         getAbsenceTypeModifierClass: function(absence) {
             if (absence && absence.role === 'substitute') {
                 return 'calendar-day-absence--coverage';
+            }
+            // FM-06: wishes keep their type tint but get the dotted
+            // "Wunsch" outline — shape first, never colour alone.
+            if (absence && absence.status === 'planned') {
+                return 'calendar-day-absence--planned';
             }
             const type = absence && absence.type ? String(absence.type) : 'other';
             if (type === 'vacation' || type === 'holiday') {
@@ -3243,7 +3266,7 @@
             const badgeClass = this.getAbsenceStatusBadgeClass(absence);
             const absenceIconName = this.getAbsenceIconName(absence);
             return `
-                <div class="timeline-item timeline-item--absence${isCoverage ? ' timeline-item--coverage' : ''}">
+                <div class="timeline-item timeline-item--absence${isCoverage ? ' timeline-item--coverage' : ''}${absence.status === 'planned' ? ' timeline-item--planned' : ''}">
                     <div class="timeline-item-icon">${azcIcon(absenceIconName, 'timeline-item-icon-svg')}</div>
                     <div class="timeline-item-content">
                         <div class="timeline-item-header">
@@ -3521,10 +3544,30 @@
                 this.fetchTimelineData(modelChangesPath, modelChangesParams).catch((err) => {
                     console.warn('ArbeitszeitCheck: model-change badge fetch failed', err);
                     return null;
-                })
-            ]).then(([timeEntries, absences, holidaysResponse, modelChangesResponse]) => {
+                }),
+                // FM-06: owner wishes come from /api/wishes — the legacy
+                // /api/absences endpoint never returns status=planned rows.
+                this.fetchTimelineData(this._buildApiPath('/apps/arbeitszeitcheck/api/wishes'), {}).catch(() => null)
+            ]).then(([timeEntries, absences, holidaysResponse, modelChangesResponse, wishesResponse]) => {
                 this.calendarData.timeEntries = Array.isArray(timeEntries) ? timeEntries : [];
-                this.calendarData.absences = Array.isArray(absences) ? absences : [];
+                const absenceRows = Array.isArray(absences) ? absences.slice() : [];
+                // Wish rows only carry startDate/endDate/note; shape them
+                // like absences (status=planned) so the renderers get the
+                // dotted "Wunsch" chip for free.
+                const wishRows = (wishesResponse && Array.isArray(wishesResponse.wishes))
+                    ? wishesResponse.wishes.map((w) => ({
+                        id: w.id,
+                        type: 'vacation',
+                        typeLabel: this.getAbsenceTypeLabel ? this.getAbsenceTypeLabel('vacation') : 'Vacation',
+                        status: 'planned',
+                        startDate: w.startDate,
+                        endDate: w.endDate,
+                        start_date: w.startDate,
+                        end_date: w.endDate,
+                        days: w.days,
+                    }))
+                    : [];
+                this.calendarData.absences = absenceRows.concat(wishRows);
                 // Extract holidays array robustly: {success,holidays}, {ocs:{data:{holidays}}}, or direct array
                 let holidaysArray = [];
                 if (Array.isArray(holidaysResponse)) {

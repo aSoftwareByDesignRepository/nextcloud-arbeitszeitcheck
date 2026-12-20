@@ -138,7 +138,7 @@ class AbsenceDecisionPolicyTest extends TestCase
 				);
 			}
 		}
-		foreach (Absence::STATUSES as $status) {
+		foreach (Absence::REQUEST_STATUSES as $status) {
 			if ($status === Absence::STATUS_APPROVED) {
 				continue;
 			}
@@ -154,6 +154,53 @@ class AbsenceDecisionPolicyTest extends TestCase
 					"$status/$request must deny not_approved"
 				);
 			}
+		}
+	}
+
+	/**
+	 * FM-06/AC-3: a wish is visible-but-not-actionable — every lifecycle
+	 * action denies `not_requestable` (a manager can never decide a wish),
+	 * and because every cell denies, {@see blocksCalendar()} keeps wishes
+	 * out of overlap checks and calendar occupancy.
+	 */
+	public function testPlannedStatusIsRequestInert(): void
+	{
+		foreach (AbsenceDecisionPolicy::ACTIONS as $action) {
+			$this->assertFalse(
+				AbsenceDecisionPolicy::allows(Absence::STATUS_PLANNED, $action),
+				"planned/$action must never allow a lifecycle transition"
+			);
+			$this->assertSame(
+				AbsenceDecisionPolicy::DENY_NOT_REQUESTABLE,
+				AbsenceDecisionPolicy::denyCode(Absence::STATUS_PLANNED, $action),
+				"planned/$action must deny not_requestable"
+			);
+		}
+		$this->assertFalse(
+			in_array(Absence::STATUS_PLANNED, AbsenceDecisionPolicy::blockingStatuses(), true),
+			'planned must never be a blocking status'
+		);
+	}
+
+	/** FM-06: wish actions are allow-only on `planned`, denied elsewhere. */
+	public function testWishActionsArePlannedOnly(): void
+	{
+		$this->assertTrue(AbsenceDecisionPolicy::allows(Absence::STATUS_PLANNED, AbsenceDecisionPolicy::ACTION_PLANNED_SUBMIT));
+		$this->assertSame(Absence::STATUS_PENDING, AbsenceDecisionPolicy::targetStatus(Absence::STATUS_PLANNED, AbsenceDecisionPolicy::ACTION_PLANNED_SUBMIT));
+		$this->assertSame('planned_submitted', AbsenceDecisionPolicy::auditAction(Absence::STATUS_PLANNED, AbsenceDecisionPolicy::ACTION_PLANNED_SUBMIT));
+		$this->assertTrue(AbsenceDecisionPolicy::allows(Absence::STATUS_PLANNED, AbsenceDecisionPolicy::ACTION_PLANNED_DELETE));
+		$this->assertSame('planned_deleted', AbsenceDecisionPolicy::auditAction(Absence::STATUS_PLANNED, AbsenceDecisionPolicy::ACTION_PLANNED_DELETE));
+		foreach (Absence::REQUEST_STATUSES as $status) {
+			$this->assertSame(
+				AbsenceDecisionPolicy::DENY_NOT_A_WISH,
+				AbsenceDecisionPolicy::denyCode($status, AbsenceDecisionPolicy::ACTION_PLANNED_SUBMIT),
+				"$status must deny planned_submit with not_a_wish"
+			);
+			$this->assertSame(
+				AbsenceDecisionPolicy::DENY_NOT_A_WISH,
+				AbsenceDecisionPolicy::denyCode($status, AbsenceDecisionPolicy::ACTION_PLANNED_DELETE),
+				"$status must deny planned_delete with not_a_wish"
+			);
 		}
 	}
 

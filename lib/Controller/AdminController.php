@@ -2075,6 +2075,7 @@ class AdminController extends Controller
 				['off', 'busy', 'typed'], true) ? $pv : 'off',
 			'teamAbsencePeerGroups' => json_decode($this->appConfig->getAppValueString(Constants::CONFIG_TEAM_ABSENCE_PEER_GROUPS, '[]'), true) ?: [],
 			'plannedAbsencesEnabled' => $this->appConfig->getAppValueString(Constants::CONFIG_PLANNED_ABSENCES_ENABLED, '0') === '1',
+				'openPlannedWishes' => $this->openPlannedWishCount(),
 			'absenceSupplementRows' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::adminRows($this->appConfig, $this->l10n),
 			'defaultWorkingHours' => (float)$this->appConfig->getAppValueString('default_working_hours', '8'),
 			'vacationCarryoverExpiryMonth' => max(1, min(12, (int)$this->appConfig->getAppValueString(Constants::CONFIG_VACATION_CARRYOVER_EXPIRY_MONTH, '3'))),
@@ -2292,6 +2293,19 @@ class AdminController extends Controller
 		$country = strtoupper(trim($this->appConfig->getAppValueString('country', RegionRegistry::COUNTRY_DE)));
 
 		return RegionRegistry::isSupportedCountry($country) ? $country : RegionRegistry::COUNTRY_DE;
+	}
+
+	/**
+	 * Open-wish residue for the admin "Absence planning" card (FM-06
+	 * disable-drift): "N verbleibende Urlaubswünsche" before disabling.
+	 */
+	private function openPlannedWishCount(): int
+	{
+		try {
+			return \OCP\Server::get(\OCA\ArbeitszeitCheck\Db\AbsenceMapper::class)->countPlanned();
+		} catch (\Throwable) {
+			return 0;
+		}
 	}
 
 	/** Stored auto clock-out hour normalised to 0–23 for GET payloads. */
@@ -4037,6 +4051,7 @@ class AdminController extends Controller
 					['off', 'busy', 'typed'], true) ? $pv : 'off',
 				'teamAbsencePeerGroups' => json_decode($this->appConfig->getAppValueString(Constants::CONFIG_TEAM_ABSENCE_PEER_GROUPS, '[]'), true) ?: [],
 				'plannedAbsencesEnabled' => $this->appConfig->getAppValueString(Constants::CONFIG_PLANNED_ABSENCES_ENABLED, '0') === '1',
+				'openPlannedWishes' => $this->openPlannedWishCount(),
 				'absenceSupplementRows' => \OCA\ArbeitszeitCheck\Support\AbsenceSupplementPolicy::adminRows($this->appConfig, $this->l10n),
 				'defaultWorkingHours' => (float)$this->appConfig->getAppValueString('default_working_hours', '8'),
 				'vacationCarryoverExpiryMonth' => max(1, min(12, (int)$this->appConfig->getAppValueString(Constants::CONFIG_VACATION_CARRYOVER_EXPIRY_MONTH, '3'))),

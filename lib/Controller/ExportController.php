@@ -379,7 +379,8 @@ class ExportController extends Controller
 		// `types`/`statuses` are CSV multi-select counterparts of `type`/`status`
 		// (payroll handoff: e.g. exclude sick_leave). Mixing singular+plural of
 		// the same dimension is ambiguous → 400 (cecilienstift pack spec §9.3).
-		$allowedStatuses = \OCA\ArbeitszeitCheck\Db\Absence::STATUSES;
+		// Planned wishes never enter exports — allowlist pinned to request statuses.
+		$allowedStatuses = \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES;
 		$status = $status !== null ? trim($status) : '';
 		if ($status !== '' && !in_array($status, $allowedStatuses, true)) {
 			return new JSONResponse([
@@ -439,7 +440,8 @@ class ExportController extends Controller
 			// Get absences from database
 			if ($isSelfExport) {
 				// Legacy path: single-user mapper call, unchanged output columns.
-				$absences = $this->absenceMapper->findByUserAndDateRange($actorUid, $start, $end);
+				// Pinned to request statuses so `planned` wishes never export.
+				$absences = $this->absenceMapper->findByUserAndDateRange($actorUid, $start, $end, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 				if ($statusList !== [] || $typeList !== []) {
 					$absences = array_values(array_filter($absences, static function ($a) use ($statusList, $typeList): bool {
 						return ($statusList === [] || in_array($a->getStatus(), $statusList, true))
@@ -449,7 +451,7 @@ class ExportController extends Controller
 			} else {
 				// Scoped export: fail loud instead of silently truncating payroll data.
 				$rowCount = $this->absenceMapper->countByUsersAndDateRange(
-					$scopeUserIds, $start, $end, $statusList !== [] ? $statusList : null, $typeList !== [] ? $typeList : null
+					$scopeUserIds, $start, $end, $statusList !== [] ? $statusList : \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES, $typeList !== [] ? $typeList : null
 				);
 				if ($rowCount > Constants::MAX_EXPORT_ROWS) {
 					return new JSONResponse([
@@ -458,7 +460,7 @@ class ExportController extends Controller
 					], Http::STATUS_BAD_REQUEST);
 				}
 				$absences = $this->absenceMapper->findByUsersAndDateRange(
-					$scopeUserIds, $start, $end, $statusList !== [] ? $statusList : null, $typeList !== [] ? $typeList : null
+					$scopeUserIds, $start, $end, $statusList !== [] ? $statusList : \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES, $typeList !== [] ? $typeList : null
 				);
 			}
 

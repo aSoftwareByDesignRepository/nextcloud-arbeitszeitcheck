@@ -5,6 +5,109 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.13.8 - 2026-12-20
+
+### Fixed
+
+- Release packaging: bundled runtime assets (`js/vendor`, `css/vendor`, public docs) are no longer dropped from the archive; the build now fails if any runtime file is missing.
+- trim summaries to app store 128-char XSD limit
+- restore DACH scope claim in de store summary
+- neutralize display-name header injection + tighten outlook-ical edge cases
+- resync self-contained dropzone focus ring
+- complete adminSettingsRevision CAS round-trip
+- repair r99 visual rejection copy and chrome
+- beat attention list disc cascade
+- Fix table empty-state wrapping and attention markers
+- hide attention machine kind accessibly
+- restore transfer disclosure affordance
+- restore transfer disclosure touch targets
+- complete and fix Chinese (zh_CN/zh_TW) translations
+- repair leave-rule explanation translations
+
+### Added
+
+- register reset-recorded-data occ command
+
+### Changed
+
+- resync contract test (architecture-tolerant shell asset check)
+- sync pending worktree changes
+- resync config-transfer
+- commit pending worktree changes
+- resync app-feedback, config-transfer and support-us consumer copies
+- import table catalog in backup integrity test
+- resync config-transfer hidden-input pin
+- measure transfer disclosure state transition
+- bind mutation oracles to independent rereads
+- enable correction policy in oracle spec
+- restore absence cancel request app constant
+- resync shared engine (apply locks released post-commit, REPLACE wipe in locked window)
+- budget residual oracle sweep for serialized logins
+- use a reset dedicated user for widget clock oracles
+- allow residual oracle sweep to finish
+- complete r102 oracle harness correlation
+- enrich write-oracle traces with sanitized payloads
+- rewrite ZH-Hant app-store texts (summary/description)
+- rewrite ZH app-store texts (summary/description)
+- rewrite RU app-store texts (summary/description)
+- rewrite TR app-store texts (summary/description)
+- rewrite NB app-store texts (summary/description)
+- rewrite DA app-store texts (summary/description)
+- rewrite SV app-store texts (summary/description)
+- rewrite PT app-store texts (summary/description)
+
+## Unreleased
+
+### Added
+
+- Team planning view (FM-04/05): `GET /api/team-planning/absences` with
+  manager and peer scopes, field whitelists, 92-day range guard and
+  200-row pagination; `/team-planning` page with month grid
+  (approved solid / requested hatched / wish dotted), person + status
+  filters, mobile card list and a dismissable coach card; nav link gated
+  server-side on flag + scope.
+- Vacation wishes / Planurlaub (FM-06): `POST|GET /api/wishes`,
+  `POST /api/wishes/{id}/submit`, `DELETE /api/wishes/{id}` — wishes are
+  `status=planned` rows that never enter approval, balances, exports or
+  overlap checks; natural-key idempotent create, 25-open-wish cap,
+  CAS-guarded in-place submit (same row keeps id + createdAt), expired
+  wishes flagged; wishes card on the absences page, dotted "Wunsch"
+  markers on the owner's calendar and timeline.
+- Disable-drift: flag off blocks new wishes and hides them in team
+  planning while existing wishes stay owner-visible and deletable; admin
+  settings show the open-wish residue counter.
+
+### Changed
+
+- `Absence::STATUS_PLANNED` + `REQUEST_STATUSES`: every request-pipeline
+  consumer (lists, exports, reports, closures, crediting, background
+  jobs) is pinned to the request-status allow-list — planned rows can
+  never leak (FM-07). GDPR export deliberately unpinned (Art. 20).
+- `GET /api/manager/absence-calendar` now delegates to the hardened
+  team-planning payload — the legacy `summary`/`reason` leak is removed
+  (documented behaviour change, spec T-02).
+- `GET /api/absences` (+ `index_api`/`indexApi` aliases) now carries
+  `#[NoCSRFRequired]` like every other read-only API endpoint — session
+  CSRF still applies to cookie sessions; app-password/basic-auth clients
+  (mobile companion, scripts) can read the list again.
+- Momos hardening (2026-12-17 audit): the legacy
+  `GET /api/manager/absence-calendar` delegate now enforces the same
+  strict-date + 92-day span bound as `/api/team-planning/absences`
+  (400 `invalid_range`, was unbounded); wish mutations carry
+  `#[UserRateLimit]` (create/delete 20/min, submit 10/min); wish submit
+  refuses non-vacation planned rows with uniform 404.
+
+## 1.13.7 - 2026-12-17
+
+### Fixed
+
+- trim summaries to app store 128-char XSD limit
+- restore DACH scope claim in de store summary
+
+### Changed
+
+- resync contract test (architecture-tolerant shell asset check)
+
 ## 1.13.6 - 2026-12-17
 
 ### Fixed

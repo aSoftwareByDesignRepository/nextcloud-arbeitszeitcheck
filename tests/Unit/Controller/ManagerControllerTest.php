@@ -201,6 +201,19 @@ class ManagerControllerTest extends TestCase
 		$this->timeEntryMapper = $this->createMock(TimeEntryMapper::class);
 		$this->urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->config = $this->createMock(IConfig::class);
+
+		$this->teamPlanningService = new \OCA\ArbeitszeitCheck\Service\TeamPlanningService(
+			$this->absenceMapper,
+			$this->permissionService,
+			$this->teamResolver,
+			$this->oversightScopeService,
+			$this->teamMemberMapper,
+			$this->teamMapper,
+			$this->userManager,
+			$this->createMock(\OCP\IGroupManager::class),
+			$this->config,
+			$this->l10n,
+		);
 		$this->permissionService->method('canAccessManagerDashboard')
 			->willReturnCallback(function (string $userId): bool {
 				return $this->canAccessManagerDashboard;
@@ -284,6 +297,7 @@ class ManagerControllerTest extends TestCase
 			null,
 			$this->oversightScopeService,
 			$this->complianceViolationMapper,
+			$this->teamPlanningService,
 		);
 	}
 
@@ -1225,6 +1239,27 @@ class ManagerControllerTest extends TestCase
 		$this->assertTrue($data['success']);
 		$this->assertArrayHasKey('absences', $data);
 		$this->assertCount(1, $data['absences']);
+	}
+
+	/**
+	 * Momos 2026-12-17 finding 1: the delegate must refuse spans beyond the
+	 * planning bound (and unparsable dates) with a 400 — no unbounded pull.
+	 */
+	public function testGetTeamAbsenceCalendarRejectsOutOfBoundRange(): void
+	{
+		$managerId = 'manager1';
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn($managerId);
+		$this->userSession->method('getUser')->willReturn($user);
+		$this->teamResolver->method('getTeamMemberIds')->with($managerId)->willReturn(['employee1']);
+
+		foreach ([['1990-01-01', '2100-12-31'], ['2026-01-01', '2026-06-01'], ['garbage', '2026-06-01']] as [$from, $to]) {
+			$response = $this->controller->getTeamAbsenceCalendar($from, $to);
+			$data = $response->getData();
+			$this->assertFalse($data['success'], "$from..$to must be refused");
+			$this->assertSame(400, $response->getStatus());
+			$this->assertSame('invalid_range', $data['error_code']);
+		}
 	}
 
 	/**
@@ -2855,6 +2890,7 @@ class ManagerControllerTest extends TestCase
 			null,
 			$this->oversightScopeService,
 			$this->complianceViolationMapper,
+			$this->teamPlanningService,
 		);
 
 		$response = $controller->getPeopleOverview(null, 2026);
@@ -2917,6 +2953,7 @@ class ManagerControllerTest extends TestCase
 			null,
 			$this->oversightScopeService,
 			$this->complianceViolationMapper,
+			$this->teamPlanningService,
 		);
 
 		$response = $controller->getPeopleOverview(null, 2026);
@@ -2989,6 +3026,7 @@ class ManagerControllerTest extends TestCase
 			null,
 			$this->oversightScopeService,
 			$this->complianceViolationMapper,
+			$this->teamPlanningService,
 		);
 
 		$response = $controller->getPeopleOverview(null, 2026);

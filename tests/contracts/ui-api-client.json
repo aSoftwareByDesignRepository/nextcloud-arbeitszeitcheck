@@ -1727,6 +1727,70 @@
           ]
         }
       ]
+    },
+    {
+      "id": "absence-wish-pipeline",
+      "param": "start_date / end_date / note / expectedUpdatedAt",
+      "description": "FM-06 Urlaubswunsch: POST /api/wishes requires start_date+end_date (future, span<=62d, note<=500); POST /api/wishes/{id}/submit requires expectedUpdatedAt CAS token (409 conflict otherwise); DELETE frees a wish (works flag-off). status=planned on the legacy /api/absences store is rejected 400 invalid_status.",
+      "errorCodes": [
+        "invalid_range",
+        "note_too_long",
+        "planned_wish_limit_reached",
+        "planned_absences_disabled",
+        "invalid_status",
+        "conflict"
+      ],
+      "server": [
+        {
+          "file": "lib/Controller/WishController.php",
+          "needles": [
+            "createWish",
+            "submitWish",
+            "deleteWish",
+            "expectedUpdatedAt"
+          ]
+        },
+        {
+          "file": "lib/Service/AbsenceService.php",
+          "needles": [
+            "planned_wish_limit_reached",
+            "PLANNED_WISH_LIMIT",
+            "PLANNED_WISH_MAX_SPAN_DAYS",
+            "assertPlannedAbsencesEnabled"
+          ]
+        },
+        {
+          "file": "lib/Controller/AbsenceController.php",
+          "needles": [
+            "invalid_status",
+            "STATUS_PLANNED"
+          ]
+        }
+      ],
+      "web": [
+        {
+          "file": "templates/absences.php",
+          "needles": [
+            "id=\"azc-wish-form\"",
+            "id=\"wish-start-date\"",
+            "id=\"wish-end-date\"",
+            "id=\"wish-note\"",
+            "azc-wish-submit",
+            "azc-wish-delete"
+          ]
+        },
+        {
+          "file": "js/wishes.js",
+          "needles": [
+            "start_date",
+            "end_date",
+            "/submit",
+            "DELETE"
+          ]
+        }
+      ],
+      "mobile": null,
+      "mobileReason": "Companion wish surface not in Slice C scope — spec marks wishes web-first; companion can consume GET /api/wishes later."
     }
   ]
 }

@@ -242,7 +242,7 @@ class PaidAbsencePlannedHoursCreditService
 			return $result;
 		}
 
-		$absences = $this->absenceMapper->findByUserAndDateRange($userId, $rangeStart, $rangeEnd);
+		$absences = $this->absenceMapper->findByUserAndDateRange($userId, $rangeStart, $rangeEnd, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES);
 		$leaveEffectsOn = $this->isLeaveEffectsEnabled();
 		/** @var array<string, array<int, array{absence: Absence, produced: array<string, array{0: float, 1: float}>}>> */
 		$candidates = [
@@ -585,7 +585,7 @@ class PaidAbsencePlannedHoursCreditService
 	): array {
 		$perAbsence = [];
 
-		foreach ($this->absenceMapper->findByUserAndDateRange($userId, $rangeStart, $rangeEnd) as $absence) {
+		foreach ($this->absenceMapper->findByUserAndDateRange($userId, $rangeStart, $rangeEnd, \OCA\ArbeitszeitCheck\Db\Absence::REQUEST_STATUSES) as $absence) {
 			if (!$absence instanceof Absence) {
 				continue;
 			}

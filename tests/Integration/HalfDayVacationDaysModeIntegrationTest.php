@@ -171,12 +171,19 @@ final class HalfDayVacationDaysModeIntegrationTest extends TestCase
 		$alloc = \OCP\Server::get(VacationAllocationService::class);
 
 		// Pick a weekday at least 14 days ahead to avoid month-closure / past edges.
+		// Skip statutory/company holidays (e.g. New Year window): the half-day
+		// rule requires a *full* working day, so a holiday-weighted day is not
+		// bookable and would flake this test on calendar date alone.
+		$holidayService = \OCP\Server::get(\OCA\ArbeitszeitCheck\Service\HolidayService::class);
+		$bookable = fn (\DateTimeImmutable $d): bool =>
+			(int)$d->format('N') <= 5
+			&& $holidayService->getHolidayWeightForUser($this->uid, \DateTime::createFromImmutable($d)) < 0.001;
 		$day = new \DateTimeImmutable('tomorrow');
-		while ((int)$day->format('N') > 5) {
+		while (!$bookable($day)) {
 			$day = $day->modify('+1 day');
 		}
 		$day = $day->modify('+14 days');
-		while ((int)$day->format('N') > 5) {
+		while (!$bookable($day)) {
 			$day = $day->modify('+1 day');
 		}
 		$ymd = $day->format('Y-m-d');

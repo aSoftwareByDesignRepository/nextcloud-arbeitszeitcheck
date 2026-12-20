@@ -228,5 +228,148 @@
 		return { el: host, close: close };
 	}
 
-	window.CheckViewComponents = { bindListFilter: bindListFilter, pillGroup: pillGroup, listFetch: listFetch, kebabMenu: kebabMenu };
+	/* Forgiving multi-value field: the visible text input is the no-JS source
+	   of truth; with JS the committed values move to a hidden input and render
+	   as removable chips. Commits on Add, Enter, comma, blur and on the owning
+	   form's submit, so typed text is never lost. Prefix-free: classes and
+	   messages come from the caller.
+	   cfg = {input, list, addButton, live?, error?, validate?(term)->bool,
+	          messages:{invalid(term), selected(count), remove(term)},
+	          classes?:{chip,label,remove}} */
+	function chipsField(cfg) {
+		var input = cfg.input;
+		var list = cfg.list;
+		var addBtn = cfg.addButton;
+		var noop = { values: function () { return []; }, commit: function () { return []; } };
+		if (!input || !list || !addBtn) { return noop; }
+		var cls = cfg.classes || {};
+		var chipClass = cls.chip || 'chip';
+		var labelClass = cls.label || 'chip__label';
+		var removeClass = cls.remove || 'chip__remove';
+		var messages = cfg.messages || {};
+		var validate = cfg.validate || function () { return true; };
+		function msg(name, arg) {
+			return typeof messages[name] === 'function' ? messages[name](arg) : (messages[name] || '');
+		}
+
+		function parse(value) {
+			var seen = {};
+			var out = [];
+			String(value || '').split(/[\s,]+/).forEach(function (term) {
+				term = term.trim();
+				if (!term) { return; }
+				var key = term.toLowerCase();
+				if (seen[key]) { return; }
+				seen[key] = true;
+				out.push(term);
+			});
+			return out;
+		}
+
+		var values = parse(input.value);
+		var hidden = document.createElement('input');
+		hidden.type = 'hidden';
+		hidden.name = input.name;
+		hidden.value = values.join(', ');
+		input.removeAttribute('name');
+		input.value = '';
+		input.parentNode.insertBefore(hidden, input);
+
+		function say() {
+			if (cfg.live) { cfg.live.textContent = msg('selected', values.length); }
+		}
+
+		function showError(invalid) {
+			if (!cfg.error) { return; }
+			if (!invalid.length) {
+				cfg.error.hidden = true;
+				cfg.error.textContent = '';
+				input.removeAttribute('aria-invalid');
+				return;
+			}
+			cfg.error.hidden = false;
+			cfg.error.textContent = msg('invalid', invalid[0]);
+			input.setAttribute('aria-invalid', 'true');
+		}
+
+		function render(focusIndex) {
+			list.textContent = '';
+			values.forEach(function (value, index) {
+				var chip = document.createElement('li');
+				chip.className = chipClass;
+				var label = document.createElement('span');
+				label.className = labelClass;
+				label.textContent = value;
+				var remove = document.createElement('button');
+				remove.type = 'button';
+				remove.className = removeClass;
+				remove.setAttribute('aria-label', msg('remove', value));
+				remove.textContent = '\u00d7';
+				remove.addEventListener('click', function () {
+					values = values.filter(function (v) { return v !== value; });
+					hidden.value = values.join(', ');
+					render(index);
+					say();
+				});
+				chip.appendChild(label);
+				chip.appendChild(remove);
+				list.appendChild(chip);
+			});
+			if (focusIndex !== undefined) {
+				var buttons = list.querySelectorAll('.' + removeClass);
+				if (buttons[focusIndex]) { buttons[focusIndex].focus(); } else { input.focus(); }
+			}
+		}
+
+		function commit(text) {
+			var invalid = [];
+			var known = {};
+			values.forEach(function (v) { known[v.toLowerCase()] = true; });
+			parse(text).forEach(function (term) {
+				if (!validate(term)) { invalid.push(term); return; }
+				if (!known[term.toLowerCase()]) {
+					known[term.toLowerCase()] = true;
+					values.push(term);
+				}
+			});
+			hidden.value = values.join(', ');
+			render();
+			say();
+			showError(invalid);
+			hidden.dispatchEvent(new Event('change', { bubbles: true }));
+			return invalid;
+		}
+
+		function takeInput() {
+			var invalid = commit(input.value);
+			input.value = invalid.join(', ');
+			input.focus();
+		}
+
+		addBtn.addEventListener('click', takeInput);
+		input.addEventListener('keydown', function (ev) {
+			if (ev.key === 'Enter') { ev.preventDefault(); takeInput(); }
+		});
+		input.addEventListener('input', function () {
+			if (input.value.indexOf(',') === -1) { return; }
+			var parts = input.value.split(',');
+			var tail = parts.pop();
+			commit(parts.join(','));
+			input.value = tail.replace(/^\s+/, '');
+		});
+		input.addEventListener('blur', function () {
+			if (input.value.trim() !== '') { takeInput(); }
+		});
+		if (hidden.form) {
+			hidden.form.addEventListener('submit', function (ev) {
+				var invalid = commit(input.value);
+				input.value = invalid.join(', ');
+				if (invalid.length) { ev.preventDefault(); input.focus(); }
+			});
+		}
+		render();
+		return { values: function () { return values.slice(); }, commit: commit };
+	}
+
+	window.CheckViewComponents = { bindListFilter: bindListFilter, pillGroup: pillGroup, listFetch: listFetch, kebabMenu: kebabMenu, chipsField: chipsField };
 }());

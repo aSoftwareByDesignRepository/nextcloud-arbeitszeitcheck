@@ -304,7 +304,7 @@
 		const syncName = () => {
 			const f = input.files && input.files[0];
 			if (nameEl) {
-				nameEl.textContent = f ? f.name : t('or drag and drop the .nctransfer file here');
+				nameEl.textContent = f ? f.name : t('Pick a transfer file, enter its passphrase, review the preview — then confirm. Nothing is written before you confirm.');
 				nameEl.classList.toggle(P + '-transfer-dropzone__subtitle--has-file', !!f);
 			}
 		};

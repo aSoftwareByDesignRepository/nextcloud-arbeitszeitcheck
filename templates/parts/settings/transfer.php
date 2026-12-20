@@ -106,8 +106,8 @@ $lastReceipt = is_array($_['transferLastReceipt'] ?? null) ? $_['transferLastRec
 				aria-describedby="azc-transfer-file-name">
 				<?php /* IconCatalog 'upload' is not synced into every consumer — inline the same Lucide stroke. */ ?>
 				<svg class="azc-transfer-dropzone__icon" aria-hidden="true" focusable="false" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
-				<span class="azc-transfer-dropzone__title"><?php p($l->t('Click to choose a transfer file')); ?></span>
-				<span class="azc-transfer-dropzone__subtitle" id="azc-transfer-file-name" role="status" aria-live="polite"><?php p($l->t('or drag and drop the .nctransfer file here')); ?></span>
+				<span class="azc-transfer-dropzone__title"><?php p($l->t('Transfer file')); ?></span>
+				<span class="azc-transfer-dropzone__subtitle" id="azc-transfer-file-name" role="status" aria-live="polite"><?php p($l->t('Pick a transfer file, enter its passphrase, review the preview — then confirm. Nothing is written before you confirm.')); ?></span>
 			</div>
 			<input type="file" id="azc-transfer-file" name="file" accept=".nctransfer,application/json" class="azc-visually-hidden" tabindex="-1">
 		</div>

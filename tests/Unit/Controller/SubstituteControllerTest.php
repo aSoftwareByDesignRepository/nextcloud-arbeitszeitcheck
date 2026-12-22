@@ -438,6 +438,10 @@ class SubstituteControllerTest extends TestCase
 	{
 		$this->mockAuthenticatedUser('substitute1');
 		$absence = $this->substitutionAbsence('employee1', 'substitute1', Absence::STATUS_SUBSTITUTE_PENDING);
+		// Slice A supplements are approval context the Vertretung may see.
+		$absence->setTransportMode('company_car');
+		$absence->setEstimatedCostAmount(123.45);
+		$absence->setEstimatedCostCurrency('EUR');
 		$this->absenceMapper->expects($this->once())
 			->method('find')
 			->with(42)
@@ -461,6 +465,11 @@ class SubstituteControllerTest extends TestCase
 		$this->assertArrayNotHasKey('approverComment', $data['request']);
 		$this->assertArrayNotHasKey('approvedBy', $data['request']);
 		$this->assertArrayNotHasKey('cancelRequestReason', $data['request']);
+		// Slice A: supplements travel with the substitute-facing detail.
+		$this->assertSame('company_car', $data['request']['transportMode']);
+		$this->assertSame(123.45, $data['request']['estimatedCostAmount']);
+		$this->assertSame('EUR', $data['request']['estimatedCostCurrency']);
+		$this->assertArrayHasKey('transportModeLabel', $data['request']);
 	}
 
 	public function testShowStaysReadableAfterSubstituteDecision(): void

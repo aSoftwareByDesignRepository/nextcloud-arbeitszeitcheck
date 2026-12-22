@@ -4,6 +4,7 @@
    self-contained even in apps whose own CSS names them differently. */
 .azc-section__header { margin: 0 0 var(--azc-space-4, 16px); }
 .azc-section__sub { color: var(--color-text-maxcontrast, #6b6b6b); margin: var(--azc-space-1, 4px) 0 0; }
+.azc-callout .azc-section__sub { color: var(--azc-muted-on-tint, color-mix(in srgb, var(--color-text-maxcontrast) 55%, var(--color-main-text))); }
 .azc-form-row { margin: 0 0 var(--azc-space-4, 16px); }
 /* The transfer forms are wrap-flex containers at ≥1024 and column stacks
    below (.azc-form is app css). Direct children are flex items — and a

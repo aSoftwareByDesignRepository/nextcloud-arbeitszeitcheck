@@ -274,6 +274,12 @@ class SubstituteController extends Controller
 				'endDayFraction',
 				'endDaySlot',
 				'workingDays',
+				// Slice A supplements: same caption on the substitute card
+				// (spec FM-03: the Vertretung sees what the approver sees).
+				'transportMode',
+				'transportModeLabel',
+				'estimatedCostAmount',
+				'estimatedCostCurrency',
 				'status',
 				'substituteUserId',
 				'isPast',

@@ -87,11 +87,20 @@
         const end = req.endDate || '';
         const days = req.days != null ? req.days : '';
         const dayLabel = (days === 1 || days === 1.0) ? t('day', 'day') : t('days', 'days');
+        // Slice A supplements: the Vertretung deciding coverage sees what the
+        // approver sees, under the same fixed caption. Display-only.
+        const supp = [];
+        if (req.transportModeLabel) supp.push(escapeHtml(req.transportModeLabel));
+        if (req.estimatedCostAmount != null) supp.push(escapeHtml((Number(req.estimatedCostAmount).toFixed(2) + ' ' + (req.estimatedCostCurrency || '')).trim()));
+        const suppLine = supp.length
+            ? '    <p class="substitution-request-card__meta substitution-request-card__supplements">' + escapeHtml(t('Details for approval — not billed', 'Details for approval — not billed')) + ': ' + supp.join(' · ') + '</p>'
+            : '';
         return (
             '<div class="substitution-request-card" data-absence-id="' + escapeHtml(String(id)) + '" role="article">' +
             '  <div class="substitution-request-card__body">' +
             '    <p class="substitution-request-card__title"><strong>' + displayName + '</strong> ' + t('asks you to cover', 'asks you to cover') + '</p>' +
             '    <p class="substitution-request-card__meta">' + typeLabel + ': ' + escapeHtml(start) + ' – ' + escapeHtml(end) + (days !== '' ? ' (' + escapeHtml(String(days)) + ' ' + dayLabel + ')' : '') + '</p>' +
+            suppLine +
             '    <div class="substitution-request-card__actions">' +
             '      <button type="button" class="btn btn--primary btn-approve-substitution" data-absence-id="' + escapeHtml(String(id)) + '" aria-label="' + t('Approve', 'Approve') + ' ' + displayName + '">' + t('Approve', 'Approve') + '</button>' +
             '      <button type="button" class="btn btn--secondary btn-decline-substitution" data-absence-id="' + escapeHtml(String(id)) + '" aria-label="' + t('Decline', 'Decline') + ' ' + displayName + '">' + t('Decline', 'Decline') + '</button>' +

@@ -45,6 +45,7 @@
 	const personField = document.getElementById('tp-filter-person-field');
 	const personInput = document.getElementById('tp-filter-person');
 	const statusInput = document.getElementById('tp-filter-status');
+	const typeInput = document.getElementById('tp-filter-type');
 
 	const state = {
 		month: new Date(),
@@ -94,6 +95,33 @@
 		render();
 	}
 
+	/**
+	 * Type filter options come from the rows the server already whitelisted:
+	 * manager rows carry the real type label, peer rows only the privacy label.
+	 * Deriving the options from the payload means the filter can never reveal a
+	 * type the caller is not allowed to see.
+	 */
+	function syncTypeOptions() {
+		if (!typeInput) return;
+		const current = typeInput.value;
+		const labels = [];
+		state.rows.forEach((row) => {
+			const label = String(row.typeLabel || '');
+			if (label && labels.indexOf(label) === -1) labels.push(label);
+		});
+		const existing = Array.prototype.slice.call(typeInput.options, 1).map((o) => o.value);
+		if (existing.length !== labels.length || existing.some((v, i) => v !== labels[i])) {
+			while (typeInput.options.length > 1) typeInput.remove(1);
+			labels.forEach((label) => {
+				const opt = document.createElement('option');
+				opt.value = label;
+				opt.textContent = label;
+				typeInput.appendChild(opt);
+			});
+		}
+		if (labels.indexOf(current) !== -1) typeInput.value = current;
+	}
+
 	function passesFilters(row) {
 		const person = (personInput && personInput.value || '').trim().toLowerCase();
 		if (person && String(row.displayName || '').toLowerCase().indexOf(person) === -1) {
@@ -101,6 +129,10 @@
 		}
 		const statusClass = statusInput ? statusInput.value : '';
 		if (statusClass && row.statusClass !== statusClass) {
+			return false;
+		}
+		const typeLabel = typeInput ? typeInput.value : '';
+		if (typeLabel && String(row.typeLabel || '') !== typeLabel) {
 			return false;
 		}
 		return true;
@@ -115,6 +147,7 @@
 
 	function render() {
 		monthLabelEl.textContent = MONTHS[state.month.getMonth()] + ' ' + state.month.getFullYear();
+		syncTypeOptions();
 
 		const rows = state.rows.filter(passesFilters);
 		const isPeer = state.scope === 'peer';
@@ -269,10 +302,12 @@
 	document.getElementById('tp-filter-reset').addEventListener('click', function () {
 		if (personInput) personInput.value = '';
 		if (statusInput) statusInput.value = '';
+		if (typeInput) typeInput.value = '';
 		render();
 	});
 	if (personInput) personInput.addEventListener('input', render);
 	if (statusInput) statusInput.addEventListener('change', render);
+	if (typeInput) typeInput.addEventListener('change', render);
 
 	load(1);
 })();

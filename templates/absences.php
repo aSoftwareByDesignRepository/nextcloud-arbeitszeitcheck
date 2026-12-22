@@ -269,11 +269,15 @@ if ($mode === 'list') {
             // convert CTAs only while the feature flag is on.
             $azcWishes = is_array($_['wishes'] ?? null) ? $_['wishes'] : [];
             $azcWishesEnabled = !empty($_['wishesEnabled']);
+            $azcWishSubstituteRequired = !empty($_['wishSubstituteRequired']);
+            $azcWishColleaguesUrl = (string)($_['wishColleaguesUrl'] ?? '');
             $azcWishToday = new \DateTime('today');
             ?>
             <?php if ($azcWishesEnabled || $azcWishes !== []): ?>
             <section class="azc-card azc-wishes" id="azc-wishes" aria-labelledby="azc-wishes-title"
-                data-api-base="<?php p($_['wishApiBase'] ?? ''); ?>">
+                data-api-base="<?php p($_['wishApiBase'] ?? ''); ?>"
+                data-substitute-required="<?php p($azcWishSubstituteRequired ? '1' : '0'); ?>"
+                data-colleagues-url="<?php p($azcWishColleaguesUrl); ?>">
                 <header class="azc-card__header">
                     <div class="azc-card__header-text">
                         <h2 id="azc-wishes-title" class="azc-card__title"><?php p($l->t('Vacation wishes')); ?></h2>
@@ -305,12 +309,14 @@ if ($mode === 'list') {
                                     <?php if ($azcWishesEnabled && !$azcWishExpired): ?>
                                     <button type="button" class="azc-btn azc-btn--primary azc-btn--small azc-wish-submit"
                                         data-wish-id="<?php p((string)$azcWish->getId()); ?>"
+                                        data-wish-range="<?php p(($azcWishStart ? $azcWishStart->format('d.m.Y') : '') . ' – ' . ($azcWishEnd ? $azcWishEnd->format('d.m.Y') : '')); ?>"
                                         data-wish-updated="<?php p($azcWish->getUpdatedAt() ? $azcWish->getUpdatedAt()->format('Y-m-d\TH:i:s') . '+00:00' : ''); ?>">
                                         <?php p($l->t('Request now')); ?>
                                     </button>
                                     <?php endif; ?>
                                     <button type="button" class="azc-btn azc-btn--tertiary azc-btn--small azc-wish-delete"
                                         data-wish-id="<?php p((string)$azcWish->getId()); ?>"
+                                        data-wish-range="<?php p(($azcWishStart ? $azcWishStart->format('d.m.Y') : '') . ' – ' . ($azcWishEnd ? $azcWishEnd->format('d.m.Y') : '')); ?>"
                                         aria-label="<?php p($l->t('Delete this vacation wish')); ?>">
                                         <?php p($l->t('Delete')); ?>
                                     </button>
@@ -355,6 +361,30 @@ if ($mode === 'list') {
                     <?php endif; ?>
                 </div>
             </section>
+
+            <dialog id="azc-wish-confirm" class="azc-dialog"
+                aria-labelledby="azc-wish-confirm-title" aria-describedby="azc-wish-confirm-body">
+                <h2 id="azc-wish-confirm-title" class="azc-dialog__title"></h2>
+                <div class="azc-dialog__body">
+                    <p id="azc-wish-confirm-body"></p>
+                    <div class="azc-filter-field" id="azc-wish-substitute-field" hidden>
+                        <label for="azc-wish-substitute" class="azc-filter-field__label"><?php p($l->t('Who will cover for you?')); ?></label>
+                        <div class="azc-filter-field__control">
+                            <select id="azc-wish-substitute" class="azc-input"
+                                aria-describedby="azc-wish-substitute-help azc-wish-substitute-error">
+                                <option value=""><?php p($l->t('No substitute')); ?></option>
+                            </select>
+                        </div>
+                        <p id="azc-wish-substitute-help" class="form-help"><?php p($l->t('Choose a colleague from your team who will cover your tasks during your absence. Only team members appear in this list.')); ?></p>
+                        <p id="azc-wish-substitute-status" class="form-help" role="status" aria-live="polite"></p>
+                        <p id="azc-wish-substitute-error" class="azc-field-error" role="alert" hidden><?php p($l->t('A substitute is required for this absence type. Please select who will cover for you.')); ?></p>
+                    </div>
+                </div>
+                <div class="azc-dialog__actions">
+                    <button type="button" class="azc-btn azc-btn--tertiary" id="azc-wish-confirm-cancel"><?php p($l->t('Cancel')); ?></button>
+                    <button type="button" class="azc-btn azc-btn--primary" id="azc-wish-confirm-ok"><?php p($l->t('Confirm')); ?></button>
+                </div>
+            </dialog>
             <?php endif; ?>
         <?php endif; ?>
 

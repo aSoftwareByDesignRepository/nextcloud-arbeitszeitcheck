@@ -937,6 +937,18 @@ class PageController extends Controller
 			$wishes = [];
 			$wishesEnabled = false;
 		}
+		// A wish converts to a vacation request, so the org's substitute rule
+		// for `vacation` decides whether the submit dialog must offer a picker
+		// (FM-06 / D9). Read here, never guessed client-side.
+		$requireSubstituteTypes = json_decode(
+			$this->config->getAppValue('arbeitszeitcheck', 'require_substitute_types', '[]'),
+			true
+		);
+		$wishSubstituteRequired = in_array(
+			\OCA\ArbeitszeitCheck\Db\Absence::TYPE_VACATION,
+			is_array($requireSubstituteTypes) ? $requireSubstituteTypes : [],
+			true
+		);
 
 		$employeeHasAssignableManager = $this->teamResolver->hasAssignableManagerForEmployee($userId);
 		$useAppTeams = $this->teamResolver->useAppTeams();
@@ -1026,6 +1038,8 @@ class PageController extends Controller
 			'wishesEnabled' => $wishesEnabled,
 			'wishApiBase' => $this->urlGenerator->linkToRoute('arbeitszeitcheck.wish.index'),
 			'wishLimit' => \OCA\ArbeitszeitCheck\Service\AbsenceService::PLANNED_WISH_LIMIT,
+			'wishSubstituteRequired' => $wishSubstituteRequired,
+			'wishColleaguesUrl' => $this->urlGenerator->linkToRoute('arbeitszeitcheck.absence.users'),
 		];
 
 			$response = new TemplateResponse('arbeitszeitcheck', 'absences', $params);

@@ -309,6 +309,14 @@ class TeamPlanningService
 			}
 			$userIds = $this->resolvePeerMemberIds($actorUserId);
 			$scope = $userIds !== [] ? self::SCOPE_PEER : self::SCOPE_NONE;
+			if ($userIds === []) {
+				// Observability contract (§7): empty peer resolution is a
+				// first-class event, never an error and never an oracle.
+				\OCP\Log\logger('arbeitszeitcheck')->info('peer_scope_empty', [
+					'app' => 'arbeitszeitcheck',
+					'event' => 'peer_scope_empty',
+				]);
+			}
 		}
 
 		if ($userIds === []) {

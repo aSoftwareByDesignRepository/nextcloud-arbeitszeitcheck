@@ -588,6 +588,11 @@ class AbsenceService
 				return ['wish' => $existing, 'replayed' => true];
 			}
 			if ($this->absenceMapper->countPlannedForUser($userId) >= self::PLANNED_WISH_LIMIT) {
+				\OCP\Log\logger('arbeitszeitcheck')->info('planned_limit_hit', [
+					'app' => 'arbeitszeitcheck',
+					'event' => 'planned_limit_hit',
+					'limit' => self::PLANNED_WISH_LIMIT,
+				]);
 				throw new BusinessRuleException(
 					$this->l10n->t('You already have %d open vacation wishes. Please delete or submit one first.', [self::PLANNED_WISH_LIMIT]),
 					'planned_wish_limit_reached'

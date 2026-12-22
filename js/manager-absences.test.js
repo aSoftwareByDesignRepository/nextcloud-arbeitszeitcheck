@@ -210,6 +210,37 @@ describe('manager absences auto-load', () => {
 		)
 	})
 
+	it('renders Slice A supplements read-only in the approval row', async () => {
+		await boot()
+		respond(0, OK([
+			{
+				id: 8, userId: 'alice', displayName: 'Alice A', type: 'business_trip', typeLabel: 'Business trip',
+				startDate: '2026-02-01', endDate: '2026-02-03', days: 3, status: 'pending',
+				statusLabel: 'Requested', reason: 'Training in Halberstadt', updatedAt: '2026-02-01T10:00:00Z',
+				transportModeLabel: 'Company car', estimatedCostAmount: 123.45, estimatedCostCurrency: 'EUR',
+			},
+		], 1))
+		await flush()
+		const line = document.querySelector('#employee-absences-body .absence-supplement-line')
+		expect(line).not.toBeNull()
+		expect(line.getAttribute('role')).toBe('note')
+		expect(line.textContent).toContain('Company car')
+		expect(line.textContent).toContain('123.45 EUR')
+	})
+
+	it('omits the supplement line when the row carries no supplements', async () => {
+		await boot()
+		respond(0, OK([
+			{
+				id: 9, userId: 'alice', displayName: 'Alice A', type: 'vacation', typeLabel: 'Vacation',
+				startDate: '2026-02-01', endDate: '2026-02-03', days: 3, status: 'approved',
+				statusLabel: 'Approved', reason: 'Skiing', updatedAt: '2026-02-01T10:00:00Z',
+			},
+		], 1))
+		await flush()
+		expect(document.querySelector('#employee-absences-body .absence-supplement-line')).toBeNull()
+	})
+
 	it('shows the no-results empty state when the default range has no entries', async () => {
 		await boot()
 		respond(0, OK([], 0))

@@ -100,6 +100,14 @@ $tpCoachDismissed = in_array('team-planning-teacher', $tpDismissedHints, true);
 							</select>
 						</div>
 					</div>
+					<div class="azc-filter-field">
+						<label for="tp-filter-type" class="azc-filter-field__label"><?php p($l->t('Type')); ?></label>
+						<div class="azc-filter-field__control">
+							<select id="tp-filter-type" class="azc-input">
+								<option value=""><?php p($l->t('All types')); ?></option>
+							</select>
+						</div>
+					</div>
 					<div class="azc-filter-actions">
 						<button type="button" id="tp-filter-reset" class="azc-btn azc-btn--tertiary azc-btn--small"><?php p($l->t('Reset')); ?></button>
 					</div>

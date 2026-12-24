@@ -1400,6 +1400,7 @@ class TimeEntryController extends Controller
 	 * @return JSONResponse
 	 */
 	#[NoAdminRequired]
+	#[NoCSRFRequired]
 	public function show(int $id): JSONResponse
 	{
 		try {

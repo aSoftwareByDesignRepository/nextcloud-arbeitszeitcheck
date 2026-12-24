@@ -792,9 +792,10 @@ body[data-theme-dark-highcontrast] .form-input.form-select option {
   max-width: 100%;
 }
 
-/* Dashboard YTD sick-leave credit note (tokenized muted help). */
+/* Dashboard YTD sick-leave credit note (tokenized muted help).
+   No margin-top: the card body is a gap-managed flex column (16px) and owns
+   sibling spacing (ATLAS_RENDERED_SURFACE_CONTRACT card-sibling-margin). */
 #app-content.azc-app--dashboard .dashboard-overtime-card__absence-credit {
-  margin-top: var(--azc-space-2, 0.5rem);
   max-width: 100%;
   overflow-wrap: anywhere;
 }

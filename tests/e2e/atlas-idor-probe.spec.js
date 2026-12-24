@@ -28,6 +28,24 @@ test.describe('IDOR + role-boundary probes as e2e_employee', () => {
 		expect(r.status()).toBe(200)
 	})
 
+	// API reads follow the NoCSRFRequired convention
+	// (documentation/arbeitszeitcheck/bugs/20261021-work-locations-catalog-get-412-no-requesttoken.md):
+	// a stale token must never mask the authz answer behind 412. Mobile clients
+	// authenticate with app passwords and carry no session CSRF token at all.
+	// Regression witness for the outliers fixed 2026-12-23: absence apiShow,
+	// time-entry show, manager people-overview.
+	test('stale CSRF token never masks a read behind 412', async ({ page }) => {
+		const stale = { requesttoken: 'stale-token', 'Content-Type': 'application/json' }
+		const list = await page.request.get(`${BASE}/api/absences`, { headers: stale })
+		expect(list.status()).toBe(200)
+		const own = (await list.json()).absences ?? []
+		expect(own.length, 'e2e_employee must own at least one absence').toBeGreaterThan(0)
+		const detail = await page.request.get(`${BASE}/api/absences/${own[0].id}`, { headers: stale })
+		expect(detail.status(), 'absence detail GET must be CSRF-exempt like its siblings').toBe(200)
+		const mgr = await page.request.get(`${BASE}/api/manager/people-overview`, { headers: stale })
+		expect([403, 404], `people-overview must deny, not 412 (got ${mgr.status()})`).toContain(mgr.status())
+	})
+
 	test('other-user absence reads/decides/deletes collapse to uniform 404', async ({ page }) => {
 		for (const [method, url] of [
 			['GET', `${BASE}/api/absences/4769`],

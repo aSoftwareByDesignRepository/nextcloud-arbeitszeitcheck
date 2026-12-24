@@ -377,11 +377,11 @@
    #time-entry-form is display:flex, so any non-zero order paints the required
    "Date and time" fieldset after submit (WCAG 2.4.3). DOM order is correct —
    visual order must equal it. Guarded by tests/e2e/atlas-rendered-surface.contract.spec.js. */
+/* Spacing comes from the card body's 16px flex gap, not a sibling margin. */
 .dashboard-overtime-card__actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--azc-space-2);
-	margin-top: var(--azc-space-3);
 }
 .azc-collapsed-callout {
 	margin-bottom: var(--azc-space-3);

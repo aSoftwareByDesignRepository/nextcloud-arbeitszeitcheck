@@ -23,6 +23,7 @@
 	<summary lang="tr">Yapılandırılabilir ülke profilleriyle Nextcloud'unuzda çalışma süresi kaydı: giriş çıkışlar, molalar, devamsızlıklar ve raporlar</summary>
 	<summary lang="zh-hans">在您的 Nextcloud 中记录工时，并可配置国家规则，管理打卡、休息、缺勤和报表</summary>
 	<summary lang="zh-hant">在您的 Nextcloud 以可設定的國家設定檔記錄工時，包括打卡、休息、缺勤與報表。</summary>
+	<summary lang="pt-br">Registre a jornada no seu Nextcloud, com perfis de país para ponto, intervalos, ausências e relatórios.</summary>
 	<description><![CDATA[
 # Record working time within the rules you configure for your country
 
@@ -519,13 +520,38 @@ Melhoramos esta aplicação com base na utilização real. Relatórios de erros,
 
 - Nextcloud 32–35 · PHP 8.1–8.5 · MySQL ou PostgreSQL
 	]]></description>
+	<description lang="pt-br"><![CDATA[# Registre o tempo de trabalho dentro das regras do seu país
 
-	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/01.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/02.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/03.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/04.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/05.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/06.png</screenshot>
+Registre entrada, saída e intervalos no ArbeitszeitCheck, no servidor Nextcloud que você já hospeda. Escolha um perfil de país para a Alemanha (ArbZG), a Áustria (AZG/ARG) ou a Suíça (ArG). Ajuste as regiões de feriado dos seus locais. Aprove ausências em um só lugar. Gere relatórios, inclusive a exportação DATEV. Mantenha um registro de auditoria das alterações.
+
+Em algumas buscas da Nextcloud App Store, o app aparece como **WorkTimeCheck**.
+
+Use o aplicativo web gratuitamente. Não há taxa de licença (AGPL-3.0-or-later). Os aplicativos de celular e de terminal estão em https://nextcloud.software-by-design.de/
+
+## Por que as equipes instalam
+
+- **Comece e termine o trabalho com clareza**: registre pausas, retome e adicione lançamentos manuais com motivo
+- **Ajuste ao seu país**: perfis DE, AT e CH com Länder, estados federados ou cantões
+- **Veja cedo os problemas de intervalo e descanso**: verificações técnicas rodam contra o perfil configurado
+- **Gerencie as ausências direito**: férias, doença, licença especial e não remunerada com aprovação, modos de direito e importação CSV via `occ`
+- **Relate o que aconteceu**: visões de pessoa colaboradora, equipe e gestão, relatórios de horas extras e ausências, e exportação DATEV
+- **Feche o mês quando precisar**: a finalização opcional gera um snapshot com hash e PDF, e um administrador pode reabrir com justificativa
+- **Controle o acesso**: libere o app para todos os usuários ou use listas de permissão. Administradores do Nextcloud mantêm o acesso.
+
+## Limites claros
+
+- Este app **não é orientação jurídica**. A responsabilidade sobre modelos de jornada, convenções coletivas, configuração e uso dos dados registrados continua sendo da sua organização. Consulte assessoria quando necessário.
+- Relatórios técnicos de violação contra o seu perfil **não são uma certificação de terceiros**.
+- Bancos de dados declarados: MySQL e PostgreSQL. Nextcloud 32–35, PHP 8.1–8.5.
+
+## Comentários são bem-vindos
+
+Melhoramos este app com o uso real. Relatos de erro, arestas e ideias ajudam. Abra uma Issue no GitHub (https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues) ou escreva para info@software-by-design.de.
+
+## Requisitos
+
+- Nextcloud 32–35 · PHP 8.1–8.5 · MySQL ou PostgreSQL]]></description>
+
 	<version>1.13.8</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author mail="info@software-by-design.de" homepage="http://nextcloud.software-by-design.de">Software by Design GbR</author>
@@ -539,28 +565,65 @@ Melhoramos esta aplicação com base na utilização real. Relatórios de erros,
 	<bugs>https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/issues</bugs>
 	<repository>https://github.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck.git</repository>
 
+	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/01.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/02.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/03.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/04.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/05.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/aSoftwareByDesignRepository/nextcloud-arbeitszeitcheck/refs/heads/master/screenshots/appstore/06.png</screenshot>
 	<dependencies>
 		<!-- Compatible with Nextcloud 32–35. -->
-		<nextcloud min-version="32" max-version="35"/>
 		<php min-version="8.1" max-version="8.5"/>
-		<!-- Required under <dependencies>: MigrationService reads these for schema naming checks -->
 		<database>mysql</database>
+		<!-- Required under <dependencies>: MigrationService reads these for schema naming checks -->
 		<database>pgsql</database>
-	</dependencies>
-	<release>
-		<databases>
-			<database>mysql</database>
-			<database>pgsql</database>
-		</databases>
-	</release>
-
-	<optional-dependencies>
-		<!-- Optional integration with ProjectCheck app -->
-		<app min-version="2.0.0">projectcheck</app>
-		<!-- Recommended for mobile push reminders (proprietary employee app) -->
-		<app min-version="2.0.0">notifications</app>
-	</optional-dependencies>
-
+	<nextcloud min-version="32" max-version="35"/>
+		</dependencies>
+	<background-jobs>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\DailyComplianceCheckJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\ClockOutReminderJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\MissingTimeEntryJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\BreakReminderJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\OvertimeTrafficLightJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\VacationRolloverJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\MonthClosureAutoFinalizeJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\KioskMaintenanceJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\StampIdempotencyCleanupJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\LicenseMaintenanceJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\ManagerPendingApprovalDigestJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\BackfillAuditCaptureSourceJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\WorkLogPullJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\AutoClockOutJob</job>
+		<job>OCA\ArbeitszeitCheck\BackgroundJob\YearEndAnnualJob</job>
+	</background-jobs>
+<repair-steps>
+		<pre-migration>
+			<step>OCA\ArbeitszeitCheck\Repair\VerifyDeployedTree</step>
+			<step>OCA\ArbeitszeitCheck\Repair\BackupBeforeUpdate</step>
+		</pre-migration>
+	<post-migration>
+			<step>OCA\ArbeitszeitCheck\Repair\EnsureArbeitszeitCheckSchema</step>
+			<step>OCA\ArbeitszeitCheck\Repair\InitializeWorkforceSuiteUpgradeState</step>
+			<step>OCA\ArbeitszeitCheck\Repair\SeedWorkLocationCatalog</step>
+			<step>OCA\ArbeitszeitCheck\Repair\BackfillAbsenceDays</step>
+			<step>OCA\ArbeitszeitCheck\Repair\SealAbsenceDayFractions</step>
+			<step>OCA\ArbeitszeitCheck\Repair\ReleaseStuckPendingAbsences</step>
+			<step>OCA\ArbeitszeitCheck\Repair\RepairOrphanedPausedEntries</step>
+			<step>OCA\ArbeitszeitCheck\Repair\ClearStuckKioskEnrollmentLocks</step>
+			<step>OCA\ArbeitszeitCheck\Repair\CleanDanglingTariffRuleSetRefs</step>
+			<step>OCA\ArbeitszeitCheck\Repair\RecomputeAbsenceDaysSchedule</step>
+			<step>OCA\ArbeitszeitCheck\Repair\HealCorruptDailyHours</step>
+			<step>OCA\ArbeitszeitCheck\Repair\ReportAssignmentStateAfterUpgrade</step>
+		</post-migration>
+		<install>
+			<step>OCA\ArbeitszeitCheck\Repair\EnsureArbeitszeitCheckSchema</step>
+			<step>OCA\ArbeitszeitCheck\Repair\InitializeWorkforceSuiteFreshState</step>
+			<step>OCA\ArbeitszeitCheck\Repair\SeedWorkLocationCatalog</step>
+		</install>
+		<uninstall>
+			<step>OCA\ArbeitszeitCheck\Repair\UninstallDropTables</step>
+		</uninstall>
+		</repair-steps>
 	<commands>
 		<command>OCA\ArbeitszeitCheck\Command\UpgradeBackupCommand</command>
 		<command>OCA\ArbeitszeitCheck\Command\GenerateTestDataCommand</command>
@@ -584,89 +647,9 @@ Melhoramos esta aplicação com base na utilização real. Relatórios de erros,
 	     NavGate — a static entry would advertise the app to users the
 	     access gate denies. -->
 
-	<keywords>
-		<keyword>time tracking</keyword>
-		<keyword>time tracking app</keyword>
-		<keyword>arbeitszeit</keyword>
-		<keyword>arbeitszeiterfassung</keyword>
-		<keyword>zeiterfassung</keyword>
-		<keyword>labor law</keyword>
-		<keyword>german law</keyword>
-		<keyword>austrian law</keyword>
-		<keyword>swiss law</keyword>
-		<keyword>dach</keyword>
-		<keyword>arbzg</keyword>
-		<keyword>azg</keyword>
-		<keyword>arg</keyword>
-		<keyword>österreich</keyword>
-		<keyword>austria</keyword>
-		<keyword>switzerland</keyword>
-		<keyword>schweiz</keyword>
-		<keyword>swiss</keyword>
-		<keyword>gdpr</keyword>
-		<keyword>compliance</keyword>
-		<keyword>work hours</keyword>
-		<keyword>breaks</keyword>
-		<keyword>overtime</keyword>
-		<keyword>overtime tracking</keyword>
-		<keyword>vacation</keyword>
-		<keyword>urlaub</keyword>
-		<keyword>absence</keyword>
-		<keyword>abwesenheiten</keyword>
-		<keyword>audit</keyword>
-		<keyword>reporting</keyword>
-		<keyword>accessibility</keyword>
-		<keyword>timeguard</keyword>
-	</keywords>
-
 	<settings>
 		<admin>OCA\ArbeitszeitCheck\Settings\AdminSettings</admin>
 		<personal>OCA\ArbeitszeitCheck\Settings\PersonalSettings</personal>
 	</settings>
 
-	<repair-steps>
-		<install>
-			<step>OCA\ArbeitszeitCheck\Repair\EnsureArbeitszeitCheckSchema</step>
-			<step>OCA\ArbeitszeitCheck\Repair\InitializeWorkforceSuiteFreshState</step>
-			<step>OCA\ArbeitszeitCheck\Repair\SeedWorkLocationCatalog</step>
-		</install>
-		<post-migration>
-			<step>OCA\ArbeitszeitCheck\Repair\EnsureArbeitszeitCheckSchema</step>
-			<step>OCA\ArbeitszeitCheck\Repair\InitializeWorkforceSuiteUpgradeState</step>
-			<step>OCA\ArbeitszeitCheck\Repair\SeedWorkLocationCatalog</step>
-			<step>OCA\ArbeitszeitCheck\Repair\BackfillAbsenceDays</step>
-			<step>OCA\ArbeitszeitCheck\Repair\SealAbsenceDayFractions</step>
-			<step>OCA\ArbeitszeitCheck\Repair\ReleaseStuckPendingAbsences</step>
-			<step>OCA\ArbeitszeitCheck\Repair\RepairOrphanedPausedEntries</step>
-			<step>OCA\ArbeitszeitCheck\Repair\ClearStuckKioskEnrollmentLocks</step>
-			<step>OCA\ArbeitszeitCheck\Repair\CleanDanglingTariffRuleSetRefs</step>
-			<step>OCA\ArbeitszeitCheck\Repair\RecomputeAbsenceDaysSchedule</step>
-			<step>OCA\ArbeitszeitCheck\Repair\HealCorruptDailyHours</step>
-			<step>OCA\ArbeitszeitCheck\Repair\ReportAssignmentStateAfterUpgrade</step>
-		</post-migration>
-		<uninstall>
-			<step>OCA\ArbeitszeitCheck\Repair\UninstallDropTables</step>
-		</uninstall>
-		<pre-migration>
-			<step>OCA\ArbeitszeitCheck\Repair\VerifyDeployedTree</step>
-			<step>OCA\ArbeitszeitCheck\Repair\BackupBeforeUpdate</step>
-		</pre-migration>
-	</repair-steps>
-	<background-jobs>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\DailyComplianceCheckJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\ClockOutReminderJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\MissingTimeEntryJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\BreakReminderJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\OvertimeTrafficLightJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\VacationRolloverJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\MonthClosureAutoFinalizeJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\KioskMaintenanceJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\StampIdempotencyCleanupJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\LicenseMaintenanceJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\ManagerPendingApprovalDigestJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\BackfillAuditCaptureSourceJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\WorkLogPullJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\AutoClockOutJob</job>
-		<job>OCA\ArbeitszeitCheck\BackgroundJob\YearEndAnnualJob</job>
-	</background-jobs>
-</info>
+	</info>

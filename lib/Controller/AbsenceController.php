@@ -516,6 +516,7 @@ class AbsenceController extends Controller
 	 * @return JSONResponse
 	 */
 	#[NoAdminRequired]
+	#[NoCSRFRequired]
 	public function apiShow(int $id): JSONResponse
 	{
 		try {

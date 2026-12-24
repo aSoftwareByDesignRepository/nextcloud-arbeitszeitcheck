@@ -1706,3 +1706,12 @@ html.entitlement-explain-page-locked .entitlement-explain-dialog__fallback-backd
 .azc-wishes__note-field {
 	flex: 1 1 12rem;
 }
+
+/* Stretch the note input across its filter slot. view-components.css owns
+   this rule but is not loaded on the absences page, so the text input kept
+   its ~130px intrinsic width inside a >500px slot (ATLAS pinned-control). */
+.azc-wishes__form .azc-filter-field__control > input {
+	flex: 1 1 auto;
+	min-width: 0;
+	width: 100%;
+}

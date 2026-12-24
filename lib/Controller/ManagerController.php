@@ -1309,6 +1309,7 @@ class ManagerController extends Controller
 	 * @param int|null $year Vacation balance year (default: current year)
 	 */
 	#[NoAdminRequired]
+	#[NoCSRFRequired]
 	public function getPeopleOverview(
 		?string $employeeId = null,
 		?int $year = null,

@@ -30,7 +30,10 @@ const SURFACES = [
 	['/apps/arbeitszeitcheck/time-entries/create', 'time entry create form', 'EMPLOYEE'],
 	['/apps/arbeitszeitcheck/absences', 'absences list', 'EMPLOYEE'],
 	['/apps/arbeitszeitcheck/absences/create', 'absence create form', 'EMPLOYEE'],
-	['/apps/arbeitszeitcheck/reports', 'reports', 'EMPLOYEE'],
+	// Reports is manager/admin-only: PageController::reports redirects a plain
+	// employee to the dashboard, so an EMPLOYEE cell would silently re-test the
+	// dashboard and never prove the reports surface.
+	['/apps/arbeitszeitcheck/reports', 'reports', 'MANAGER'],
 	['/apps/arbeitszeitcheck/calendar', 'calendar', 'EMPLOYEE'],
 	['/apps/arbeitszeitcheck/settings/breaks', 'settings breaks', 'EMPLOYEE'],
 	['/apps/arbeitszeitcheck/settings/notifications', 'settings notifications', 'EMPLOYEE'],

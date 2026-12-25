@@ -5,6 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.14.0 - 2026-12-25
+
+### Added
+
+- Team planning view (FM-04/05): `GET /api/team-planning/absences` with
+  manager and peer scopes, field whitelists, 92-day range guard and
+  200-row pagination; `/team-planning` page with month grid
+  (approved solid / requested hatched / wish dotted), person + status
+  filters, mobile card list and a dismissable coach card; nav link gated
+  server-side on flag + scope.
+- Vacation wishes / Planurlaub (FM-06): `POST|GET /api/wishes`,
+  `POST /api/wishes/{id}/submit`, `DELETE /api/wishes/{id}` — wishes are
+  `status=planned` rows that never enter approval, balances, exports or
+  overlap checks; natural-key idempotent create, 25-open-wish cap,
+  CAS-guarded in-place submit (same row keeps id + createdAt), expired
+  wishes flagged; wishes card on the absences page, dotted "Wunsch"
+  markers on the owner's calendar and timeline.
+- Disable-drift: flag off blocks new wishes and hides them in team
+  planning while existing wishes stay owner-visible and deletable; admin
+  settings show the open-wish residue counter.
+- Substitution request cards now carry the approver's supplement details
+  (transport mode, estimated cost) so the covering colleague sees the
+  same context — display-only, never billed.
+
+### Changed
+
+- `Absence::STATUS_PLANNED` + `REQUEST_STATUSES`: every request-pipeline
+  consumer (lists, exports, reports, closures, crediting, background
+  jobs) is pinned to the request-status allow-list — planned rows can
+  never leak (FM-07). GDPR export deliberately unpinned (Art. 20).
+- `GET /api/manager/absence-calendar` now delegates to the hardened
+  team-planning payload — the legacy `summary`/`reason` leak is removed
+  (documented behaviour change, spec T-02).
+- `GET /api/absences` (+ `index_api`/`indexApi` aliases) now carries
+  `#[NoCSRFRequired]` like every other read-only API endpoint — session
+  CSRF still applies to cookie sessions; app-password/basic-auth clients
+  (mobile companion, scripts) can read the list again.
+- Momos hardening (2026-12-17 audit): the legacy
+  `GET /api/manager/absence-calendar` delegate now enforces the same
+  strict-date + 92-day span bound as `/api/team-planning/absences`
+  (400 `invalid_range`, was unbounded); wish mutations carry
+  `#[UserRateLimit]` (create/delete 20/min, submit 10/min); wish submit
+  refuses non-vacation planned rows with uniform 404.
+
 ## 1.13.8 - 2026-12-20
 
 ### Fixed
@@ -55,47 +99,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rewrite DA app-store texts (summary/description)
 - rewrite SV app-store texts (summary/description)
 - rewrite PT app-store texts (summary/description)
-
-## Unreleased
-
-### Added
-
-- Team planning view (FM-04/05): `GET /api/team-planning/absences` with
-  manager and peer scopes, field whitelists, 92-day range guard and
-  200-row pagination; `/team-planning` page with month grid
-  (approved solid / requested hatched / wish dotted), person + status
-  filters, mobile card list and a dismissable coach card; nav link gated
-  server-side on flag + scope.
-- Vacation wishes / Planurlaub (FM-06): `POST|GET /api/wishes`,
-  `POST /api/wishes/{id}/submit`, `DELETE /api/wishes/{id}` — wishes are
-  `status=planned` rows that never enter approval, balances, exports or
-  overlap checks; natural-key idempotent create, 25-open-wish cap,
-  CAS-guarded in-place submit (same row keeps id + createdAt), expired
-  wishes flagged; wishes card on the absences page, dotted "Wunsch"
-  markers on the owner's calendar and timeline.
-- Disable-drift: flag off blocks new wishes and hides them in team
-  planning while existing wishes stay owner-visible and deletable; admin
-  settings show the open-wish residue counter.
-
-### Changed
-
-- `Absence::STATUS_PLANNED` + `REQUEST_STATUSES`: every request-pipeline
-  consumer (lists, exports, reports, closures, crediting, background
-  jobs) is pinned to the request-status allow-list — planned rows can
-  never leak (FM-07). GDPR export deliberately unpinned (Art. 20).
-- `GET /api/manager/absence-calendar` now delegates to the hardened
-  team-planning payload — the legacy `summary`/`reason` leak is removed
-  (documented behaviour change, spec T-02).
-- `GET /api/absences` (+ `index_api`/`indexApi` aliases) now carries
-  `#[NoCSRFRequired]` like every other read-only API endpoint — session
-  CSRF still applies to cookie sessions; app-password/basic-auth clients
-  (mobile companion, scripts) can read the list again.
-- Momos hardening (2026-12-17 audit): the legacy
-  `GET /api/manager/absence-calendar` delegate now enforces the same
-  strict-date + 92-day span bound as `/api/team-planning/absences`
-  (400 `invalid_range`, was unbounded); wish mutations carry
-  `#[UserRateLimit]` (create/delete 20/min, submit 10/min); wish submit
-  refuses non-vacation planned rows with uniform 404.
 
 ## 1.13.7 - 2026-12-17
 

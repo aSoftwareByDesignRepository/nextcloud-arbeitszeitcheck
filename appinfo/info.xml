@@ -552,7 +552,7 @@ Melhoramos este app com o uso real. Relatos de erro, arestas e ideias ajudam. Ab
 
 - Nextcloud 32–35 · PHP 8.1–8.5 · MySQL ou PostgreSQL]]></description>
 
-	<version>1.13.8</version>
+	<version>1.14.0</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author mail="info@software-by-design.de" homepage="http://nextcloud.software-by-design.de">Software by Design GbR</author>
 

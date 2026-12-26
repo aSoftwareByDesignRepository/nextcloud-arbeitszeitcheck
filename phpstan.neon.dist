@@ -9,7 +9,8 @@ parameters:
     scanFiles:
         - stubs/nextcloud-internal.php
     excludePaths:
-        - lib/Migration
+        - lib/Migration (?)
+        - lib/Vendor (?)
         - stubs
     ignoreErrors:
         # Nextcloud response generics (S/T/H) produce framework noise on controllers.

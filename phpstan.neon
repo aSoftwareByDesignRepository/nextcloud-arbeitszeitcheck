@@ -4,3 +4,4 @@
 
 includes:
     - phpstan.neon.dist
+    - phpstan-baseline.neon

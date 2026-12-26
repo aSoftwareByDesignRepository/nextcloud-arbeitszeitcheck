@@ -65,3 +65,4 @@ scripts/*
 !scripts/eslint/eslint-plugin-arbeitszeitcheck/package.json
 l10n/_pl_translate_cache.json
 tests/Mutation/.originals/
+/vendor/

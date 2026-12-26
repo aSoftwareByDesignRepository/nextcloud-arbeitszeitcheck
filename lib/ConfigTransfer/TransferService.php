@@ -88,28 +88,88 @@ final class TransferService
 	{
 		$this->assertManifestSane();
 		TransferCrypto::assertPassphraseStrength($passphrase);
+		$payload = $this->buildPayload(null, $includeSecrets);
+		$header = $this->buildHeader($payload);
+		$sealed = TransferCrypto::seal(
+			TransferFormat::compress(json_encode($payload, JSON_THROW_ON_ERROR)),
+			$passphrase,
+			TransferFormat::aadFor($header),
+		);
+		$envelope = $header + $sealed;
 
+		$this->auditSafely('export', $this->currentActor(), [
+			'app' => $this->appId,
+			'keys' => count($payload['config'] ?? []),
+			'tables' => count($payload['tables'] ?? []),
+			'checksum' => $payload['checksum'],
+			'secretsIncluded' => $includeSecrets,
+		]);
+		$this->logger->info($this->appId . ': config transfer export produced', [
+			'app' => $this->appId,
+			'keys' => count($payload['config'] ?? []),
+			'tables' => count($payload['tables'] ?? []),
+		]);
+
+		return json_encode($envelope, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n";
+	}
+
+	/**
+	 * Subset export for entity-scoped features (e.g. board templates): the
+	 * SAME serializer/format/version as exportContainer(), restricted to the
+	 * tables named in $tableRowFilters and, per table, to the rows accepted
+	 * by that table's filter. Config, references and appdata stay empty - a
+	 * subset carries entity data only. The returned header/payload pair is
+	 * exactly what applySubset() takes back.
+	 *
+	 * @param array<string,callable(array<string,mixed>):bool> $tableRowFilters table => row filter
+	 * @return array{header:array<string,mixed>,payload:array<string,mixed>}
+	 */
+	public function buildSubsetPayload(array $tableRowFilters): array
+	{
+		$this->assertManifestSane();
+		$payload = $this->buildPayload($tableRowFilters);
+		return ['header' => $this->buildHeader($payload), 'payload' => $payload];
+	}
+
+	/**
+	 * The one payload serializer: full export and subset export differ only
+	 * in which tables/rows they ask for, never in shape.
+	 *
+	 * @param array<string,callable(array<string,mixed>):bool>|null $tableRowFilters null = every table, every row
+	 * @return array<string,mixed>
+	 */
+	private function buildPayload(?array $tableRowFilters, bool $includeSecrets = false): array
+	{
 		$config = [];
 		$references = [];
-		foreach ($this->manifest->keys() as $key => $spec) {
-			if (in_array($spec['class'], ['internal', 'env'], true)) {
-				continue;
-			}
-			if (!$this->keyExists($key, $spec)) {
-				continue; // unset on source → untouched on target
-			}
-			if ($spec['class'] === 'secret' && !$includeSecrets) {
-				$config[$key] = TransferFormat::REDACTED_MARKER;
-			} else {
-				$config[$key] = $this->readKeyValue($key, $spec) ?? '';
-			}
-			if ($spec['refs'] !== null) {
-				$references[$key] = $spec['refs']['kind'];
+		if ($tableRowFilters === null) {
+			foreach ($this->manifest->keys() as $key => $spec) {
+				if (in_array($spec['class'], ['internal', 'env'], true)) {
+					continue;
+				}
+				if (!$this->keyExists($key, $spec)) {
+					continue; // unset on source → untouched on target
+				}
+				if ($spec['class'] === 'secret' && !$includeSecrets) {
+					$config[$key] = TransferFormat::REDACTED_MARKER;
+				} else {
+					$config[$key] = $this->readKeyValue($key, $spec) ?? '';
+				}
+				if ($spec['refs'] !== null) {
+					$references[$key] = $spec['refs']['kind'];
+				}
 			}
 		}
 
 		$tables = [];
 		foreach ($this->manifest->transferableTablesSorted() as $table) {
+			$rowFilter = null;
+			if ($tableRowFilters !== null) {
+				if (!array_key_exists($table, $tableRowFilters)) {
+					continue; // subset: only the requested tables
+				}
+				$rowFilter = $tableRowFilters[$table];
+			}
 			if (!$this->db->tableExists($table)) {
 				continue;
 			}
@@ -147,6 +207,9 @@ final class TransferService
 			$envCols = array_fill_keys($spec['env_columns'], 0);
 			$outRows = [];
 			foreach ($rows as $row) {
+				if ($rowFilter !== null && !$rowFilter($row)) {
+					continue;
+				}
 				$out = [];
 				foreach ($row as $col => $value) {
 					$col = (string)$col;
@@ -170,6 +233,9 @@ final class TransferService
 				}
 				$outRows[] = $out;
 			}
+			if ($tableRowFilters !== null && $outRows === []) {
+				continue; // subset: a table with no surviving rows carries nothing
+			}
 			$tables[$table] = [
 				'class' => $spec['class'],
 				'natural_key' => $spec['natural_key'],
@@ -180,7 +246,7 @@ final class TransferService
 			];
 		}
 
-		$appdata = $this->exportAppData();
+		$appdata = $tableRowFilters === null ? $this->exportAppData() : [];
 
 		$payload = [
 			'config' => $config,
@@ -192,9 +258,16 @@ final class TransferService
 			'secrets_included' => $includeSecrets,
 		];
 		$payload['checksum'] = TransferFormat::checksum($payload);
-		$payload = ['checksum' => $payload['checksum']] + $payload;
+		return ['checksum' => $payload['checksum']] + $payload;
+	}
 
-		$header = [
+	/**
+	 * @param array<string,mixed> $payload
+	 * @return array<string,mixed>
+	 */
+	private function buildHeader(array $payload): array
+	{
+		return [
 			'format' => TransferFormat::FORMAT,
 			'app' => $this->appId,
 			'app_version' => (string)$this->appManager->getAppVersion($this->appId, false),
@@ -202,27 +275,6 @@ final class TransferService
 			'exported_at' => gmdate('Y-m-d\TH:i:s\Z'),
 			'source_instance' => $payload['source_instance'],
 		];
-		$sealed = TransferCrypto::seal(
-			TransferFormat::compress(json_encode($payload, JSON_THROW_ON_ERROR)),
-			$passphrase,
-			TransferFormat::aadFor($header),
-		);
-		$envelope = $header + $sealed;
-
-		$this->auditSafely('export', $this->currentActor(), [
-			'app' => $this->appId,
-			'keys' => count($config),
-			'tables' => count($tables),
-			'checksum' => $payload['checksum'],
-			'secretsIncluded' => $includeSecrets,
-		]);
-		$this->logger->info($this->appId . ': config transfer export produced', [
-			'app' => $this->appId,
-			'keys' => count($config),
-			'tables' => count($tables),
-		]);
-
-		return json_encode($envelope, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n";
 	}
 
 	// ──────────────────────────── dry run / plan ─────────────────────────
@@ -320,12 +372,19 @@ final class TransferService
 	 *
 	 * @param array<string,mixed> $payload
 	 * @param array<string,mixed> $header
+	 * @param (callable(string,array<string,mixed>):array<string,mixed>)|null $rowRewrite subset applies: rewrite a row before planning
+	 * @param bool $insertOnly subset applies: never update by natural key, never skip seed-if-empty
 	 * @return array<string,mixed> receipt
 	 */
-	public function applyPayload(array $payload, array $header, string $mode, string $actor, bool $replaceConfirmed, bool $backupLockHeld = false): array
+	public function applyPayload(array $payload, array $header, string $mode, string $actor, bool $replaceConfirmed, bool $backupLockHeld = false, ?callable $rowRewrite = null, bool $insertOnly = false): array
 	{
 		$this->assertManifestSane();
 		$this->assertMode($mode);
+		if ($insertOnly && $mode !== self::MODE_MERGE) {
+			// A subset apply creates a fresh subtree; replace would wipe the
+			// very tables it is meant to add to.
+			throw new TransferException('TRANSFER_FILE_INVALID');
+		}
 
 		// ── permission gates (re-checked here — never trust the caller) ──
 		if ($mode === self::MODE_REPLACE) {
@@ -391,7 +450,7 @@ final class TransferService
 
 		try {
 			// ── plan (re-built at apply time — target state may have moved) ──
-			$plan = $this->buildPlan($payload, $header, $mode, $actor);
+			$plan = $this->buildPlan($payload, $header, $mode, $actor, $insertOnly, $rowRewrite);
 			$this->assertPlanApplicable($plan);
 
 			// ── pre-flight (FS-8/FS-12) ──
@@ -498,6 +557,40 @@ final class TransferService
 	}
 
 	/**
+	 * Apply a subset payload (buildSubsetPayload) as NEW rows: same plan and
+	 * apply pipeline as applyPayload(), insert-only. A subset never updates
+	 * rows it matches by natural key - applying a template must create a
+	 * fresh subtree, not mutate the one it was taken from - and seed-if-empty
+	 * tables are not skipped just because the target already has data.
+	 * $rewriteRow lets the caller rewrite each row before planning (the
+	 * caller rewrites the root row's identity so its natural key cannot
+	 * collide with the source row).
+	 *
+	 * @param array<string,mixed> $payload
+	 * @param array<string,mixed> $header
+	 * @param (callable(string,array<string,mixed>):array<string,mixed>)|null $rewriteRow
+	 * @return array{receipt:array<string,mixed>,idMaps:array<string,array<int|string,mixed>>} idMaps: table => source id => new id
+	 */
+	public function applySubset(array $payload, array $header, string $actor, ?callable $rewriteRow = null): array
+	{
+		// The payload comes from app storage, not the wire: give it the same
+		// structural validation a decrypted container payload gets.
+		$payload = TransferFormat::parsePayload(json_encode($payload, JSON_THROW_ON_ERROR));
+		$fileSchema = (int)($header['schema_version'] ?? 0);
+		if ($fileSchema > $this->manifest->schemaVersion()) {
+			throw new TransferException('TRANSFER_NEWER_VERSION', [
+				'file' => $fileSchema, 'known' => $this->manifest->schemaVersion(),
+			]);
+		}
+		$this->lastAppliedIdMaps = [];
+		$receipt = $this->applyPayload($payload, $header, self::MODE_MERGE, $actor, false, false, $rewriteRow, true);
+		return ['receipt' => $receipt, 'idMaps' => $this->lastAppliedIdMaps];
+	}
+
+	/** @var array<string,array<int|string,mixed>> id map of the last apply (subset applies read it) */
+	private array $lastAppliedIdMaps = [];
+
+	/**
 	 * Receipt persistence must never strand the exclusive lock or the apply —
 	 * a failing appconfig write is logged, never thrown.
 	 *
@@ -572,9 +665,11 @@ final class TransferService
 	 *
 	 * @param array<string,mixed> $payload
 	 * @param array<string,mixed> $header
+	 * @param bool $insertOnly subset applies: never update by natural key, never skip seed-if-empty
+	 * @param (callable(string,array<string,mixed>):array<string,mixed>)|null $rowRewrite rewrite every row before planning
 	 * @return array{report:array<string,mixed>,configWrites:array<string,string>,mirroredWrites:array<string,string>,tablePlan:array<string,mixed>}
 	 */
-	private function buildPlan(array $payload, array $header, string $mode, string $actor): array
+	private function buildPlan(array $payload, array $header, string $mode, string $actor, bool $insertOnly = false, ?callable $rowRewrite = null): array
 	{
 		// Per-plan row-validator state (app duck-typed hooks + cumulative
 		// group caps): reset so counts and duplicate tracking never leak
@@ -789,7 +884,7 @@ final class TransferService
 				// absent from the file is never silently emptied.
 				$wipeTables[] = $table;
 			}
-			if ($spec['strategy'] === 'seed-if-empty' && $mode !== self::MODE_REPLACE && $this->rowCount($table) > 0) {
+			if (!$insertOnly && $spec['strategy'] === 'seed-if-empty' && $mode !== self::MODE_REPLACE && $this->rowCount($table) > 0) {
 				$entry['skipped'] = true;
 				$entry['skipReason'] = 'target_not_empty';
 				$report['tables'][$table] = $entry;
@@ -811,7 +906,10 @@ final class TransferService
 					$entry['skip']++;
 					continue;
 				}
-				$result = $this->planRow($table, $spec, $row, $idMaps, $idMap, $mode, $report, $fileTables);
+				if ($rowRewrite !== null) {
+					$row = $rowRewrite($table, $row);
+				}
+				$result = $this->planRow($table, $spec, $row, $idMaps, $idMap, $mode, $report, $fileTables, $insertOnly);
 				if ($result['action'] === 'skip') {
 					$entry['skip']++;
 					$entry['unresolved']++;
@@ -870,9 +968,10 @@ final class TransferService
 	 * @param array<string,array<int|string,mixed>> $idMaps completed maps of previous tables
 	 * @param array<int|string,mixed> $idMap  map being built for this table
 	 * @param array<string,mixed> $report
+	 * @param bool $insertOnly subset applies: never update by natural key
 	 * @return array{action:string,sourceId:int|string,targetId:array<string,mixed>|null,row:array<string,mixed>|null,fkFix:array<string,string>,lateFk:array<string,mixed>,filtered:int,unresolved:int,reason:?string}
 	 */
-	private function planRow(string $table, array $spec, array $row, array $idMaps, array $idMap, string $mode, array &$report, array $bundleTables = []): array
+	private function planRow(string $table, array $spec, array $row, array $idMaps, array $idMap, string $mode, array &$report, array $bundleTables = [], bool $insertOnly = false): array
 	{
 		$sourceId = $row['id'] ?? null;
 		$out = ['action' => 'skip', 'sourceId' => $sourceId ?? '?', 'targetId' => null, 'row' => null, 'fkFix' => [], 'lateFk' => [], 'filtered' => 0, 'unresolved' => 0, 'reason' => null];
@@ -1017,7 +1116,7 @@ final class TransferService
 		}
 
 		// ── upsert decision ──
-		if ($mode === self::MODE_MERGE && $spec['strategy'] === 'upsert-natural-key') {
+		if (!$insertOnly && $mode === self::MODE_MERGE && $spec['strategy'] === 'upsert-natural-key') {
 			$existingPk = $this->findByNaturalKey($table, $spec['natural_key'], $spec['pk'], $lookupRow);
 			if ($existingPk !== null) {
 				$out['action'] = 'update';
@@ -1282,6 +1381,7 @@ final class TransferService
 			}
 			$qb->executeStatement();
 		}
+		$this->lastAppliedIdMaps = $idMaps;
 		return $pendingReleases;
 	}
 
@@ -1581,6 +1681,7 @@ final class TransferService
 
 	/** Per-table column nullability, cached like the type-family map. null on
 	 * introspection failure (caller keeps legacy null-write behaviour). */
+	/** @var array<string, array<string, bool>> table => column => nullable */
 	private array $nullableColumnCache = [];
 
 	private function columnIsNullable(string $table, string $column): ?bool

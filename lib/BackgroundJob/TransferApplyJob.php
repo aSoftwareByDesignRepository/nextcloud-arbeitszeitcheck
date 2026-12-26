@@ -35,7 +35,9 @@ class TransferApplyJob extends QueuedJob
 	}
 
 	/**
-	 * @param array{pendingId:string,actor:string,replaceConfirmed:bool} $argument
+	 * @param mixed $argument job arguments are JSON-decoded from the jobs table;
+	 *                      the shape is validated below, never trusted from the
+	 *                      annotation alone (a non-scalar must not coerce).
 	 */
 	protected function run($argument): void
 	{

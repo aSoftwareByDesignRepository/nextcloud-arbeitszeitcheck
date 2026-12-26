@@ -25,6 +25,25 @@
 (function () {
 	'use strict';
 
+	/** HTML text-context escape. Quotes survive: text nodes do not need them. */
+	function escapeHtml(s) {
+		const d = document.createElement('div');
+		d.textContent = String(s);
+		return d.innerHTML;
+	}
+
+	/**
+	 * HTML attribute-context escape. escapeHtml alone leaves `"` intact, so a
+	 * display name like `x" onmouseover="alert(1)` injected a live event
+	 * handler wherever a row was assembled by string concatenation
+	 * (MOMOS 2026-12-21). Escape both quote characters on top of the text set.
+	 */
+	function escapeAttr(s) {
+		return escapeHtml(s)
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#39;');
+	}
+
 	function initLicensePage(page) {
 		const p = page.dataset.prefix || '';
 		const id = (suffix) => document.getElementById(p + suffix);
@@ -304,16 +323,6 @@
 				}
 				main.focus();
 			}
-		}
-
-		function escapeHtml(s) {
-			const d = document.createElement('div');
-			d.textContent = s;
-			return d.innerHTML;
-		}
-
-		function escapeAttr(s) {
-			return escapeHtml(String(s));
 		}
 
 		function formatAssignedAt(iso) {
@@ -1355,5 +1364,11 @@
 		document.addEventListener('DOMContentLoaded', boot);
 	} else {
 		boot();
+	}
+
+	// Node test seam (license-page.test.cjs). Inert in the browser, where
+	// `module` is undefined.
+	if (typeof module !== 'undefined' && module.exports) {
+		module.exports = { escapeHtml: escapeHtml, escapeAttr: escapeAttr };
 	}
 })();

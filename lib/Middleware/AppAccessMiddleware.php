@@ -6,6 +6,7 @@ namespace OCA\ArbeitszeitCheck\Middleware;
 
 use OCA\ArbeitszeitCheck\AppInfo\Application;
 use OCA\ArbeitszeitCheck\Exception\AppAccessDeniedException;
+use OCA\ArbeitszeitCheck\Service\InstanceBrandService;
 use OCA\ArbeitszeitCheck\Service\PermissionService;
 use OCA\ArbeitszeitCheck\Support\SafeHomeUrl;
 use OCP\AppFramework\Http;
@@ -39,7 +40,13 @@ class AppAccessMiddleware extends Middleware
 		private readonly IFactory $l10nFactory,
 		private readonly LoggerInterface $logger,
 		private readonly IControllerMethodReflector $reflector,
+		private readonly ?InstanceBrandService $instanceBrand = null,
 	) {
+	}
+
+	private function brandName(): string
+	{
+		return $this->instanceBrand?->name() ?? InstanceBrandService::FALLBACK_NAME;
 	}
 
 	public function beforeController($controller, $methodName): void
@@ -112,6 +119,8 @@ class AppAccessMiddleware extends Middleware
 			'message' => $message,
 			'hint' => $hint,
 			'homeUrl' => SafeHomeUrl::resolve($this->urlGenerator),
+			'homeLabel' => $l->t('Back to %s', [$this->brandName()]),
+			'instanceName' => $this->brandName(),
 			'l' => $l,
 		]);
 		$response->setStatus(Http::STATUS_FORBIDDEN);

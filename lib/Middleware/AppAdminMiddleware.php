@@ -12,6 +12,7 @@ use OCA\ArbeitszeitCheck\Controller\LicenseAdminController;
 use OCA\ArbeitszeitCheck\Controller\OvertimePayoutController;
 use OCA\ArbeitszeitCheck\Controller\SpecialEntitlementAdminController;
 use OCA\ArbeitszeitCheck\Exception\NotAppAdminException;
+use OCA\ArbeitszeitCheck\Service\InstanceBrandService;
 use OCA\ArbeitszeitCheck\Service\PermissionService;
 use OCA\ArbeitszeitCheck\Support\SafeHomeUrl;
 use OCP\AppFramework\Http;
@@ -49,7 +50,13 @@ final class AppAdminMiddleware extends Middleware
 		private readonly IRequest $request,
 		private readonly IURLGenerator $urlGenerator,
 		private readonly IFactory $l10nFactory,
+		private readonly ?InstanceBrandService $instanceBrand = null,
 	) {
+	}
+
+	private function brandName(): string
+	{
+		return $this->instanceBrand?->name() ?? InstanceBrandService::FALLBACK_NAME;
 	}
 
 	public function beforeController($controller, $methodName): void
@@ -134,6 +141,8 @@ final class AppAdminMiddleware extends Middleware
 			'message' => $message,
 			'hint' => $hint,
 			'homeUrl' => SafeHomeUrl::resolve($this->urlGenerator),
+			'homeLabel' => $l->t('Back to %s', [$this->brandName()]),
+			'instanceName' => $this->brandName(),
 			'l' => $l,
 		]);
 		$response->setStatus(Http::STATUS_FORBIDDEN);

@@ -16,6 +16,7 @@ use OCP\Lock\ILockingProvider;
 use OCP\Files\IRootFolder;
 use OCP\App\IAppManager;
 use OCA\ArbeitszeitCheck\Service\UpgradeBackupService;
+use OCA\ArbeitszeitCheck\Service\InstanceBrandService;
 use OCA\ArbeitszeitCheck\Repair\BackupBeforeUpdate;
 use OCA\ArbeitszeitCheck\Capabilities;
 use OCA\ArbeitszeitCheck\Repair\BackfillAbsenceDays;
@@ -116,6 +117,9 @@ class Application extends App implements IBootstrap {
 		});
 		$context->registerMiddleware(ApiExceptionMiddleware::class);
 
+		$context->registerService(InstanceBrandService::class, function ($c): InstanceBrandService {
+			return new InstanceBrandService($c->query(\OCP\IConfig::class));
+		});
 		$context->registerService(AppAdminMiddleware::class, function ($c): AppAdminMiddleware {
 			$l10nFactory = $c->query(\OCP\L10N\IFactory::class);
 			return new AppAdminMiddleware(
@@ -125,6 +129,7 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCP\IRequest::class),
 				$c->query(\OCP\IURLGenerator::class),
 				$l10nFactory,
+				$c->query(InstanceBrandService::class),
 			);
 		});
 		$context->registerMiddleware(AppAdminMiddleware::class);
@@ -137,6 +142,7 @@ class Application extends App implements IBootstrap {
 				$c->query(\OCP\L10N\IFactory::class),
 				$c->query(\Psr\Log\LoggerInterface::class),
 				$c->query(\OCP\AppFramework\Utility\IControllerMethodReflector::class),
+				$c->query(InstanceBrandService::class),
 			);
 		});
 		$context->registerMiddleware(AppAccessMiddleware::class);

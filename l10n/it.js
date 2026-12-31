@@ -867,7 +867,7 @@
 	"Away markers only (generic absence)" : "Solo indicatori di assenza (generico)",
 	"BANSS 38.5 h week" : "Settimana BANSS 38,5 h",
 	"Back" : "Indietro",
-	"Back to Nextcloud" : "Torna a Nextcloud",
+	"Back to %s" : "Torna a %s",
 	"Back to employees" : "Torna ai dipendenti",
 	"Back to global settings" : "Torna alle impostazioni globali",
 	"Back to global settings without saving" : "Torna alle impostazioni globali senza salvare",

@@ -867,7 +867,7 @@
 	"Away markers only (generic absence)" : "Endast frånvaromarkeringar (generisk)",
 	"BANSS 38.5 h week" : "BANSS 38,5 h-vecka",
 	"Back" : "Tillbaka",
-	"Back to Nextcloud" : "Tillbaka till Nextcloud",
+	"Back to %s" : "Tillbaka till %s",
 	"Back to employees" : "Tillbaka till medarbetare",
 	"Back to global settings" : "Tillbaka till globala inställningar",
 	"Back to global settings without saving" : "Tillbaka till globala inställningar utan att spara",

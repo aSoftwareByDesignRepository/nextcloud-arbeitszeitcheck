@@ -867,7 +867,7 @@
 	"Away markers only (generic absence)" : "Yalnızca devamsızlık işaretleri (genel)",
 	"BANSS 38.5 h week" : "BANSS 38,5 sa hafta",
 	"Back" : "Geri",
-	"Back to Nextcloud" : "Nextcloud'a dön",
+	"Back to %s" : "%s'a dön",
 	"Back to employees" : "Çalışanlara dön",
 	"Back to global settings" : "Genel ayarlara dön",
 	"Back to global settings without saving" : "Kaydetmeden genel ayarlara dön",

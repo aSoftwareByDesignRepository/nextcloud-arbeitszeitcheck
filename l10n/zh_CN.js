@@ -867,7 +867,7 @@
 	"Away markers only (generic absence)" : "仅缺勤标记（通用）",
 	"BANSS 38.5 h week" : "BANSS 每周 38.5 小时",
 	"Back" : "返回",
-	"Back to Nextcloud" : "返回 Nextcloud",
+	"Back to %s" : "返回 %s",
 	"Back to employees" : "返回员工",
 	"Back to global settings" : "返回全局设置",
 	"Back to global settings without saving" : "不保存返回全局设置",
